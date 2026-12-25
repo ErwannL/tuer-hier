@@ -18,6 +18,8 @@ async function boot() {
   ui.loading(.02, 'Ouverture des archives');
   try { ctx.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: location.hash === '#essai' }); }
   catch { ui.show('panne', { titre: 'Ton navigateur ne peut pas afficher la 3D.', texte: 'Il manque WebGL 2. Active l’accélération matérielle dans ses réglages, mets-le à jour, ou essaie Chrome, Edge ou Firefox.' }); return; }
+  // Dessin fait par le processeur (pilote en panne, accélération coupée) : 1 image par seconde environ. Le menu le dit.
+  const gl = ctx.renderer.getContext(), carte = gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER; ctx.sansCarte = /swiftshader|basic render|llvmpipe|software/i.test(gl.getParameter(carte));
   const r = ctx.renderer; canvas.addEventListener('webglcontextlost', () => {
     r.setAnimationLoop(null); ctx.game?.pause(); ctx.player?.unlock(); ui.hud.show(false); ui.show('panne', { titre: 'L’image s’est coupée.', texte: 'Ta carte graphique a lâché le jeu : mise en veille, mise à jour ou manque de mémoire. Recharge la page. Seule la boucle en cours est perdue. Si ça recommence, baisse la qualité dans les réglages.' });
   }); r.shadowMap.enabled = true;

@@ -24,6 +24,8 @@ export const touch = () => matchMedia('(pointer: coarse)').matches && (!matchMed
 /** Le site Kalyos : même machine que le jeu, sur le port normal. Calculé : aucune adresse complète dans le code (tools/controle.mjs). */
 const KALYOS = Object.assign(new URL('/', location.href), { port: '' }).href, kalyos = (p = {}) => h('a.agir', { ...p, href: KALYOS }, 'Retour à Kalyos');
 const touchNote = () => touch() && h('p.note-tactile', 'Clavier et souris ou manette nécessaires. Ouvre le jeu sur un ordinateur pour jouer. ', h('a', { href: KALYOS }, 'Retour à Kalyos'));
+/** Le navigateur dessine sans la carte graphique : le jeu démarre, mais il est injouable. Mieux vaut dire pourquoi. */
+const slowNote = ui => ui.ctx.sansCarte && h('p.note-tactile', 'Ton navigateur n’utilise pas ta carte graphique : le jeu sera très lent. Ferme toutes ses fenêtres, puis rouvre-le. Si ça continue, active l’accélération matérielle dans ses réglages.');
 
 export const screens = {
   loading(ui) {
@@ -57,7 +59,7 @@ export const screens = {
     const g = ui.ctx.game, [c, l] = progress(ui), on = started(ui), done = !!save(ui).ending;
     return { el: h('section.ecran.titre', h('div.colonne', logo(), h('nav.menu', { 'aria-label': 'Menu principal' },
       btn(on ? 'Continuer' : 'Commencer', () => g?.startCareer?.(c, l), { 'data-first': true, sub: done && c === 4 && l === 3 ? 'Il reste d’autres fins' : on ? `Chapitre ${c + 1}, boucle ${l + 1} : ${loopOf(c, l).title}` : 'La cible est toujours la même' }),
-      btn('Carrière', () => ui.show('career')), btn('Boucle infinie', () => ui.show('endless')), btn('Multijoueur', () => ui.show('multi')), btn('Réglages', () => ui.show('settings')), btn('Crédits', () => ui.show('credits')))), touchNote()) };
+      btn('Carrière', () => ui.show('career')), btn('Boucle infinie', () => ui.show('endless')), btn('Multijoueur', () => ui.show('multi')), btn('Réglages', () => ui.show('settings')), btn('Crédits', () => ui.show('credits')))), touchNote() || slowNote(ui)) };
   },
 
   career(ui) {

@@ -1,6 +1,6 @@
 {
   "name": "tuer-hier",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "scripts": { "build": "node tools/build.mjs", "serve": "node tools/serve.mjs dist 8000", "start": "node server/server.mjs" },
