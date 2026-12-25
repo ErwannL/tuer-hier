@@ -1,0 +1,7 @@
+# Fins de ligne identiques partout : une construction faite sous Windows donne les mêmes fichiers que GitHub Actions.
+* text=auto eol=lf
+*.bin binary
+*.hdr binary
+*.webp binary
+*.mp3 binary
+*.woff binary

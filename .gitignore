@@ -1,0 +1,8 @@
+node_modules
+dist
+shots
+livraison
+__pycache__/
+*.pyc
+.env
+dev/world/hdr-src/

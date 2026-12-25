@@ -1,0 +1,114 @@
+TUER HIER : origine des sons (public/assets/sfx)
+
+Tous les fichiers sont fabriqués par dev/audio/bake.py : synthèse numpy originale, à laquelle s'ajoutent des couches
+transformées tirées des packs de Kenney (https://kenney.nl), licence CC0 1.0 (domaine public,
+https://creativecommons.org/publicdomain/zero/1.0/), via le paquet npm « game-sound-effects » (LICENSE : « The sounds in
+public/sounds are CC0 1.0 »). Packs : Impact Sounds, RPG Audio, Interface Sounds, UI Audio, Sci-fi Sounds.
+Les dossiers « opengameart » et « freesound » du même paquet ne sont PAS utilisés : la liste des auteurs fichier par
+fichier (more-sounds.json) n'est pas fournie dans le paquet, l'origine n'est donc pas vérifiable.
+
+Fichier : couches Kenney (« synthèse » = aucune)
+alerte1.mp3 : interface-sounds/switch_002
+amb_aube1.mp3 : synthèse
+amb_crepuscule1.mp3 : synthèse
+amb_neige1.mp3 : synthèse
+amb_nuit1.mp3 : synthèse
+amb_zenith1.mp3 : synthèse
+arme_sortie1.mp3 : rpg-audio/beltHandle2, rpg-audio/cloth2, rpg-audio/metalClick
+atterrit1-2.mp3 : impact-sounds/footstep_concrete_001, impact-sounds/footstep_concrete_002, impact-sounds/impactSoft_heavy_000, impact-sounds/impactSoft_heavy_001, rpg-audio/cloth3
+atterrit_lourd1-2.mp3 : impact-sounds/impactPlank_medium_000, impact-sounds/impactPlank_medium_001, impact-sounds/impactSoft_heavy_002, impact-sounds/impactSoft_heavy_003
+blessure1-3.mp3 : impact-sounds/impactPunch_heavy_001, impact-sounds/impactPunch_heavy_002, impact-sounds/impactPunch_heavy_003
+boucle_drone1.mp3 : synthèse
+boucle_glisse1.mp3 : synthèse
+boucle_mur1.mp3 : synthèse
+boucle_noyau1.mp3 : synthèse
+boucle_rail1.mp3 : synthèse
+boucle_stase1.mp3 : synthèse
+boucle_tourelle1.mp3 : synthèse
+boucle_vent1.mp3 : synthèse
+carabine1-4.mp3 : impact-sounds/impactMetal_light_000, impact-sounds/impactMetal_light_001, impact-sounds/impactMetal_light_002, impact-sounds/impactMetal_light_003, impact-sounds/impactPunch_heavy_000, impact-sounds/impactPunch_heavy_001, impact-sounds/impactPunch_heavy_002, impact-sounds/impactPunch_heavy_003, rpg-audio/metalLatch, sci-fi-sounds/explosionCrunch_000
+carabine_queue1-2.mp3 : synthèse
+charg_entre1.mp3 : impact-sounds/impactMetal_heavy_001, impact-sounds/impactSoft_medium_001, rpg-audio/metalLatch
+charg_sort1.mp3 : impact-sounds/impactMetal_light_002, rpg-audio/cloth4, rpg-audio/metalLatch
+cible_approche1.mp3 : synthèse
+cible_mort1.mp3 : impact-sounds/impactPunch_heavy_002, impact-sounds/impactSoft_heavy_000, sci-fi-sounds/lowFrequency_explosion_000
+coeur1.mp3 : synthèse
+compte1.mp3 : synthèse
+culasse1.mp3 : impact-sounds/impactMetal_medium_001, rpg-audio/metalClick, rpg-audio/metalLatch
+dash1-2.mp3 : impact-sounds/impactPunch_heavy_003
+douille1-4.mp3 : synthèse
+drone_alerte1.mp3 : synthèse
+elimination1.mp3 : interface-sounds/drop_002
+explosion1-2.mp3 : sci-fi-sounds/explosionCrunch_001, sci-fi-sounds/explosionCrunch_003
+fantome_expire1.mp3 : synthèse
+fantome_mort1.mp3 : impact-sounds/impactGlass_heavy_000
+garde_mort1-2.mp3 : impact-sounds/impactPunch_heavy_003, impact-sounds/impactPunch_heavy_004, impact-sounds/impactSoft_heavy_003, impact-sounds/impactSoft_heavy_004, rpg-audio/dropLeather, rpg-audio/metalPot3
+glace1-2.mp3 : synthèse
+glisse_debut1.mp3 : impact-sounds/impactSoft_medium_001, rpg-audio/cloth3
+grince1-3.mp3 : synthèse
+imp_chair1-3.mp3 : impact-sounds/impactPunch_medium_000, impact-sounds/impactPunch_medium_001, impact-sounds/impactPunch_medium_002
+imp_concrete1-3.mp3 : impact-sounds/impactGeneric_light_000, impact-sounds/impactGeneric_light_001, impact-sounds/impactGeneric_light_002, impact-sounds/impactMining_000, impact-sounds/impactMining_001, impact-sounds/impactMining_002
+imp_fantome1-3.mp3 : impact-sounds/impactGlass_light_000, impact-sounds/impactGlass_light_001, impact-sounds/impactGlass_light_002
+imp_glass1-3.mp3 : impact-sounds/impactGlass_light_000, impact-sounds/impactGlass_light_001, impact-sounds/impactGlass_light_002, impact-sounds/impactGlass_medium_000, impact-sounds/impactGlass_medium_001, impact-sounds/impactGlass_medium_002
+imp_grass1-2.mp3 : impact-sounds/footstep_grass_000, impact-sounds/footstep_grass_001
+imp_metal1-3.mp3 : impact-sounds/impactMetal_medium_000, impact-sounds/impactMetal_medium_001, impact-sounds/impactMetal_medium_002
+imp_rock1-3.mp3 : impact-sounds/impactMining_002, impact-sounds/impactMining_003, impact-sounds/impactMining_004
+imp_snow1-2.mp3 : impact-sounds/footstep_snow_000, impact-sounds/footstep_snow_001
+imp_water1-2.mp3 : synthèse
+imp_wood1-2.mp3 : impact-sounds/impactWood_medium_000, impact-sounds/impactWood_medium_001
+insertion1.mp3 : synthèse
+lame1-3.mp3 : rpg-audio/knifeSlice, rpg-audio/knifeSlice2
+lame_chair1-2.mp3 : impact-sounds/impactPunch_medium_000, impact-sounds/impactPunch_medium_001, rpg-audio/chop
+lame_dur1-2.mp3 : impact-sounds/impactMetal_light_000, impact-sounds/impactMetal_light_001
+lame_sortie1.mp3 : rpg-audio/drawKnife1
+machine_mort1.mp3 : impact-sounds/impactMetal_heavy_002, impact-sounds/impactPlate_light_002, sci-fi-sounds/explosionCrunch_002
+mantle1.mp3 : impact-sounds/footstep_concrete_003, impact-sounds/footstep_concrete_004, impact-sounds/impactSoft_medium_004, rpg-audio/cloth2, rpg-audio/clothBelt
+mort_joueur1.mp3 : impact-sounds/impactPlank_medium_002, impact-sounds/impactSoft_heavy_001
+oiseau1-4.mp3 : synthèse
+partez1.mp3 : synthèse
+pas_concrete1-5.mp3 : impact-sounds/footstep_concrete_000, impact-sounds/footstep_concrete_001, impact-sounds/footstep_concrete_002, impact-sounds/footstep_concrete_003, impact-sounds/footstep_concrete_004
+pas_glass1-3.mp3 : impact-sounds/footstep_concrete_000, impact-sounds/footstep_concrete_001, impact-sounds/footstep_concrete_002
+pas_grass1-5.mp3 : impact-sounds/footstep_grass_000, impact-sounds/footstep_grass_001, impact-sounds/footstep_grass_002, impact-sounds/footstep_grass_003, impact-sounds/footstep_grass_004
+pas_metal1-5.mp3 : impact-sounds/footstep_concrete_000, impact-sounds/footstep_concrete_001, impact-sounds/footstep_concrete_002, impact-sounds/footstep_concrete_003, impact-sounds/footstep_concrete_004, impact-sounds/impactPlate_light_000, impact-sounds/impactPlate_light_001, impact-sounds/impactPlate_light_002, impact-sounds/impactPlate_light_003, impact-sounds/impactPlate_light_004
+pas_rock1-5.mp3 : impact-sounds/footstep_concrete_000, impact-sounds/footstep_concrete_001, impact-sounds/footstep_concrete_002, impact-sounds/footstep_concrete_003, impact-sounds/footstep_concrete_004
+pas_snow1-5.mp3 : impact-sounds/footstep_snow_000, impact-sounds/footstep_snow_001, impact-sounds/footstep_snow_002, impact-sounds/footstep_snow_003, impact-sounds/footstep_snow_004
+pas_tissu1-3.mp3 : rpg-audio/cloth1, rpg-audio/cloth2, rpg-audio/cloth3
+pas_water1-4.mp3 : impact-sounds/footstep_carpet_000, impact-sounds/footstep_carpet_001, impact-sounds/footstep_carpet_002, impact-sounds/footstep_carpet_003
+pas_wood1-5.mp3 : impact-sounds/footstep_wood_000, impact-sounds/footstep_wood_001, impact-sounds/footstep_wood_002, impact-sounds/footstep_wood_003, impact-sounds/footstep_wood_004
+pist_culasse1.mp3 : impact-sounds/impactMetal_light_001, rpg-audio/metalLatch
+pist_entre1.mp3 : impact-sounds/impactSoft_medium_000, impact-sounds/impactTin_medium_001, rpg-audio/metalLatch
+pist_sort1.mp3 : rpg-audio/beltHandle1, ui-audio/switch12
+pistolet1-4.mp3 : impact-sounds/impactSoft_medium_000, impact-sounds/impactSoft_medium_001, impact-sounds/impactSoft_medium_002, impact-sounds/impactSoft_medium_003, rpg-audio/metalClick, ui-audio/switch2, ui-audio/switch3, ui-audio/switch4, ui-audio/switch5
+radio_debut1.mp3 : synthèse
+radio_fin1.mp3 : synthèse
+rail1-2.mp3 : sci-fi-sounds/explosionCrunch_003, sci-fi-sounds/impactMetal_000
+rail_charge1.mp3 : interface-sounds/switch_004, rpg-audio/metalClick
+rail_entre1.mp3 : impact-sounds/impactMetal_heavy_000, impact-sounds/impactPlate_heavy_000, rpg-audio/metalLatch
+rail_queue1.mp3 : synthèse
+rail_recharge1.mp3 : impact-sounds/impactMetal_medium_001, rpg-audio/doorClose_1
+rail_sort1.mp3 : impact-sounds/impactPlate_medium_001, rpg-audio/doorOpen_1
+ramasse1.mp3 : rpg-audio/bookFlip1
+rembobinage1.mp3 : impact-sounds/footstep_concrete_001, impact-sounds/impactGlass_medium_002, impact-sounds/impactPunch_heavy_000, rpg-audio/metalLatch
+ricochet1-3.mp3 : impact-sounds/impactMetal_light_000, impact-sounds/impactMetal_light_001, impact-sounds/impactMetal_light_002
+saut1-2.mp3 : impact-sounds/footstep_carpet_000, impact-sounds/footstep_carpet_001, rpg-audio/cloth2, rpg-audio/cloth3
+saut_double1.mp3 : impact-sounds/impactSoft_medium_002
+saut_mur1.mp3 : impact-sounds/footstep_concrete_002, impact-sounds/impactSoft_medium_003, rpg-audio/cloth1
+sifflement1-4.mp3 : synthèse
+soin1.mp3 : synthèse
+stase1.mp3 : synthèse
+tic1-2.mp3 : synthèse
+tir_drone1-2.mp3 : synthèse
+tir_garde1-3.mp3 : impact-sounds/impactPunch_medium_000, impact-sounds/impactPunch_medium_001, impact-sounds/impactPunch_medium_002
+tir_tourelle1-2.mp3 : impact-sounds/impactMetal_medium_000, impact-sounds/impactMetal_medium_001, impact-sounds/impactPlate_heavy_000, impact-sounds/impactPlate_heavy_001
+tonnerre_loin1-3.mp3 : synthèse
+tonnerre_pres1-2.mp3 : synthèse
+touche1-2.mp3 : interface-sounds/tick_001, interface-sounds/tick_002
+touche_tete1.mp3 : impact-sounds/impactPunch_medium_003
+tourelle_verrou1.mp3 : ui-audio/switch21
+ui_clic1.mp3 : interface-sounds/click_002
+ui_ouvre1.mp3 : synthèse
+ui_retour1.mp3 : interface-sounds/click_002
+ui_survol1.mp3 : ui-audio/rollover2
+vide1.mp3 : rpg-audio/metalClick, ui-audio/switch7
+viseur1.mp3 : rpg-audio/cloth4, ui-audio/switch3
+volte1.mp3 : synthèse

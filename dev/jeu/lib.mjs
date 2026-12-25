@@ -1,0 +1,5 @@
+/** Démarre une boucle de carrière déjà débloquée. extra : sauvegarde partielle. */
+export const debloque = () => { localStorage.setItem('tuer-hier.sauvegarde', JSON.stringify({ v: 1, unlocked: [4, 3], cine: ['intro0', 'intro1', 'intro2', 'intro3', 'intro4'], chapters: [], endless: {}, seen: [] })); };
+export async function pars(p, c, l) { await p.evaluate(([c, l]) => { TH.game.startCareer(c, l); }, [c, l]); await p.waitForFunction(() => document.documentElement.dataset.ecran === 'briefing'); await p.evaluate(() => TH.game.begin()); await p.run(4.3, 30); }
+/** Regarde un point, debout quelque part. */
+export const place = (p, pos, but) => p.evaluate(([pos, but]) => { const { player } = TH; player.pos.set(...pos); player.vel.set(0, 0, 0); player.health = 100; for (let i = 0; i < 12; i++) TH.step(1 / 60, false); const t = but === 'cible' ? TH.actors.target.chestPos.toArray() : but, d = [t[0] - player.eye.x, t[1] - player.eye.y, t[2] - player.eye.z]; player.yaw = Math.atan2(-d[0], -d[2]); player.pitch = Math.asin(d[1] / Math.hypot(...d)); player.health = 100; TH.step(1 / 60, false); return player.pos.toArray().map(v => +v.toFixed(1)); }, [pos, but]);

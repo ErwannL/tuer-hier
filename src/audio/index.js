@@ -1,0 +1,287 @@
+// Son de TUER HIER : moteur WebAudio, abonné aux événements du jeu. Voir docs/CONTRATS.md, « Son ».
+import { Vector3 } from 'three';
+import { BANK } from './bank.js';
+import { createMusic, makeIR } from './music.js';
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, k) => a + (b - a) * k, ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const dB = x => 10 ** (x / 20), rnd = (a, b) => a + Math.random() * (b - a);
+
+// Mixage. l : sonie visée (dB K) à la distance ref ; ref : mètres ; n : voix simultanées ; v : variation de hauteur ;
+// s : envoi de réverbération ; p : priorité ; bus : sfx (monde), fort (jamais filtré), interface.
+const D = { l: -20, ref: 4, n: 4, v: .05, s: .25, p: 1, bus: 'sfx' };
+const T = {
+  carabine: { l: -10.5, ref: 9, n: 6, v: .035, s: .5, p: 4 }, carabine_queue: { l: -21, ref: 30, n: 3, v: .08, s: .1, p: 2 }, pistolet: { l: -17, ref: 4, v: .04, s: .3, p: 4 }, rail: { l: -5.5, ref: 14, n: 3, v: .02, s: .7, p: 5 }, rail_queue: { l: -15, ref: 40, n: 2, s: .15, p: 4 }, rail_charge: { l: -20, n: 1 }, rail_recharge: { l: -23, n: 1, v: .02 },
+  lame: { l: -18, n: 3, p: 3 }, lame_chair: { l: -12, p: 4, n: 2 }, lame_dur: { l: -15, p: 3, n: 2 }, tir_garde: { l: -11.5, ref: 9, n: 7, s: .55, p: 3 }, tir_drone: { l: -14, ref: 7, n: 6, s: .4, p: 3 }, tir_tourelle: { l: -10, ref: 11, n: 6, s: .55, p: 3 }, vide: { l: -23, n: 1, p: 2 },
+  charg_sort: { l: -24, v: .03, p: 3 }, charg_entre: { l: -21, v: .03, p: 3 }, culasse: { l: -20, v: .03, p: 3 }, pist_sort: { l: -26, p: 3 }, pist_entre: { l: -23, p: 3 }, pist_culasse: { l: -23, p: 3 }, rail_sort: { l: -21, p: 3 }, rail_entre: { l: -18, p: 3 }, arme_sortie: { l: -27 }, lame_sortie: { l: -24 }, viseur: { l: -32 },
+  imp_concrete: { l: -18, n: 5, v: .1 }, imp_metal: { l: -18, n: 5, v: .12 }, imp_glass: { l: -16, n: 4, v: .1 }, imp_wood: { l: -18, v: .1 }, imp_rock: { l: -18, n: 5, v: .1 }, imp_grass: { l: -21, v: .1 }, imp_snow: { l: -21, v: .1 }, imp_water: { l: -19, v: .12 }, imp_chair: { l: -17, ref: 7, v: .08, p: 2 }, imp_fantome: { l: -18, ref: 7, v: .06, p: 2 },
+  sifflement: { l: -17, ref: 2, n: 4, v: .1, p: 3 }, ricochet: { l: -22, ref: 5, n: 2, v: .15 }, douille: { l: -31, ref: 2, n: 4, v: .1 },
+  touche: { l: -20, n: 4, v: .02, s: 0, p: 4, bus: 'fort' }, touche_tete: { l: -15.5, n: 2, v: .01, s: .08, p: 5, bus: 'fort' }, elimination: { l: -15, n: 2, v: .01, s: .08, p: 5, bus: 'fort' }, fantome_mort: { l: -11, ref: 14, n: 2, v: .02, s: .4, p: 5 }, fantome_expire: { l: -18, p: 2 }, cible_mort: { l: -5.5, n: 1, v: 0, s: 0, p: 9, bus: 'fort' }, cible_approche: { l: -20, ref: 3, n: 1, p: 3 },
+  pas_tissu: { l: -36 }, saut: { l: -27, v: .08 }, saut_double: { l: -20, n: 2, p: 2 }, saut_mur: { l: -21, n: 2, p: 2 }, atterrit: { l: -24, v: .08 }, atterrit_lourd: { l: -15, n: 2, p: 2 }, dash: { l: -13.5, n: 2, p: 3 }, mantle: { l: -22, n: 1, p: 2 }, glisse_debut: { l: -21, n: 1 },
+  blessure: { l: -12, n: 3, v: .06, s: .1, p: 5, bus: 'fort' }, mort_joueur: { l: -9, n: 1, v: 0, s: .1, p: 8, bus: 'fort' }, coeur: { l: -14, n: 2, v: 0, s: 0, p: 6, bus: 'fort' }, soin: { l: -20 },
+  alerte: { l: -16, ref: 9, n: 2, v: .02, p: 4 }, drone_alerte: { l: -16, ref: 9, n: 2, p: 4 }, tourelle_verrou: { l: -16, ref: 10, n: 2, v: 0, p: 4 }, machine_mort: { l: -12, ref: 9, n: 2, p: 3 }, garde_mort: { l: -16, ref: 7, n: 2, p: 3 },
+  tic: { l: -20, n: 4, v: 0, s: .15, p: 5, bus: 'fort' }, compte: { l: -14, v: 0, p: 6, bus: 'fort' }, partez: { l: -9.5, v: 0, n: 1, p: 6, bus: 'fort' }, rembobinage: { l: -13, v: 0, n: 1, p: 7, bus: 'fort' }, insertion: { l: -12, v: 0, n: 1, p: 6, bus: 'fort' }, volte: { l: -17, v: 0, n: 1, p: 5, bus: 'fort' },
+  stase: { l: -11, ref: 10, n: 2, p: 4 }, explosion: { l: -7, ref: 14, n: 3, s: .6, p: 5 }, ramasse: { l: -20, p: 3 },
+  ui_survol: { l: -34, n: 2, v: .02, s: 0, bus: 'interface' }, ui_clic: { l: -23, n: 2, v: 0, s: 0, bus: 'interface' }, ui_retour: { l: -24, n: 2, v: 0, s: 0, bus: 'interface' }, ui_ouvre: { l: -25, n: 1, v: 0, s: 0, bus: 'interface' }, radio_debut: { l: -24, n: 1, v: 0, s: 0, p: 3, bus: 'interface' }, radio_fin: { l: -29, n: 1, v: 0, s: 0, p: 2, bus: 'interface' },
+  tonnerre_pres: { l: -10, n: 2, v: .08, s: 0, p: 4, bus: 'ambiance' }, tonnerre_loin: { l: -18, n: 2, v: .12, s: 0, p: 2, bus: 'ambiance' }, grince: { l: -27, ref: 30, n: 2, v: .15, s: .8, bus: 'ambiance' }, oiseau: { l: -31, ref: 25, n: 3, v: .12, s: .6, bus: 'ambiance' }, glace: { l: -29, ref: 30, n: 2, v: .15, s: .8, bus: 'ambiance' },
+};
+for (const s of ['concrete', 'rock', 'grass', 'snow', 'wood', 'metal', 'glass', 'water']) T['pas_' + s] = { l: s === 'metal' ? -28 : -29, ref: 3, n: 5, v: .09, s: .2 };
+const LOOPS = { amb: -31, boucle_drone: -23, boucle_tourelle: -27, boucle_noyau: -24, boucle_stase: -34, boucle_vent: -24, boucle_glisse: -20, boucle_mur: -23, boucle_rail: -30 };
+const SURF = { concrete: 'concrete', metal: 'metal', glass: 'glass', wood: 'wood', rock: 'rock', grass: 'grass', dirt: 'grass', snow: 'snow', water: 'water', chair: 'chair', flesh: 'chair' }, surf = s => SURF[s] ?? 'concrete';
+const ALIAS = { radio: 'radio_debut', headshot: 'touche_tete', hit: 'touche', ghostDeath: 'fantome_mort', targetDeath: 'cible_mort', rewind: 'rembobinage', spawnIn: 'insertion', heartbeat: 'coeur', railCharge: 'rail_charge' };
+const SPOTS = { nuit: ['grince', 'tonnerre_loin', 'grince'], crepuscule: ['grince'], zenith: ['oiseau'], neige: ['glace'], aube: ['oiseau', 'oiseau', 'oiseau'] }, SPOT_GAP = { nuit: [9, 20], crepuscule: [8, 17], zenith: [9, 22], neige: [9, 20], aube: [2, 7] };
+const VIDE = { ready: Promise.resolve(), ok: false, unlock() {}, play() { return null; }, impact() {}, loop() { return { pos() {}, vol() {}, rate() {}, stop() {} }; }, music: { state() {}, intensity() {} }, setEra() {}, update() {}, applySettings() {}, dispose() {} };
+
+export function createAudio(ctx, opt = {}) {
+  const AC = globalThis.AudioContext || globalThis.webkitAudioContext; let ac;
+  try { ac = opt.context ?? new AC({ latencyHint: 'interactive' }); } catch { return VIDE; }
+  try { return build(ctx, ac, opt); } catch (e) { console.warn('[son] coupé :', e?.message); return VIDE; }
+}
+
+function build(ctx, ac, opt) {
+  const offline = !!opt.context, ev = ctx.events, now = () => ac.currentTime, dir = opt.base ?? 'assets/sfx/';
+  // ---------- table de mixage ----------
+  const gain = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; }, lpf = (f, to) => { const b = ac.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = f; b.Q.value = .5; b.connect(to); return b; };
+  const comp = (th, ratio, att, rel, knee) => { const c = ac.createDynamicsCompressor(); c.threshold.value = th; c.ratio.value = ratio; c.attack.value = att; c.release.value = rel; c.knee.value = knee; return c; };
+  const clip = ac.createWaveShaper(), curve = new Float32Array(4097); for (let i = 0; i < 4097; i++) { const x = (i / 2048 - 1) * 2, a = Math.abs(x), k = .7; curve[i] = Math.sign(x) * (a < k ? a : k + (.97 - k) * Math.tanh((a - k) / (.97 - k))); } clip.curve = curve;
+  const veil = gain(1, ac.destination); clip.connect(veil); // veil : fondu quand l'onglet est caché
+  const half = gain(.5, clip), lim = comp(-5, 20, .0015, .09, 3), limPost = gain(makeup(-5, 20, 3), half), glue = comp(-17, 2.6, .006, .2, 8), gluePost = gain(makeup(-17, 2.6, 8), lim); lim.connect(limPost); glue.connect(gluePost);
+  const master = gain(1, glue), user = { sfx: gain(1, master), musique: gain(1, master) }; // volumes de l'utilisateur
+  const world = lpf(20000, user.sfx), duckW = gain(1, world), bus = { sfx: gain(1, duckW), fort: gain(1, user.sfx), interface: gain(1, user.sfx) };
+  const ambLp = lpf(20000, duckW); const duckA = gain(1, ambLp); bus.ambiance = gain(1, duckA);
+  const shelf = ac.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 2600; shelf.gain.value = 6; const musLp = lpf(20000, user.musique), duckM = gain(1, musLp); shelf.connect(duckM); const musIn = gain(.56, shelf); bus.musique = musIn;
+  /** Le compresseur WebAudio ajoute un gain de rattrapage : on l'annule. */
+  function makeup(th, r, knee) { const s = th + knee + (0 - th - knee) / r; return dB(.6 * s) * 1.0; }
+  // Réverbérations fabriquées : cirque montagneux et couloir de béton.
+  const revIn = { sfx: gain(1), fort: gain(1) }, wetA = gain(.3, duckW), wetB = gain(0, duckW), sr = ac.sampleRate;
+  for (const [w, sec, tau, lo, hi, o] of [[wetA, 3.2, .8, 130, 3400, { pre: .03, slaps: [[.13, .5], [.29, .55], [.47, .35], [.83, .28], [1.4, .14]], dark: .3, seed: 3 }], [wetB, 1.8, .42, 90, 5200, { pre: .006, slaps: [[.011, 1.4], [.023, 1.1], [.041, .7]], dark: .4, seed: 9 }]]) { const c = ac.createConvolver(); c.normalize = false; c.buffer = makeIR(ac, sec, tau, lo, hi, o); revIn.sfx.connect(c); c.connect(w); }
+  const tempo = ac.createConstantSource(); tempo.offset.value = 0; tempo.start(); // hauteur de tout le monde, en centièmes : suit clock.scale
+
+  // ---------- échantillons ----------
+  const buf = new Map(), loading = new Map(), offs = new Map(), lastVar = {}; let failed = 0;
+  const load = (name, i) => { const k = name + i; if (loading.has(k)) return loading.get(k); const p = fetchBuf(k); loading.set(k, p); return p; };
+  /** Tous les sons en un fichier, fabriqué par tools/build.mjs : Uint32 taille de l'index, index JSON { nom: [début, longueur] }, puis les mp3. */
+  let packP; const getPack = () => packP ??= (async () => {
+    for (let n = 0; n < 2; n++) try { const r = await fetch(`${dir}sons.bin`); if (r.status === 404) return null; if (!r.ok) throw 0; const b = await r.arrayBuffer(), l = new DataView(b).getUint32(0, true); return { b, at: 4 + l, idx: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, l))) }; } catch { await new Promise(ok => setTimeout(ok, 1500)); }
+    return null;
+  })();
+  async function mp3(k) {
+    const p = await getPack(), e = p?.idx[k]; if (e) return p.b.slice(p.at + e[0], p.at + e[0] + e[1]);
+    const stop = globalThis.AbortSignal?.timeout?.(20000), r = await fetch(`${dir}${k}.mp3`, stop ? { signal: stop } : {}); if (!r.ok) throw 0; return r.arrayBuffer();
+  }
+  async function fetchBuf(k, again = true) {
+    try { const b = await ac.decodeAudioData(await mp3(k)), d = b.getChannelData(0); let i = 0; while (i < d.length && Math.abs(d[i]) < .012) i++; offs.set(b, Math.min(i / b.sampleRate - .0005, .08)); buf.set(k, b); }
+    catch { if (again) { await new Promise(r => setTimeout(r, 1500)); return fetchBuf(k, false); } failed++; }
+  }
+  const ORDER = Object.keys(BANK).filter(k => !k.startsWith('amb_')).sort((a, b) => (/^(ui|carabine|pist|pas_c|touche)/.test(b) ? 1 : 0) - (/^(ui|carabine|pist|pas_c|touche)/.test(a) ? 1 : 0));
+  const ready = (async () => { const q = ORDER.flatMap(k => Array.from({ length: BANK[k].n }, (_, i) => [k, i + 1])); await Promise.all(Array.from({ length: 8 }, async () => { for (let j; (j = q.shift());) { await load(...j); if (failed > 11 && !buf.size) q.length = 0; } })); if (failed) console.warn(`[son] ${failed} échantillon(s) absent(s), remplacés par synthèse`); })();
+  /** Secours : bruit ou ton bref du même caractère si le fichier manque. */
+  function fallback(name) {
+    const k = '~' + name; if (buf.has(k)) return buf.get(k); const heavy = /carabine|rail|tir_|explos|cible|lourd|partez|tonnerre|mort/.test(name), tone = /ui_|tic|compte|touche|alerte|radio|verrou|elim/.test(name), L = heavy ? .5 : tone ? .09 : .16, b = ac.createBuffer(1, Math.ceil(L * sr), sr), d = b.getChannelData(0); let lp = 0, ph = 0;
+    for (let i = 0; i < d.length; i++) { const t = i / sr; ph += 6.283 * (heavy ? 45 + 150 * Math.exp(-t / .03) : tone ? 1100 : 160) / sr; lp += ((Math.random() * 2 - 1) - lp) * (heavy ? .35 : .5); d[i] = .7 * (lp * (tone ? .1 : 1) * Math.exp(-t / (heavy ? .05 : .025)) + Math.sin(ph) * Math.exp(-t / (heavy ? .12 : .02))); }
+    buf.set(k, b); return b;
+  }
+  function pick(name) { const n = BANK[name]?.n ?? 0; if (!n) return fallback(name); let i = 1 + Math.floor(Math.random() * n); if (n > 1 && i === lastVar[name]) i = i % n + 1; lastVar[name] = i; const b = buf.get(name + i); if (!b) load(name, i); return b ?? buf.get(name + 1) ?? fallback(name); }
+
+  // ---------- voix ----------
+  const MAX = 46, voices = []; let hrtf = 0, losT = 0, lastDelay = 0;
+  const ear = new Vector3(), fwd = new Vector3(0, 0, -1), upv = new Vector3(0, 1, 0), tmp = new Vector3(), tmp2 = new Vector3(), rayO = new Vector3(), rayHit = { point: new Vector3(), normal: new Vector3(), distance: 0 };
+  const seen = pos => { try { return ctx.physics?.los ? ctx.physics.los(ear, pos) !== false : true; } catch { return true; } };
+  function kill(v, t = .02, wait = 0) { if (v.dead) return; v.dead = true; const at = now() + wait; v.g.gain.cancelScheduledValues(at); v.g.gain.setTargetAtTime(0, at, t / 3); try { v.src.stop(at + t * 2); } catch {} }
+  function free(v) { const i = voices.indexOf(v); if (i >= 0) voices.splice(i, 1); if (v.hrtf) hrtf--; v.src.disconnect(); v.g.disconnect(); v.pan?.disconnect(); v.lp?.disconnect(); v.send?.disconnect(); }
+  /** Place une source dans le monde ou devant l'oreille ; renvoie la voix, ou null si inaudible. */
+  function voice(b, o) {
+    const t = o.at, w = o.bus === 'sfx' || o.bus === 'ambiance', src = ac.createBufferSource(), g = gain(o.g), v = { src, g, name: o.name, p: o.p, born: t, loop: !!o.loop, dead: false }; src.buffer = b; src.connect(g); src.playbackRate.value = o.rate; if (w && !o.steady) tempo.connect(src.detune);
+    let head = g, out = bus[o.bus] ?? bus.sfx;
+    if (o.lp) { v.lp = ac.createBiquadFilter(); v.lp.type = 'lowpass'; v.lp.frequency.value = o.lp; v.lp.Q.value = .4; g.connect(v.lp); head = v.lp; }
+    if (o.pos) {
+      const p = v.pan = ac.createPanner(), lim = ctx.settings?.quality === 'low' ? 3 : 14; v.hrtf = hrtf < lim && o.p >= 1 && o.dist < 60; if (v.hrtf) hrtf++;
+      p.panningModel = v.hrtf ? 'HRTF' : 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = o.ref; p.rolloffFactor = 1.15; p.maxDistance = 1000; setP(p, o.pos); head.connect(p); head = p; if (v.hrtf) { const c = gain(1.25); p.connect(c); head = c; } head.connect(out);
+    } else if (o.pan) { const p = v.pan = ac.createStereoPanner(); p.pan.value = o.pan; head.connect(p); p.connect(out); head = p; } else head.connect(out);
+    if (o.send > .01 && o.bus !== 'fort' && o.bus !== 'interface') { v.send = gain(o.send, revIn.sfx); head.connect(v.send); }
+    if (o.loop) { const L = BANK[o.name]?.loop; src.loop = true; if (L) { src.loopStart = .12; src.loopEnd = .12 + L; } src.start(t, L ? .12 + Math.random() * L : 0); } else src.start(t, Math.max(0, offs.get(b) ?? 0) + (o.offset ?? 0));
+    src.onended = () => free(v); voices.push(v); return v;
+  }
+  const setP = (p, q) => { if (p.positionX) { p.positionX.value = q.x; p.positionY.value = q.y; p.positionZ.value = q.z; } else p.setPosition(q.x, q.y, q.z); };
+  const muted = () => ac.state === 'closed' || !offline && ac.state !== 'running';
+  /** play(nom, { pos, vol, rate, bus, delay, pan, lp }) */
+  function play(name, o = {}) {
+    name = ALIAS[name] ?? name; if (muted()) return null; const d = T[name] ? { ...D, ...T[name] } : D, vol = o.vol ?? 1; if (!(vol > .003)) return null;
+    let g = dB(d.l - (BANK[name]?.l ?? -10)) * vol, dist = 0, lp = o.lp, send = d.s, delay = o.delay ?? 0;
+    if (o.pos) {
+      dist = ear.distanceTo(o.pos); const a = d.ref / (d.ref + 1.15 * Math.max(0, dist - d.ref)); if (a * vol * dB(d.l) < .0009) return null; // inaudible
+      if (dist > 12) lp = Math.min(lp ?? 2e4, 19000 * Math.exp(-(dist - 12) / 75) + 500); // absorption de l'air
+      if (dist > 25 && d.ref >= 7) delay += Math.min(.4, (dist - 25) / 340); // le son arrive après l'éclair
+      if (dist > 2.5 && losT < 3 && o.occlude !== false) { losT++; if (!seen(o.pos)) { lp = Math.min(lp ?? 2e4, 1100); g *= .62; send *= 1.9; } }
+      send *= clamp(.6 + dist / 40, .6, 1.8);
+    }
+    let same = 0, old = null; for (const v of voices) if (v.name === name && !v.dead) { same++; if (!old || v.born < old.born) old = v; } if (same >= d.n && old) kill(old, .03);
+    if (voices.length >= MAX) { let w = null; for (const v of voices) if (!v.loop && !v.dead && (!w || v.p < w.p || v.p === w.p && v.born < w.born)) w = v; if (!w || w.p > d.p) return null; kill(w); }
+    return voice(pick(name), { name, at: now() + delay, g: g * rnd(1 - d.v, 1 + d.v), rate: (o.rate ?? 1) * rnd(1 - d.v, 1 + d.v), bus: o.bus && bus[o.bus] ? o.bus : d.bus, pos: o.pos, pan: o.pan, ref: o.ref ?? d.ref, dist, lp, send, p: d.p, offset: o.offset });
+  }
+  /** Boucle pilotable : { pos(v), vol(x), rate(r), lp(f), stop(s) }. */
+  function loop(name, o = {}) {
+    name = ALIAS[name] ?? name; const base = dB((name.startsWith('amb_') ? LOOPS.amb : LOOPS[name] ?? -26) - (BANK[name]?.l ?? -14)); let v = null, vol = o.vol ?? 1, off = false;
+    const h = { name, get voice() { return v; }, pos(p) { if (v?.pan && p) setP(v.pan, p); }, vol(x, tau = .1) { vol = x; if (v && !v.dead) v.g.gain.setTargetAtTime(base * x, now(), tau); }, rate(r) { if (v) v.src.playbackRate.setTargetAtTime(r, now(), .08); }, lp(f) { if (v?.lp) v.lp.frequency.setTargetAtTime(f, now(), .12); }, stop(s = .2) { off = true; if (v) kill(v, s); v = null; } };
+    const go = b => { if (off) return; v = voice(b, { name, at: now(), g: 0, rate: o.rate ?? 1, bus: o.bus ?? 'sfx', pos: o.pos, ref: o.ref ?? 5, dist: 0, lp: 19000, send: o.send ?? .12, p: 2, loop: true, steady: o.steady }); h.vol(vol, o.fade ?? .15); };
+    const b = buf.get(name + 1); if (b) go(b); else load(name, 1).then(() => { const c = buf.get(name + 1); if (c) go(c); }); return h;
+  }
+
+  // ---------- musique ----------
+  const mus = createMusic(ac, musIn), direct = { state: null, x: null }; let heat = 0;
+  mus.onBoom(at => { const b = pick('partez'); voice(b, { name: 'partez', at, g: dB(-13 - BANK.partez.l), rate: .5, bus: 'musique', p: 2, send: 0 }); });
+  const music = { state(id) { direct.state = id; mus.state(id); }, intensity(x) { direct.x = x; mus.intensity(x); }, get current() { return mus.name; }, get level() { return mus.level; }, get layers() { return mus.ready; } };
+
+  // ---------- état du monde ----------
+  const S = { era: null, phase: 'menu', amb: null, wind: null, slide: null, wall: null, rail: null, core: null, spot: 6, enc: 0, encT: 0, encV: [0, 0, 0, 0, 0], encI: 0, heart: 0, tic: 0, ticN: 0, volte: false, go: -9, cutT: -9, hurt: 0, lowWall: 20000, enT: 0, spawnT: -9, tail: -9, finale: false };
+  const emitters = new Map(), rays = [], timers = []; for (let i = 0; i < 12; i++) rays.push({ on: false, o: new Vector3(), d: new Vector3(), power: 1, max: 160 });
+  const later = (s, f) => timers.push({ t: now() + s, f });
+  const running = () => S.phase === 'run' || S.phase === 'countdown' || S.phase === 'intro' || S.phase === null;
+  const isMe = by => by === undefined || by === null || by === 'player' || by === ctx.player;
+  const V = p => p && Number.isFinite(p.x) ? p : null;
+  function stopLoops() { for (const k of ['slide', 'wall', 'rail', 'wind']) { S[k]?.stop(.12); S[k] = null; } for (const [a, h] of emitters) { h.stop(.2); emitters.delete(a); } }
+  function duck(node, v, t, back) { const g = node.gain; g.cancelScheduledValues(now()); g.setTargetAtTime(v, now(), .006); g.setTargetAtTime(1, now() + t, back); }
+  function impact(point, surface = 'concrete', power = .5) { const s = surf(surface); if (!V(point)) return; play('imp_' + s, { pos: point, vol: clamp(.55 + power * .5, .3, 1.5), rate: power > 1 ? .8 : 1 }); if ((s === 'metal' || s === 'concrete' || s === 'rock') && Math.random() < (s === 'metal' ? .22 : .1)) play('ricochet', { pos: point }); }
+  function queueRay(o, d, power, max) { let r = rays.find(r => !r.on); if (!r || !V(o) || !V(d)) return; r.on = true; r.o.copy(o); r.d.copy(d); r.power = power; r.max = max; }
+  /** Balle qui passe près de la tête. */
+  function whizz(o, d) { if (!V(o) || !V(d)) return; tmp.copy(ear).sub(o); const k = tmp.dot(d); if (k < 4) return; tmp2.copy(o).addScaledVector(d, k); const m = tmp2.distanceTo(ear); if (m < 3.6) play('sifflement', { pos: tmp2, vol: 1.15 - m * .22, delay: Math.min(.12, k / 700), occlude: false }); }
+
+  // Armes du joueur et des autres
+  function shot(e) {
+    const w = String(e.weapon ?? 'carabine'), me = isMe(e.by), pos = me ? null : V(e.pos);
+    if (w === 'lame') return play('lame', { pos }); if (w === 'grenade') return;
+    const name = w === 'pistolet' ? 'pistolet' : w === 'rail' ? 'rail' : 'carabine', open = 1 - S.enc;
+    if (me) {
+      heat = Math.min(1, heat + (name === 'pistolet' ? .02 : .05)); play(name, { pan: rnd(-.06, .06) });
+      if (name === 'carabine') { if (now() - S.tail > .085) { S.tail = now(); play('carabine_queue', { vol: .35 + .65 * open, delay: .015 }); } duck(duckM, .72, .07, .18); }
+      if (name === 'rail') { play('rail_queue', { vol: .4 + .6 * open, delay: .02 }); play('rail_recharge', { delay: .34 }); duck(duckM, .25, .22, .5); duck(duckA, .3, .2, .5); }
+      if (name !== 'rail') play('douille', { delay: rnd(.3, .42), pan: rnd(.25, .6), rate: name === 'pistolet' ? 1.2 : 1, lp: S.ground === 'grass' || S.ground === 'snow' ? 1500 : undefined, vol: S.ground === 'grass' || S.ground === 'snow' ? .4 : 1 });
+    } else if (pos) { play(name, { pos, vol: 1 }); if (name === 'rail') play('rail_queue', { pos, vol: .8 }); if (typeof e.by === 'object' ? e.by?.kind === 'ghost' : e.by === 'ghost') play('imp_fantome', { pos, vol: .5, rate: 1.3 }); whizz(pos, e.dir); }
+    queueRay(e.pos, e.dir, name === 'rail' ? 1.6 : .5, name === 'rail' ? 400 : 160);
+  }
+  const SEQ = { carabine: { out: 'charg_sort', in: 'charg_entre', bolt: 'culasse' }, pistolet: { out: 'pist_sort', in: 'pist_entre', bolt: 'pist_culasse' }, rail: { out: 'rail_sort', in: 'rail_entre', bolt: 'culasse' } };
+  const off = [], on = (n, f) => off.push(ev.on(n, e => { try { f(e ?? {}); } catch (x) { if (!on[n]) { on[n] = 1; console.warn('[son]', n, x?.message); } } }));
+  on('shot', shot);
+  on('reload', e => { const s = SEQ[e.weapon] ?? SEQ.carabine; if (e.phase === 'start') play('viseur', { vol: 1.5 }); else if (s[e.phase]) play(s[e.phase]); else if (e.phase === 'end') play('viseur', { vol: 1.2 }); });
+  on('weapon', e => play(e.id === 'lame' ? 'lame_sortie' : 'arme_sortie', { rate: e.id === 'pistolet' ? 1.2 : e.id === 'rail' ? .85 : 1 }));
+  on('dry', () => play('vide'));
+  on('slash', e => { play('lame'); if (e.hit) play('lame_chair', { delay: .02 }); else if (e.wall) play('lame_dur'); });
+  on('impact', e => { for (const r of rays) r.on = false; impact(e.point, e.surface, e.power); });
+  on('hit', e => {
+    const a = e.actor ?? {}, me = isMe(e.by), pos = V(e.point) ?? V(a.pos); if (me) { for (const r of rays) r.on = false; if (e.part === 'head') play('touche_tete'); else play('touche', { rate: e.part === 'limb' ? .9 : 1 }); }
+    if (pos && e.weapon !== 'lame') play(a.kind === 'ghost' ? 'imp_fantome' : a.kind === 'drone' || a.kind === 'turret' ? 'imp_metal' : 'imp_chair', { pos, vol: me ? 1.1 : .8 });
+  });
+  on('kill', e => { const a = e.actor ?? {}, pos = V(a.pos); if (a.kind === 'target') return; if (isMe(e.by)) play('elimination', { delay: .03 }); if (a.kind === 'drone' || a.kind === 'turret') play('machine_mort', { pos, rate: a.kind === 'drone' ? 1.2 : .9 }); else if (a.kind === 'guard' || a.kind === 'remote') play('garde_mort', { pos }); });
+  on('ghostKilled', e => { play('fantome_mort', { pos: V(e.ghost?.pos), vol: isMe(e.by) ? 1.1 : .8 }); });
+  on('targetKilled', e => mort(isMe(e.by), V(e.actor?.pos)));
+  on('ghostKilledTarget', e => mort(false, V(ctx.actors?.target?.pos)));
+  /** Silence net, coup sourd, souffle à l'envers. */
+  function mort(me) {
+    if (now() - S.cutT < 1.5) return; S.cutT = now(); stopLoops(); mus.cut(3.4); for (const v of [...voices]) if (!v.loop) kill(v, .02, .07); // le coup fatal claque, puis plus rien
+    S.tic = 0;
+    const g = duckW.gain, t = now(); g.cancelScheduledValues(t); g.setTargetAtTime(0, t + .07, .012); g.setValueAtTime(0, t + .16); g.setTargetAtTime(1, t + 3.2, .5);
+    play('cible_mort', { delay: .16, rate: me ? 1 : .8, vol: me ? 1 : .8 });
+  }
+  on('enemyShot', e => { const k = e.actor?.kind, pos = V(e.pos) ?? V(e.actor?.pos); heat = Math.min(1, heat + .05); if (k === 'ghost' || k === 'remote') { play('carabine', { pos, rate: k === 'ghost' ? .92 : 1 }); if (k === 'ghost') play('imp_fantome', { pos, vol: .5, rate: 1.3 }); } else play(k === 'drone' ? 'tir_drone' : k === 'turret' ? 'tir_tourelle' : 'tir_garde', { pos }); whizz(pos, e.dir); if (V(e.dir)) queueRay(pos, e.dir, .4, 90); });
+  on('guardAlert', e => { const k = e.actor?.kind; heat = Math.min(1, heat + .35); play(k === 'drone' ? 'drone_alerte' : k === 'turret' ? 'tourelle_verrou' : 'alerte', { pos: V(e.actor?.pos) }); });
+  on('playerHurt', e => { const n = e.n ?? 10; heat = Math.min(1, heat + .2); S.hurt = Math.min(1, S.hurt + n / 45); let pan = 0; if (V(e.from) && ctx.player) { tmp.copy(e.from).sub(ear); const r = tmp2.crossVectors(fwd, upv); pan = clamp(tmp.dot(r) / (tmp.length() + .1), -1, 1) * .5; } play('blessure', { vol: clamp(.5 + n / 40, .5, 1.3), pan }); });
+  on('playerDead', () => { stopLoops(); play('mort_joueur'); mus.cut(2.1); });
+  on('footstep', e => {
+    const me = isMe(e.by), v = e.speed ?? 6, s = surf(e.surface); if (me) S.ground = s; const vol = clamp(.35 + v / 13, .3, 1.35), pos = V(e.pos);
+    if (me) { play('pas_' + s, { vol: vol * (ctx.player?.crouched ? .4 : 1), pan: (S.foot = -(S.foot ?? .12)) }); if (v > 7.5) play('pas_tissu', { vol: .9 }); } else if (pos && ear.distanceTo(pos) < 26) play('pas_' + s, { pos, vol: vol * 1.5, lp: e.by?.kind === 'ghost' ? 2600 : undefined });
+  });
+  on('jump', e => { if (e.wall) play('saut_mur'); else if (e.double) play('saut_double'); else play('saut'); });
+  on('land', e => { const p = e.power ?? .3, s = surf(e.surface); play('pas_' + s, { vol: 1 + p, rate: .85 }); if (p > .5) play('atterrit_lourd', { vol: .5 + p * .6 }); else if (p > .08) play('atterrit', { vol: .5 + p }); });
+  on('dash', () => play('dash')); on('mantle', () => play('mantle'));
+  on('slide', e => { S.slide?.stop(.15); S.slide = null; if (e.on) { play('glisse_debut'); S.slide = loop('boucle_glisse', { fade: .05 }); } });
+  on('wallrun', e => { S.wall?.stop(.12); S.wall = null; if (e.on) { play('saut_mur', { vol: .6 }); S.wall = loop('boucle_mur', { fade: .06 }); } });
+  on('grenade', () => play('lame', { rate: .75, vol: .6 })); on('grenadeBounce', e => play('imp_metal', { pos: V(e.pos), rate: 1.8, vol: .5 }));
+  on('stasis', e => { const pos = V(e.point)?.clone?.() ?? null; play('stase', { pos }); const h = loop('boucle_stase', { pos, ref: 8, vol: 3 }); later(2.7, () => h.stop(.6)); });
+  on('explosion', e => { const pos = V(e.point); play('explosion', { pos, rate: clamp(1.15 - (e.radius ?? 5) * .03, .7, 1.1) }); duck(duckM, .35, .25, .5); });
+  on('pickup', () => play('ramasse')); on('heal', () => play('soin'));
+  on('radio', e => { play('radio_debut'); if (e.ms > 400) later(e.ms / 1000, () => play('radio_fin')); });
+  on('ui', e => play({ hover: 'ui_survol', click: 'ui_clic', back: 'ui_retour', open: 'ui_ouvre' }[e.action] ?? 'ui_clic'));
+  on('lightning', e => { const d = Math.max(0, e.delay ?? 2), near = d < 1.6; play(near ? 'tonnerre_pres' : 'tonnerre_loin', { delay: d, vol: near ? 1.1 - d * .25 : clamp(1.5 - d * .12, .5, 1.3), rate: near ? 1 : clamp(1.1 - d * .03, .75, 1.1) }); });
+  on('era', e => setEra(e.id)); on('settings', applySettings);
+  on('countdown', e => { if (e.n > 0) play('compte', { rate: 1 }); else go(); });
+  // Finale : approche, masque (silence habité), miroir (le thème à l'envers, entier)
+  on('finaleApproach', e => { S.fin = .55; play('cible_approche', { pos: V(e.actor?.pos) }); });
+  on('finaleUnmask', e => { const s = e.seconds ?? 4.3, pos = V(e.actor?.pos); mus.cut(s); S.fin = 1; S.br = 9; play('cible_approche', { pos, delay: .3 }); play('pas_tissu', { pos, delay: 1.2, vol: 4 }); play('fantome_expire', { pos, delay: 1.9 }); play('coeur', { delay: 2.7 }); play('coeur', { delay: 3.6 }); });
+  function go() { if (now() - S.go < 1.2) return; S.go = now(); play('partez'); }
+  on('phase', e => {
+    const p = e.phase, prev = e.prev ?? S.phase; S.phase = p; const pausing = p === 'paused' || prev === 'paused' && p === 'run';
+    if (pausing) { if (p === 'paused') { S.slide?.vol(0); S.wall?.vol(0); } else { S.slide?.vol(1); S.wall?.vol(1); } return; }
+    direct.state = direct.x = null; S.volte = false; if (p !== 'won') S.fin = 0; S.tic = 0; if (p !== 'run') stopLoops();
+    if ((p === 'intro' || p === 'countdown') && ['won', 'lost', 'dead', 'run', 'paused'].includes(prev)) { play('rembobinage'); play('insertion', { delay: 2.15 }); S.spawnT = now(); heat = 0; mus.uncut(); }
+    else if ((p === 'countdown' || p === 'intro') && now() - S.spawnT > 6) { play('insertion'); S.spawnT = now(); heat = 0; }
+    if (p === 'run' && prev === 'countdown') go(); if (p === 'menu') { heat = 0; mus.uncut(); } conduct();
+  });
+
+  /** Choisit l'état musical et l'intensité, sauf si le jeu les impose (jusqu'au prochain changement de phase). */
+  function conduct() {
+    const g = ctx.game?.state, p = S.phase, fin = ctx.actors?.finale === true || g && g.mode === 'career' && g.era === 'aube' && g.loops > 0 && g.loop === g.loops - 1; let st, x = 0; S.finale = !!fin && p !== 'menu';
+    if (p === 'menu' || !p && !ctx.player?.enabled) st = 'menu'; else if (p === 'won') st = 'win'; else if (p === 'lost' || p === 'dead') st = 'lose';
+    else if (p === 'intro' || p === 'countdown') { st = fin ? 'finale' : 'stealth'; x = .25; }
+    else { const rem = g?.timeToBeat ? g.timeToBeat - (ctx.clock?.t ?? 0) : null, press = rem === null ? 0 : ss(45, 6, rem), sp = clamp((ctx.player?.speed ?? 0) / 10); x = clamp(Math.max(heat, press) * .8 + sp * .18 + (rem === null ? .05 : .15)); st = fin ? 'finale' : heat > (mus.name === 'danger' ? .22 : .6) ? 'danger' : rem === null && heat < .12 ? 'stealth' : 'race'; }
+    if (direct.state === null) mus.state(st); mus.intensity(Math.max(x, direct.x ?? 0, S.finale ? S.fin ?? 0 : 0));
+  }
+
+  function setEra(id) {
+    if (!BANK['amb_' + id]) id = 'nuit'; if (S.era === id) return; const old = S.amb; S.era = id; old?.stop(2.5); S.amb = loop('amb_' + id, { bus: 'ambiance', fade: 1.2, send: 0, steady: true }); mus.setEra(id); S.spot = 3;
+    S.core?.stop(1); tmp.set(0, 30, 0); S.core = loop('boucle_noyau', { pos: tmp, ref: 16, bus: 'ambiance', vol: id === 'aube' ? 1 : id === 'neige' ? .9 : .65, rate: id === 'nuit' ? .84 : 1, send: .1, steady: true });
+  }
+  function applySettings() { const s = ctx.settings ?? {}, sq = x => { x = clamp(+x || 0); return x * x; }, t = now(); master.gain.setTargetAtTime(sq(s.volMaster ?? .8) * 1.25, t, .03); user.sfx.gain.setTargetAtTime(sq(s.volSfx ?? 1), t, .03); user.musique.gain.setTargetAtTime(sq(s.volMusic ?? .7) * 1.6, t, .03); }
+
+  const L = ac.listener, UP5 = [[0, 1, 0], [.86, .5, 0], [-.86, .5, 0], [0, .5, .86], [0, .5, -.86]];
+  function update(dtIn) {
+    const t = now(), dt = ctx.clock?.realDt ?? dtIn ?? .016, pl = ctx.player, cam = ctx.camera; losT = 0;
+    for (let i = timers.length - 1; i >= 0; i--) if (timers[i].t <= t) { const f = timers[i].f; timers.splice(i, 1); f(); }
+    // Oreille
+    if (cam) { cam.getWorldPosition(ear); cam.getWorldDirection(fwd); upv.set(0, 1, 0).applyQuaternion(cam.quaternion); } if (L.positionX) { L.positionX.value = ear.x; L.positionY.value = ear.y; L.positionZ.value = ear.z; L.forwardX.value = fwd.x; L.forwardY.value = fwd.y; L.forwardZ.value = fwd.z; L.upX.value = upv.x; L.upY.value = upv.y; L.upZ.value = upv.z; } else { L.setPosition(ear.x, ear.y, ear.z); L.setOrientation(fwd.x, fwd.y, fwd.z, upv.x, upv.y, upv.z); }
+    if (muted()) return;
+    const paused = S.phase === 'paused', live = S.phase === 'run', scale = paused ? 1 : ctx.clock?.scale ?? 1, focus = live ? clamp(+(pl?.focusActive ?? 0)) : 0, hp = pl?.health ?? 100, sp = pl?.speed ?? pl?.vel?.length?.() ?? 0;
+    // Temps ralenti : tout descend et s'étouffe ; l'arrêt sur impact écrase la hauteur
+    const slow = 1 - clamp(scale), cents = -1200 * (scale < .06 ? 1.6 : 1.35 * slow ** 1.4); if (Math.abs(cents - S.cents) > 4 || S.cents === undefined) { tempo.offset.setTargetAtTime(cents, t, cents < (S.cents ?? 0) ? .012 : .07); S.cents = cents; }
+    S.hurt = Math.max(0, S.hurt - dt * .9); let f = 20000 * Math.exp(-2.9 * slow - 1.6 * focus - 2.2 * S.hurt - (hp < 35 && live ? 1.1 * (1 - hp / 35) : 0)); if (paused) f = 420; f = clamp(f, 260, 20000); if (Math.abs(f - S.f) > f * .02 || !S.f) { S.f = f; world.frequency.setTargetAtTime(f, t, .03); }
+    const mf = paused ? 650 : clamp(20000 * Math.exp(-2.6 * slow - 1.2 * focus - 1.2 * S.hurt), 500, 20000); if (Math.abs(mf - S.mf) > mf * .02 || !S.mf) { S.mf = mf; musLp.frequency.setTargetAtTime(mf, t, .05); }
+    if (paused !== S.wasPaused) { S.wasPaused = paused; bus.sfx.gain.setTargetAtTime(paused ? .3 : 1, t, .08); }
+    // Impacts au décor (deux rayons par image au plus)
+    let n = 2; for (const r of rays) if (r.on && n-- > 0) { r.on = false; if (ctx.physics?.raycast) { const h = ctx.physics.raycast(r.o, r.d, r.max, rayHit); if (h) impact(h.point, h.surface, r.power); } }
+    // Volume du lieu : cinq rayons, un tous les 80 ms
+    if ((S.encT -= dt) < 0 && ctx.physics?.raycast && live) { S.encT = .08; const i = S.encI = (S.encI + 1) % 5; tmp.set(...UP5[i]); const h = ctx.physics.raycast(ear, tmp, 18, rayHit); S.encV[i] = h ? 1 - h.distance / 24 : 0; }
+    const e = S.encV[0] * .5 + (S.encV[1] + S.encV[2] + S.encV[3] + S.encV[4]) * .16; S.enc += (clamp(e) - S.enc) * Math.min(1, dt * 3);
+    if (Math.abs(S.enc - (S.encA ?? -1)) > .03) { S.encA = S.enc; wetA.gain.setTargetAtTime(.34 * (1 - S.enc * .85), t, .2); wetB.gain.setTargetAtTime(.62 * S.enc, t, .2); ambLp.frequency.setTargetAtTime(20000 * Math.exp(-2.6 * S.enc), t, .25); bus.ambiance.gain.setTargetAtTime(1 - .45 * S.enc, t, .25); }
+    // Vent de vitesse, glissade, mur
+    if (live && pl?.alive !== false) { const v = Math.hypot(pl?.vel?.x ?? 0, pl?.vel?.y ?? 0, pl?.vel?.z ?? 0), w = ss(8, 26, v); if (w > .01 && !S.wind) S.wind = loop('boucle_vent', { vol: 0, send: 0 }); if (S.wind) { S.wind.vol(w * 1.25, .12); S.wind.rate(.75 + w * .7); if (w <= .01 && (S.windT = (S.windT ?? 0) + dt) > 2) { S.wind.stop(.4); S.wind = null; S.windT = 0; } } S.slide?.rate(.7 + sp / 22); S.slide?.vol(ss(1, 9, sp)); S.wall?.rate(.75 + sp / 25); }
+    else if (S.wind) { S.wind.stop(.2); S.wind = null; }
+    // Rail armé : la bobine chante en visée
+    const charged = live && String(pl?.weapon ?? '') === 'rail' && (typeof pl?.aiming === 'number' ? pl.aiming > .5 : !!pl?.aiming); if (charged && !S.rail) { S.rail = loop('boucle_rail', { fade: .25, send: 0 }); play('rail_charge', { vol: .6, rate: 1.7 }); } else if (!charged && S.rail) { S.rail.stop(.15); S.rail = null; }
+    // Drones, tourelles, fantômes proches
+    if ((S.enT -= dt) < 0) {
+      S.enT = .1; const list = live ? ctx.actors?.list ?? [] : []; for (const [a, h] of emitters) if (!a.alive || !list.includes(a) || ear.distanceTo(a.pos) > 48) { h.stop(.15); emitters.delete(a); }
+      for (const a of list) { const nm = a.alive && V(a.pos) && (a.kind === 'drone' ? 'boucle_drone' : a.kind === 'turret' ? 'boucle_tourelle' : a.kind === 'ghost' ? 'boucle_stase' : null); if (!nm) continue; const d = ear.distanceTo(a.pos); let h = emitters.get(a); if (!h && d < 42 && emitters.size < 6) emitters.set(a, h = loop(nm, { pos: a.pos, ref: a.kind === 'ghost' ? 3 : 5, fade: .3 })); if (!h) continue; tmp.copy(a.pos); tmp.y += a.kind === 'drone' ? 0 : 1; h.pos(tmp); if (a.kind === 'drone') h.rate(.94 + clamp((a.vel?.length?.() ?? 0) / 14) * .3); }
+      const ks = [...emitters.keys()]; if (ks.length) { const a = ks[S.occ = ((S.occ ?? 0) + 1) % ks.length], h = emitters.get(a); tmp.copy(a.pos); tmp.y += .8; const vis = seen(tmp); h.lp(vis ? 15000 : 800); h.vol(vis ? 1 : .55); }
+      conduct();
+      if (S.finale && live) { const q = ctx.actors?.target; if (q?.alive && V(q.pos) && ear.distanceTo(q.pos) < 14 && (S.br = (S.br ?? 0) - .1) < 0) { S.br = 3.4; play('cible_approche', { pos: q.pos }); } }
+    }
+    heat = Math.max(0, heat - dt * .085);
+    // Cœur sous 35 PV
+    if (live && hp > 0 && hp < 35 && pl?.alive !== false) { if ((S.heart -= dt) < 0) { const k = 1 - hp / 35; S.heart = lerp(.92, .5, k); play('coeur', { vol: .55 + .55 * k, rate: 1 + .12 * k }); } } else S.heart = 0;
+    // Le meilleur fantôme va gagner : l'horloge s'emballe
+    const ttb = ctx.game?.state?.timeToBeat, rem = live && ttb ? ttb - (ctx.clock?.t ?? 0) : null, tick = rem !== null && rem > 0 && rem < 15; mus.tic(!tick);
+    if (tick) { const k = 1 - rem / 15; if ((S.tic -= dt * scale) < 0) { S.tic = lerp(.94, .11, k ** 1.25); S.ticN ^= 1; play('tic', { vol: .5 + .9 * k, rate: (S.ticN ? 1 : .82) * (1 + .25 * k * k), pan: S.ticN ? -.15 : .15 }); } if (rem < 2 && !S.volte) { S.volte = true; play('volte'); } } else S.tic = 0;
+    // Vie du lieu
+    if (S.era && !paused && (S.spot -= dt) < 0) { const k = SPOTS[S.era], a = rnd(0, 6.283), r = rnd(22, 60); S.spot = rnd(...SPOT_GAP[S.era]); tmp.set(ear.x + Math.cos(a) * r, ear.y + rnd(-2, 14), ear.z + Math.sin(a) * r); const nm = k[Math.floor(Math.random() * k.length)]; play(nm, nm === 'tonnerre_loin' ? { vol: .6 } : { pos: tmp, occlude: false }); }
+    mus.update(dt);
+  }
+
+  // Déverrouillage : premier geste, et reprise après une interruption (iOS, casque débranché).
+  const unlock = () => { if (!offline && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {}); };
+  const G = ['pointerdown', 'keydown', 'touchend'], vis = () => veil.gain.setTargetAtTime(document.hidden ? 0 : 1, now(), .15);
+  if (!offline && globalThis.document) { for (const g of G) addEventListener(g, unlock, { capture: true, passive: true }); document.addEventListener('visibilitychange', vis); }
+  applySettings(); if (ctx.era || opt.era) setEra(ctx.era ?? opt.era); mus.state('menu');
+  return {
+    ok: true, ready, context: ac, unlock, play, loop, impact, music, setEra, update, applySettings, buses: bus,
+    get stats() { return { voix: voices.length, hrtf, echecs: failed, musique: `${mus.name} ${mus.level.toFixed(2)}`, couches: mus.ready, clos: +S.enc.toFixed(2), tension: +heat.toFixed(2) }; },
+    dispose() { mus.dispose(); for (const f of off) f(); for (const g of G) globalThis.removeEventListener?.(g, unlock, { capture: true }); globalThis.document?.removeEventListener('visibilitychange', vis); if (!offline) ac.close(); },
+  };
+}

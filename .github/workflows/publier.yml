@@ -1,0 +1,138 @@
+# Construit TUER HIER, l'essaie, puis publie le dossier livré sur la branche `games`, que le serveur récupère tout seul
+# (toutes les 5 minutes, voir ErwannL/Kalyos, deploy/games/tuer-hier). Un essai rouge : rien n'est publié, la version en ligne reste.
+name: Publier
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Sur main, un lancement attend la fin du précédent : une publication en cours n'est jamais coupée, et l'ordre est gardé.
+concurrency:
+  group: publier-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  construire:
+    name: Construire et essayer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node tools/build.mjs
+      - run: node tools/livrer.mjs
+      - name: Contrôler le dossier livré
+        run: node tools/controle.mjs
+      - name: Essais
+        run: node --test --test-reporter=spec
+      # Le dossier voyage dans un commit git (un seul fichier) : rien ne se perd en route, ni .env.example, ni les fichiers
+      # que .gitignore écarte du dépôt.
+      - name: Emballer la version
+        run: |
+          set -euo pipefail
+          cp -R livraison/tuer-hier "$RUNNER_TEMP/jeu"
+          cd "$RUNNER_TEMP/jeu"
+          git init -q -b games
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -f .
+          git commit -q -m "Tuer Hier $(node -p 'require("./package.json").version'), depuis $GITHUB_SHA"
+          [ "$(git ls-files | wc -l)" = "$(cd "$GITHUB_WORKSPACE/livraison/tuer-hier" && find . -type f | wc -l)" ]
+          git bundle create -q "$RUNNER_TEMP/games.bundle" games
+      - uses: actions/upload-artifact@v6
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: games
+          path: ${{ runner.temp }}/games.bundle
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publier:
+    name: Mettre en ligne
+    needs: construire
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: games
+          path: ${{ runner.temp }}
+      - name: Publier sur la branche games
+        env:
+          REMOTE: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          git clone -q -b games games.bundle publication
+          cd publication
+          dire() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          version=$(git log -1 --format=%s)
+          # Seul le dernier état de main part en ligne : relancer un vieux lancement ne remet pas une vieille version.
+          if [ "$(git ls-remote "$REMOTE" refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+            dire "Rien publié : main a avancé depuis, c'est son dernier commit qui part en ligne."
+            exit 0
+          fi
+          # Mêmes fichiers que la version en ligne : rien à publier, le serveur n'est pas redémarré pour rien.
+          en_ligne=$(git ls-remote "$REMOTE" refs/heads/games | cut -f1)
+          if [ -n "$en_ligne" ]; then
+            git fetch -q --depth 1 "$REMOTE" refs/heads/games
+            if [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git rev-parse 'HEAD^{tree}')" ]; then
+              dire "Rien à publier : le jeu est le même que celui déjà en ligne."
+              exit 0
+            fi
+          fi
+          git push -q --force-with-lease="games:$en_ligne" "$REMOTE" games
+          dire "Publié : $version. En ligne dans les 5 minutes, ou à la fin des parties en cours (une heure au plus)."
+
+  # Le site du jeu a changé : chaque trajet, ronde et ligne de tir est recalculé, époque par époque (3 à 4 minutes chacune).
+  # N'empêche pas la publication, mais met le commit au rouge.
+  niveau-change:
+    name: Le niveau a-t-il changé ?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      oui: ${{ steps.diff.outputs.oui }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: diff
+        env:
+          AVANT: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Pas de point de comparaison (premier envoi, lancement à la main, historique réécrit) : on vérifie.
+          if [ -n "$AVANT" ] && git fetch -q --depth 1 origin "$AVANT" && git diff --quiet "$AVANT" HEAD -- src/level src/world dev/level/verify.mjs; then
+            echo "oui=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "oui=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  niveau:
+    name: Niveau (${{ matrix.epoque }})
+    needs: niveau-change
+    if: needs.niveau-change.outputs.oui == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        epoque: [nuit, crepuscule, zenith, neige, aube]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node dev/level/verify.mjs ${{ matrix.epoque }}

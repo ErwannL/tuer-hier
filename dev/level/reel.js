@@ -1,0 +1,11 @@
+// Le niveau dans le vrai décor : node tools/shot.mjs dev/level/reel.js shots/level nuit@place2,...
+import * as THREE from 'three'; import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createEnvironment } from '../../src/world/environment.js'; import { createTextures } from '../../src/world/textures.js'; import { terrainHeight } from '../../src/world/heightmap.js'; import { Emitter } from '../../src/core/emitter.js'; import { Clock } from '../../src/core/clock.js';
+import { createLevel } from '../../src/level/index.js'; import { VIEWS } from './views.js';
+const r = new THREE.WebGLRenderer({ preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement); r.toneMapping = THREE.ACESFilmicToneMapping; r.info.autoReset = false;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, .05, 3000); camera.rotation.order = 'YXZ'; scene.add(camera);
+const ctx = { renderer: r, scene, camera, events: new Emitter(), clock: new Clock(), settings: { quality: 'high', flashes: true }, loader: new THREE.LoadingManager() }; ctx.textures = createTextures(ctx);
+const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }), out = new OutputPass(); let level, env, cur;
+window.ready = (async () => { env = ctx.env = await createEnvironment(ctx); })();
+window.shot = async n => { const [e, v] = n.split('@'); if (cur !== e) { cur = ctx.era = e; await env.setEra(e); if (level) await level.setEra(e); else level = ctx.level = await createLevel(ctx); } await ctx.textures.ready(); const V = VIEWS[v]; camera.position.set(...V[0]); if (V[3]) camera.position.y += terrainHeight(V[0][0], V[0][2]); camera.fov = V[2] || 75; camera.updateProjectionMatrix(); camera.lookAt(...V[1]); camera.updateMatrixWorld();
+  for (let i = 0; i < 40; i++) { ctx.clock.realDt = 1 / 30; env.update(1 / 60); level.update(1 / 30); } r.info.reset(); r.setRenderTarget(rt); r.render(scene, camera); const i = { ...r.info.render }; r.setRenderTarget(null); out.renderToScreen = true; r.toneMappingExposure = 1; out.render(r, null, rt); return { appels: i.calls, tri: i.triangles }; };

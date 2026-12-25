@@ -1,0 +1,189 @@
+// Le Noyau : enceinte circulaire, barre de bureaux au nord, terrasse à quatre escaliers, tour nervurée, anneau de la machine.
+import { CORE } from '../../world/layout.js';
+import { pol, RAD, lerp, clamp, TAU } from '../builder.js';
+import { C, WARM, COLD, ICE, RED, rail, lampPost, wallLight, pipe, cable, door, extinguisher, cabinet, bench, planter, ivy, rubble, rebar, jersey, hvac, crate, slab, flood, rock } from '../parts.js';
+
+const { plazaY: PY, terraceY: TY, terraceR: TR, towerR: WR, gantryY: GY, gantryR: GR } = CORE;
+/** Ouvertures de l'enceinte : azimut, demi-largeur en degrés, hauteur du linteau (0 = ciel ouvert). */
+export const GATES = [[5, 6, 4.2], [23, 6, 4.2], [90, 5.6, 4.6], [137, 6, 0], [180, 6.5, 5], [215, 5.5, 0], [260, 5.6, 4.6], [305, 6, 0]];
+const R0 = 44.6, R1 = 46;
+
+export function noyau(k) {
+  const old = k.decay > .55, ruin = k.decay > .9, r = k.r;
+  // ---- Esplanade
+  k.zone('esplanade');
+  k.ring('floor', 0, 0, TR - .5, R1 + .3, PY - 2.4, PY + .02, 0, 360, 72, { surf: 'concrete', skip: 'ib', flat: true, col: [1, 1, 1] });
+  for (const q of [30, 39]) k.ring('steel', 0, 0, q, q + .28, PY, PY + .03, 0, 360, 90, { skip: 'iob', col: C.dark });
+  for (let a = 0; a < 360; a += 15) { const [x, z] = pol(35, a); k.box('concrete', x, PY - .1, z, .16, .135, 21, { ry: -a * RAD, col: [.72, .72, .72] }); }
+  k.decal('logo', 0, PY + .035, 37.2, 'up', 5.4, 5.4, { a: .75 });
+  for (const [a, , ] of GATES) { const [x, z] = pol(42.3, a); k.decal('zebra', x, PY + .03, z, 'up', 4, 2.6, { rot: a, a: .7 }); }
+  // ---- Enceinte : pans courbes de hauteurs variées, contreforts, couronnement
+  k.zone('enceinte');
+  const tall = a => (a > 60 && a < 122) ? 9.6 : (a > 236 && a < 284) ? 9.4 : (a > 160 && a < 200) ? 7.4 : 4.6 + 1.5 * (Math.round(a / 15) % 2);
+  const G = [...GATES].sort((a, b) => a[0] - b[0]);
+  for (let i = 0; i < G.length; i++) {
+    const [g0, w0] = G[i], [g1, w1] = G[(i + 1) % G.length], a0 = g0 + w0, a1 = (i === G.length - 1 ? g1 + 360 : g1) - w1; if (a1 - a0 < 2) { continue; }
+    const n = Math.max(1, Math.round((a1 - a0) / 7.5));
+    for (let j = 0; j < n; j++) {
+      const s = lerp(a0, a1, j / n), e = lerp(a0, a1, (j + 1) / n), m = (s + e) / 2 % 360, h = m > 322 || m < 60 ? 3.4 : tall(m), hit = ruin && m > 78 && m < 100;
+      const jag = ruin && !(m > 60 && m < 122) && !(m > 236 && m < 284) && r() < .3 ? r.r(.8, 1.8) : 0;
+      k.uo = r() * 3 | 0; k.ring('concrete', 0, 0, R0, R1, PY - 2, PY + h - jag, s, e, 3, { surf: 'concrete', g: .66 }); k.uo = 0;
+      if (!jag) k.ring('concrete', 0, 0, R0 - .14, R1 + .14, PY + h, PY + h + .28, s, e, 3, { surf: 'concrete', col: [.86, .86, .86] });
+      else for (let q = 0; q < 8; q++) { const [x, z] = pol(r.r(R0 + .2, R1 - .2), r.r(s, e)); rebar(k, [x, PY + h - jag, z], [r.s(.4), 1, r.s(.4)], r.r(.5, 1.2)); if (q < 4) rock(k, x, PY + h - jag - .1, z, .5); }
+      const [bx, bz] = pol(R1 + .55, s); k.box('concrete', bx, PY - 3, bz, .7, h + 2.2, 1.5, { ry: -s * RAD, c: .05, g: .7 });
+      const [lx, lz] = pol(R0 - .01, m); if (j % 2 === 0 && h > 4) wallLight(k, lx, PY + 3.1, lz, m + 180, { w: 1.2, range: 12 });
+      if (r() < .5 * k.decay) ivy(k, lx, PY + h - jag, lz, m + 180, 3, Math.min(4.5, h));
+      if (r() < k.decay * .7) k.decal('coulure', ...(([x, z]) => [x, PY + h * .55, z])(pol(R0 - .01, lerp(s, e, .3))), m + 180, .9, h * .8, { a: .55 });
+      k.decal('salete', lx, PY + .75, lz, m + 180, 5.6, 1.5, { a: .5 + k.decay * .4 });
+      // conduites au pied du mur
+      if (j < n) for (const [rr, y, rad, col] of [[R0 - .28, .5, .11, C.grey], [R0 - .22, .85, .07, C.red]]) { const P = [0, .5, 1].map(t => { const [x, z] = pol(rr, lerp(s, e, t)); return [x, PY + y, z]; }); k.tube('paint', P, rad, 7, { col }); }
+    }
+  }
+  for (const [a, w, h] of GATES) { // jambages et linteaux
+    if (a < 60) continue;
+    for (const s of [-1, 1]) { const [x, z] = pol(45.3, a + s * (w + .3)); const H = h ? h + 5 : 6.4; k.box('concrete', x, PY - 2, z, 1.3, H + 2, 2.6, { ry: -a * RAD, c: .07, g: .7, surf: 'concrete' }); const [dx, dz] = pol(43.99, a + s * (w + .3)); k.decal('bande', dx, PY + 1.1, dz, a + 180, 1.25, .22); const [lx, lz] = pol(43.96, a + s * (w + .3)); wallLight(k, lx, PY + 3.4, lz, a + 180, { w: .5, range: 14, power: .8 }); }
+    if (h) { const W = 2 * 45.3 * Math.sin(w * RAD) + 1.4, [x, z] = pol(45.3, a); k.box('concrete', x, PY + h, z, W, 5, 2.2, { ry: -a * RAD, c: .08, surf: 'concrete', g: .8 }); const [ox, oz] = pol(46.42, a); k.decal(a === 180 ? 'institut' : 'noyau', ox, PY + h + 2.6, oz, a, 6.6); const [ix, iz] = pol(44.18, a); if (a !== 180) k.decal('sortie', ix, PY + h + .9, iz, a + 180, 1.4); for (const s of [-.3, .3]) { const [qx, qz] = pol(45.3, a + s * w); k.light(qx, PY + h - .03, qz, 1.6, .04, .2, WARM, { ry: -a * RAD }); } k.lamp(...pol(45.3, a).toSpliced(1, 0, PY + h - .6), { range: 14 }); }
+  }
+  for (const [a, W] of [[90, 10], [260, 9]]) { const [x, z] = pol(41.4, a); k.box('concrete', x, PY - .3, z, W, 5.2, .7, { ry: -a * RAD, c: .06, g: .7, surf: 'concrete' }); k.box('concrete', x, PY + 4.9, z, W + .2, .18, .9, { ry: -a * RAD, c: .03, surf: 'concrete' }); const p = pol(41.76, a), q = pol(41.04, a); k.decal('temps', p[0], PY + 2.6, p[1], a, 1.5); k.decal('logo', q[0], PY + 2.6, q[1], a + 180, 2.6); wallLight(k, p[0], PY + 4, p[1], a, { w: 1.4 }); wallLight(k, q[0], PY + 4.3, q[1], a + 180, { w: 1.4 }); } // écrans : on ne voit pas la place depuis les portes
+  // ---- Terrasse
+  k.zone('terrasse');
+  const stairW = 5.6, half = Math.asin(stairW / 2 / TR) / RAD;
+  k.ring('concrete', 0, 0, 0, TR, PY - .5, TY - .02, 0, 360, 72, { skip: 'bt', surf: 'concrete', g: .62 });
+  k.ring('floor', 0, 0, WR - .5, TR + .35, TY - .55, TY, 0, 360, 72, { skip: 'i', surf: 'concrete', col: [1.02, 1.01, 1] });
+  for (let a = 0; a < 360; a += 6) { const q = Math.min(...[0, 90, 180, 270, 360].map(g => Math.abs(a - g))); if (q < 8) continue; const [x, z] = pol(TR + .12, a); k.box('concrete', x, PY, z, .55, TY - PY - .5, .8, { ry: -a * RAD, c: .05, g: .66 }); if (a % 12 === 0) { const [sx, sz] = pol(TR + .03, a + 3); k.box('dark', sx, PY + 1.3, sz, 1.1, 2.8, .1, { ry: -(a + 3) * RAD }); if (!old || r() < .45) k.light(...[sx * 1.002, PY + 1.45, sz * 1.002], .06, 2.5, .1, ICE, { ry: -(a + 3) * RAD, mat: 'led', flick: old && r() < .4 }); } }
+  for (let a = 0; a < 360; a += 30) { const [x, z] = pol(17, a); k.box('steel', x, TY - .1, z, .1, .112, 13, { ry: -a * RAD, col: C.dark }); }
+  k.ring('steel', 0, 0, 11.35, 11.6, TY, TY + .012, 0, 360, 72, { skip: 'iob', col: C.dark });
+  for (let q = 0; q < 4; q++) { // garde-corps maçonné + lisse
+    const a0 = q * 90 + half + .4, a1 = q * 90 + 90 - half - .4; const gap = ruin && q === 0 ? [58, 66] : null;
+    for (const [s, e] of gap ? [[a0, gap[0]], [gap[1], a1]] : [[a0, a1]]) { k.ring('concrete', 0, 0, TR - .15, TR + .3, TY - .1, TY + .72, s, e, 18, { surf: 'concrete', skip: 'b', col: [.95, .95, .95] }); rail(k, Array.from({ length: 13 }, (_, i) => { const [x, z] = pol(TR + .08, lerp(s, e, i / 12)); return [x, TY + .72, z]; }), { h: .42 }); }
+  }
+  // Escaliers N E S O : palier à r 22,5, pied à r 32,2 (hors de la ronde au sol)
+  for (let q = 0; q < 4; q++) { const a = q * 90; k.at(0, PY, 0, -a * RAD, () => {
+    k.stairs('concrete', 0, .02, -32.2, Math.PI, stairW, TY - PY - .02, 32.2 - TR - .3, { step: .2, col: [1, 1, 1] });
+    for (const s of [-1, 1]) { const x = s * (stairW / 2 + .22), pts = [[x, .02, -31], [x, .72, -31], [x, TY - PY + .8, -TR - .2], [x, TY - PY + .8, -TR + .3]]; // joues
+      const P = [[-31, -.4], [-31, .85], [-TR - .4, 6.75], [-TR + .3, 6.75], [-TR + .3, -.4]]; for (const [sd, fl] of [[-.2, s < 0], [.2, s > 0]]) { const X = x + (s > 0 ? sd : sd), f = P.map(([z, y]) => [X, y, z]); const out = sd > 0; const T = (a, b, c, d) => out ? k.quad('concrete', a, d, c, b, { surf: 'concrete' }) : k.quad('concrete', a, b, c, d, { surf: 'concrete' }); T(f[4], f[3], f[2], [X, -.4, -TR - .4]); T([X, -.4, -TR - .4], f[2], f[1], f[0]); }
+      k.quad('concrete', [x - .2, .85, -31], [x + .2, .85, -31], [x + .2, 6.75, -TR - .4], [x - .2, 6.75, -TR - .4], { surf: 'concrete' }); k.quad('concrete', [x - .2, 6.75, -TR - .4], [x + .2, 6.75, -TR - .4], [x + .2, 6.75, -TR + .3], [x - .2, 6.75, -TR + .3], { surf: 'concrete' }); k.quad('concrete', [x - .2, -.4, -31], [x + .2, -.4, -31], [x + .2, .85, -31], [x - .2, .85, -31], { surf: 'concrete' });
+      for (let i = 0; i < 4; i++) { const t = (i + .5) / 4; k.light(x - s * .205, lerp(.35, 6, t), lerp(-30.6, -TR - .8, t), .02, .07, .5, WARM, { mat: 'led', flick: old && r() < .3 }); } }
+    k.decal('n' + (q + 1), stairW / 2 + 1.9, 3.4, -TR - .52 * 0 - .02 - .0, 0, 1.6, 2.2, { a: .001 });
+  }); }
+  k.lamp(0, PY + 2.4, 33, { range: 13, power: .6 }); k.lamp(33, PY + 2.4, 0, { range: 13, power: .6 });
+  // Mobilier de terrasse : hors de l'anneau r 11,5 à 19,5 où marche la cible
+  for (const a of [22, 47, 68, 112, 135, 158, 202, 225, 248, 292, 316, 338]) { const [x, z] = pol(21.9, a); if (a % 2 === 0 || a === 225) planter(k, x, TY, z, 3, 1.1, -a * RAD, .95); else k.box('concrete', x, TY, z, 1.6, 1.5, 1.1, { ry: -a * RAD, c: .06, g: .75, surf: 'concrete' }); k.cover.push({ pos: [x, TY, z], h: 1 }); }
+  // blocs contre le tambour : raccourci double saut + rétablissement
+  for (const a of [40, 128, 238, 322]) { const [x, z] = pol(TR + 1.75, a); k.box('concrete', x, PY, z, 3, 2.2, 2.6, { ry: -a * RAD, c: .07, g: .7, surf: 'concrete' }); const [x2, z2] = pol(TR + 1.2, a + 7); k.box('concrete', x2, PY, z2, 2.4, 4, 1.7, { ry: -(a + 7) * RAD, c: .07, g: .7, surf: 'concrete' }); }
+  for (const a of [45, 135, 225, 315]) { const [x, z] = pol(20.6, a + 9); lampPost(k, x, TY, z, Math.PI - (a + 9) * RAD, { h: 4.6 }); }
+  tower(k, old, ruin); offices(k, old, ruin); gantry(k, old, ruin); plaza(k, old, ruin);
+}
+
+function tower(k, old, ruin) {
+  const r = k.r; k.zone('tour'); const top = 49;
+  k.lathe('concrete', 0, 0, [[WR + .9, TY], [WR + .9, TY + .7], [WR + .55, TY + 1]], 32, { surf: 'concrete' });
+  k.ring('concrete', 0, 0, 0, WR - .9, TY - 1, top, 0, 360, 32, { skip: 'bt', g: .8 }); k.lathe(null, 0, 0, [[WR, TY], [WR, top]], 32, { surf: 'concrete' });
+  for (let i = 0; i < 16; i++) { // nervures, fentes vitrées entre elles
+    const a = i * 22.5, [x, z] = pol(WR - .35, a), cut = ruin && (a > 45 && a < 115) ? r.r(5, 9) : 0;
+    k.box('concrete', x, TY, z, 1.15, top - TY - cut, 1.9, { ry: -a * RAD, c: .09, g: .74, uo: i * .37 }); const [x3, z3] = pol(WR + .75, a); k.box('concrete', x3, TY, z3, .7, 5.5 + (i % 2) * 2.5, .6, { ry: -a * RAD, c: .07, g: .7 });
+    if (cut) for (let q = 0; q < 6; q++) rebar(k, [x + r.s(.4), top - cut, z + r.s(.4)], [r.s(.6) + x * .06, 1, r.s(.6) + z * .06], r.r(.8, 2));
+    const b = a + 11.25, [gx, gz] = pol(WR - .86, b);
+    if (i % 2) k.at(gx, 0, gz, -b * RAD + Math.PI, () => { const y0 = 36.5, y1 = 47; const broken = ruin && b > 40 && b < 120; k.box('steel', 0, y0 - .1, 0, 1.25, y1 - y0 + .2, .06, { col: C.dark }); k.quad(broken ? 'dark' : 'window', [-.52, y0, .05], [.52, y0, .05], [.52, y1, .05], [-.52, y1, .05], { uv: [[i * 3 + .3, 0], [i * 3 + .62, 0], [i * 3 + .62, 3.1], [i * 3 + .3, 3.1]], col: [1, 1, 1, ruin ? .85 : 1] }); for (let q = 1; q < 6; q++) k.box('steel', 0, y0 + q * (y1 - y0) / 6, .06, 1.05, .07, .05, { col: C.dark }); });
+    else { for (const y of [38, 41.6, 45.2]) { const [sx, sz] = pol(WR - .87, b); k.box('dark', sx, y, sz, .9, .5, .1, { ry: -b * RAD }); } pipe(k, [[...pol(WR - .72, b - 2)].toSpliced(1, 0, TY + .3), [...pol(WR - .72, b - 2)].toSpliced(1, 0, top - 2)], .09, { col: C.dark, surf: 0, fl: 4 }); }
+  }
+  for (const y of [32.4, 43.4]) k.lathe('concrete', 0, 0, [[WR - 1, y], [WR + .1, y], [WR + .1, y + .55], [WR - 1, y + .55]], 32, { col: [.9, .9, .9] });
+  // portes au pied, sigle
+  for (const a of [168.75, 348.75, 78.75, 258.75]) { const [x, z] = pol(WR - .1, a); k.at(x, TY, z, Math.PI - a * RAD, () => { k.box('concrete', 0, 0, -.2, 3.2, 3.7, 1.9, { c: .08, surf: 'concrete' }); }); const [dx, dz] = pol(WR + .66, a); door(k, dx, TY, dz, a, { w: 2.1, h: 2.5, red: true }); const [qx, qz] = pol(WR + .67, a); k.decal('noyau', qx, TY + 3.22, qz, a, 2.3); }
+  // couronne
+  k.ring('concrete', 0, 0, 0, 11.4, top, top + 1.5, 0, 360, 32, { surf: 'concrete', g: .85, top: 'floor' }); k.ring('concrete', 0, 0, WR - 1, 10.6, top - 1, top, 0, 360, 32, { skip: 't', col: [.85, .85, .85] });
+  for (let i = 0; i < 32; i++) { const [x, z] = pol(11.35, i * 11.25 + 5.6); k.box('concrete', x, top - .5, z, .5, 1.6, .5, { ry: -(i * 11.25 + 5.6) * RAD, c: .04 }); }
+  // griffes : quatre bras de béton et d'acier qui portent l'anneau
+  const Y = top + 1.5;
+  for (let q = 0; q < 4; q++) { const a = q * 90 + 45, brk = ruin && q === 0; k.at(0, Y, 0, -a * RAD, () => {
+    const P = [[-8.6, -1], [-12.5, 4.5], [-15.6, 10.5], [-15.8, 17], [-13.2, 22]], N = brk ? 2 : 4; for (let i = 0; i < N; i++) { const w = 2.5 - i * .28; k.beam('concrete', [0, P[i][1], P[i][0]], [0, P[i + 1][1] + (i < N - 1 ? .5 : 0), P[i + 1][0]], w, w * 1.15, { c: .12, surf: 'concrete' }); for (const s of [-1, 1]) k.beam('panel', [s * (w / 2 + .06), P[i][1] + .3, P[i][0]], [s * (w / 2 + .06), P[i + 1][1], P[i + 1][0]], .12, w * .5, { col: C.dark }); k.beam('lamp', [0, P[i][1] + .5, P[i][0] + w * .6 + .12], [0, P[i + 1][1], P[i + 1][0] + w * .55 + .1], .1, .05, { col: [...ICE.map(v => v * .8), old ? .4 : 1] }); }
+    if (brk) for (let i = 0; i < 16; i++) rebar(k, [r.s(.8), 10.6, -15.6 + r.s(.8)], [r.s(.5), 1, r.s(.5) - .2], r.r(1, 3)); else { k.box('steel', 0, 20.8, -13, 1.5, 2, 2, { c: .1, col: C.dark }); k.at(0, 14.5, -14.6, 0, () => { k.lathe('steel', 0, 0, [[0, -1.3], [.9, -1.3], [.9, 1.3], [0, 1.3]], 12, { col: C.grey }); }, Math.PI / 2); }
+  }); }
+  // socle du cœur, bobines
+  k.lathe('concrete', 0, 0, [[5.5, Y], [4.6, Y + 1.6], [3.4, Y + 1.6], [3, Y + .8], [0, Y + .8]], 24); k.lathe('steel', 0, 0, [[2.4, Y + .8], [1.6, Y + 3.4], [.6, Y + 4.4], [0, Y + 4.5]], 20, { col: C.dark });
+  for (let i = 0; i < 12; i++) { const [x, z] = pol(4.2, i * 30); k.at(x, Y + 1.6, z, 0, () => { k.cyl('steel', 0, 0, 0, .3, .5, { seg: 10, col: C.dark }); for (let j = 0; j < 5; j++) k.cyl('paint', 0, .5 + j * .22, 0, .2, .12, { seg: 10, col: C.white }); k.light(0, 1.6, 0, .16, .12, .16, ICE, { mat: 'led' }); }); }
+  for (let i = 0; i < 5; i++) { const a = 20 + i * 71, p = pol(9.5, a), q = pol(3, a + 30); cable(k, [p[0], Y + .2, p[1]], [q[0], Y + 2.4, q[1]], -.6, .07, 8); }
+  k.dyn.push({ type: 'machine', y: Y + 14.2 });
+  k.glows.push({ type: 'core', pos: [0, Y + 14.2, 0] });
+}
+
+function offices(k, old, ruin) { // barre courbe sur pilotis, az -38 à 62
+  const r = k.r, A0 = -38, A1 = 62, RI = 36.2, RO = 44.6, F0 = PY + 4.4, FH = 3.6, N = 3, seg = 20, top = F0 + FH * N; k.zone('bureaux');
+  const st = (A1 - A0) / seg;
+  for (let f = 0; f <= N; f++) k.ring('concrete', 0, 0, RI - .55, RO + .55, F0 + f * FH - .32, F0 + f * FH + .12, A0 - .6, A1 + .6, 34, { g: .9, top: f === N ? 'floor' : 'concrete' });
+  k.ring(null, 0, 0, RI, RO, F0 - .32, top + .12, A0, A1, 34, { surf: 'concrete' });
+  const hole = (i, f) => ruin && i > 15 && f > 0 && r() < .75; // angle est soufflé
+  for (const [R, sgn] of [[RI, -1], [RO, 1]]) for (let f = 0; f < N; f++) for (let i = 0; i < seg; i++) {
+    const a = A0 + i * st, b = a + st, m = (a + b) / 2, y0 = F0 + f * FH + .12, y1 = F0 + (f + 1) * FH - .32, sill = .75, W = 2 * R * Math.sin(st / 2 * RAD), [x, z] = pol(R * Math.cos(st / 2 * RAD), m), h = hole(i, f);
+    k.at(x, 0, z, sgn > 0 ? Math.PI - m * RAD : -m * RAD, () => {
+      k.box('concrete', 0, y0, -.12, W, sill, .3, { uo: i * .27 }); const wy = y0 + sill, wh = y1 - wy, n = 2;
+      for (let q = 0; q < n; q++) { const w = W / n, cx = -W / 2 + w * (q + .5), smash = h || (old && r() < .22 * k.decay); k.quad(smash ? 'dark' : 'window', [cx - w / 2, wy, 0], [cx + w / 2, wy, 0], [cx + w / 2, y1, 0], [cx - w / 2, y1, 0], { uv: [[i * n + q + .04 + f * 50, f + .22], [i * n + q + .96 + f * 50, f + .22], [i * n + q + .96 + f * 50, f + .98], [i * n + q + .04 + f * 50, f + .98]], col: [1, 1, 1, old && r() < .3 ? .85 : 1] }); k.box('steel', cx - w / 2, wy, .03, .07, wh, .12, { col: C.dark }); if (smash) for (let s = 0; s < 3; s++) { const sx = cx + r.s(w * .4), e = r() < .5 ? wy : y1, l = r.r(.3, .9) * (e === wy ? 1 : -1); k.quad('glass', [sx - .25, e, .02], [sx + .25, e, .02], [sx + r.s(.2), e + l, .02], [sx + r.s(.2), e + l, .02]); } }
+      k.box('steel', 0, wy, .03, W, .06, .12, { col: C.dark }); k.box('steel', 0, wy + wh * .7, .02, W, .05, .08, { col: C.dark });
+      k.box('concrete', -W / 2, y0 - .1, .3, .34, FH - .1, .75, { c: .04, uo: i * .19 + f * .41 }); k.box('concrete', 0, y0 - .1, .28, .14, FH - .1, .5, { c: .02 });
+    });
+  }
+  for (const [a, s] of [[A0, 1], [A1, -1]]) { const [x, z] = pol((RI + RO) / 2, a + s * .5); k.box('concrete', x, PY - 1.5, z, .8, top - PY + 1.7, RO - RI + 1, { ry: -a * RAD, c: .07, surf: 'concrete', g: .7 }); const q = pol((RI + RO) / 2, a - s * .1); k.decal('logo', q[0], top - 3.4, q[1], a - s * 90, 4.6); }
+  k.inside(k => k.ring('floor', 0, 0, RI - .5, RO + .4, PY, PY + .028, A0, A1, 24, { skip: 'iobe', flat: true }));
+  // pilotis et noyaux porteurs, sous-face éclairée
+  for (let a = A0 + 6; a < A1 - 2; a += 7.6) for (const R of [RI + 1, RO - 1]) { if (GATES.some(g => Math.abs(g[0] - a) < 4.2)) continue; const [x, z] = pol(R, a); k.box('concrete', x, PY - .5, z, .7, 4.7, 1.5, { ry: -a * RAD, c: .08, g: .68, surf: 'concrete' }); }
+  for (const a of [-24, 41]) { const [x, z] = pol(41, a); k.box('concrete', x, PY - .5, z, 8, 4.7, 5, { ry: -a * RAD, c: .05, g: .7, surf: 'concrete' }); const [dx, dz] = pol(38.48, a); door(k, dx, PY + .02, dz, a + 180, { w: 1.9, h: 2.3 }); extinguisher(k, ...((q) => [q[0], PY, q[1]])(pol(38.49, a + 2.6)), a + 180); }
+  for (let a = A0 + 5; a < A1; a += 10) { const [x, z] = pol(40.4, a); const fl = old && r() < .4, dead = old && r() < .35; k.box('steel', x, F0 - .42, z, 1.7, .1, .3, { ry: -a * RAD, col: C.black }); if (!dead) { k.light(x, F0 - .45, z, 1.5, .03, .18, COLD, { ry: -a * RAD, flick: fl }); k.lamp(x, F0 - .8, z, { color: 0xd4ecff, range: 13, power: .8, flick: fl }); } }
+  // toit : acrotère, édicules, machines, antenne ; accès par la passerelle ou l'escalier est
+  k.ring('concrete', 0, 0, RO + .2, RO + .55, top + .1, top + 1.1, A0, A1, 34, { surf: 'concrete', skip: 'b' });
+  for (const [s, e] of [[A0, 36], [46, A1]]) k.ring('concrete', 0, 0, RI - .55, RI - .2, top + .1, top + .7, s, e, 14, { surf: 'concrete', skip: 'b' });
+  for (const a of [-30, -22, -8, 12, 28, 52]) { const [x, z] = pol(41.8, a); hvac(k, x, top + .12, z, -a * RAD, r.r(.9, 1.4)); }
+  { const [x, z] = pol(40.5, 2); k.box('concrete', x, top, z, 5, 2.9, 4, { ry: -2 * RAD, c: .06, surf: 'concrete' }); const [dx, dz] = pol(38.49, 2); door(k, dx, top + .12, dz, 182); }
+  for (const [a, w] of [[-14, .22], [20, .3]]) pipe(k, [0, 1, 2, 3, 4].map(i => { const [x, z] = pol(39, a + i * 4 - 4); return [x, top + .55, z]; }), w, { col: C.grey });
+  { const [x, z] = pol(43, 58); k.at(x, top, z, 0, () => { k.cyl('steel', 0, 0, 0, .1, 9, { r1: .03, seg: 6 }); for (let i = 0; i < 4; i++) k.box('steel', 0, 3 + i * 1.6, 0, 1.4 - i * .2, .04, .04, { ry: i }); k.light(0, 9, 0, .14, .2, .14, RED, { mat: 'led' }); }); }
+  if (old) { const [x, z] = pol(33, 55); rubble(k, x, PY, z, 3, 40); const [x2, z2] = pol(35.6, 50); rubble(k, x2, PY, z2, 2, 24); }
+  for (const a of [-30, -12, 33]) ivy(k, ...((p) => [p[0], top + .3, p[1]])(pol(RI - .6, a)), a + 180, 3.4, 5.5);
+  for (const s of [-34, 15, 57]) { const [x, z] = pol(RI - .62, s); pipe(k, [[x, PY + .2, z], [x, top + .2, z]], .07, { col: C.dark, surf: 0, fl: 3.6 }); }
+}
+
+function gantry(k, old, ruin) {
+  const r = k.r; k.zone('passerelle'); const lost = ruin ? [96, 128] : null, hs = 62, he = 104; // trémie de l'escalier : 62..104
+  // escalier hélicoïdal r 9,7 à 11,3 : pied az -20, arrivée az 100
+  const a0 = -20, a1 = 100, n = 44; k.ring(null, 0, 0, WR + .1, 11.3, t => lerp(TY, GY, t) - .35, t => lerp(TY, GY, t) + .02, a0, a1, 30, { surf: 'metal' });
+  for (let i = 0; i < n; i++) { const a = lerp(a0, a1, (i + .5) / n), y = lerp(TY, GY, (i + 1) / n), w = (a1 - a0) / n; k.ring('grating', 0, 0, WR + .1, 11.3, y - .04, y, a - w * .55, a + w * .55, 1, { skip: 'bioe' }); k.ring('steel', 0, 0, 11.22, 11.3, y - .28, y + .05, a - w * .55, a + w * .55, 1, { col: C.dark }); }
+  rail(k, Array.from({ length: 15 }, (_, i) => { const [x, z] = pol(11.28, lerp(a0, a1, i / 14)); return [x, lerp(TY, GY, i / 14), z]; }), { solid: true });
+  const part = (s, e, R0) => { k.ring('concrete', 0, 0, R0, GR, GY - .35, GY, s, e, Math.max(2, Math.round((e - s) / 7.5)), { surf: 'concrete', top: 'floor', g: .8, col: [.95, .95, .95] }); };
+  part(he, lost ? lost[0] : 360 + hs, WR - .4); if (lost) part(lost[1], 360 + hs, WR - .4); part(hs, lost ? Math.min(he, lost[0]) : he, 11.5);
+  for (let i = 0; i < 16; i++) { const a = i * 22.5; if (lost && a > lost[0] - 4 && a < lost[1] + 4) { const [x, z] = pol(GR - 2, a); for (let q = 0; q < 8; q++) rebar(k, [x * .8, GY - .2, z * .8], [x * .05, r.s(.4), z * .05], 1.8); continue; } k.at(0, GY - .35, 0, -a * RAD, () => { k.beam('concrete', [0, -.25, -GR + .3], [0, -1.9, -WR + .2], .5, .6, { c: .05 }); k.box('concrete', 0, -.35, -(GR + WR) / 2, .5, .36, GR - WR); }); }
+  if (lost) for (const a of lost) { const s = a === lost[0] ? -1 : 1; for (let q = 0; q < 14; q++) { const R = r.r(WR + .4, GR - .2), [x, z] = pol(R, a - s * .2), t = pol(1, a + s * 90 * -1); rebar(k, [x, GY - .18, z], [t[0], r.s(.5), t[1]], r.r(.4, 1.6)); if (q % 2) rock(k, x, GY - .3, z, .5); } }
+  // passerelles : NE vers le toit des bureaux, SE et O vers deux tours d'escalier
+  const spans = [[41, 35.9, F_TOP], [150, 37, GY], [285, 37, GY]], open = spans.map(s => [s[0] - 5.4, s[0] + 5.4]);
+  const lip = (s, e) => { const m = Math.max(2, Math.round((e - s) / 6)); rail(k, Array.from({ length: m + 1 }, (_, i) => { const [x, z] = pol(GR - .12, lerp(s, e, i / m)); return [x, GY, z]; })); };
+  const cuts = [...open, ...(lost ? [lost] : [])].sort((a, b) => a[0] - b[0]); for (let i = 0; i < cuts.length; i++) { const s = cuts[i][1], e = i === cuts.length - 1 ? cuts[0][0] + 360 : cuts[i + 1][0]; if (e - s > 1) lip(s, e); }
+  for (const [a, R, y1] of spans) k.at(0, 0, 0, -a * RAD, () => {
+    const L = R - GR + .3, w = 2.6, y = z => lerp(GY, y1, (-z - GR + .3) / L); const A = [0, GY - .16, -GR + .3], B = [0, y1 - .16, -R];
+    k.beam('concrete', A, B, w, .32, { surf: 'concrete', top: 'floor' }); for (const s of [-1, 1]) { k.beam('steel', [s * w / 2, GY - .3, -GR], [s * w / 2, y1 - .3, -R], .16, .62, { col: C.dark }); rail(k, Array.from({ length: 6 }, (_, i) => { const z = lerp(-GR - .1, -R, i / 5); return [s * (w / 2 - .05), y(z), z]; }), { solid: ruin ? 0 : 1 }); }
+    for (let i = 1; i < 5; i++) { const z = lerp(-GR, -R, i / 5); k.light(0, y(z) - .37, z, 1, .03, .1, COLD, { mat: 'led' }); }
+    if (a > 60) for (const s of [-1, 1]) { k.beam('steel', [s * 1.35, GY + 9, -WR + .4], [s * 1.35, GY - .1, -GR - 9], .07, .07, { col: C.black }); k.beam('steel', [s * 1.35, GY + 9.4, -WR + .4], [s * 1.35, GY - .1, -GR - 15], .07, .07, { col: C.black }); }
+  });
+  // tours d'escalier (rampes en chicane), pied au sol de l'esplanade
+  for (const a of [150, 285]) { const [cx, cz] = pol(39.3, a); k.at(cx, PY, cz, -a * RAD, () => {
+    const W = 5.2, D = 4.6, H = GY - PY, fl = 4, rise = H / fl; // volées selon x, paliers aux bouts
+    for (const [x, z] of [[-W / 2, -D / 2], [W / 2, -D / 2], [-W / 2, D / 2], [W / 2, D / 2]]) k.box('concrete', x, -.3, z, .5, H + 3.6, .5, { c: .05, g: .75, surf: 'concrete' });
+    k.box('concrete', 0, 0, -D / 2 - .05, W, H + 3.2, .28, { surf: 'concrete', g: .7 }); k.box('concrete', 0, H + 3.2, 0, W + .7, .4, D + .7, { c: .06, surf: 'concrete' });
+    const ln = 3.1, lw = 1.95; for (let f = 0; f < fl; f++) { const s = f % 2 ? 1 : -1, z = s * -1.05, y = f * rise; k.at(0, y, z, 0, () => k.stairs('concrete', s * ln / 2, .02, 0, s > 0 ? Math.PI / 2 : -Math.PI / 2, lw, rise - .02, ln, { solid: false, step: .19 })); k.box('concrete', -s * (ln / 2 + .55) * -1 * -1, y + rise - .22, 0, 1.15, .24, D - .3, { surf: 'concrete', top: 'floor' }); }
+    k.box('concrete', 0, H - .22, D / 2 - .1 + .5, 2.8, .24, 1.4, { surf: 'concrete' });
+    for (let f = 0; f < 4; f++) wallLight(k, 0, 2 + f * rise, -D / 2 + .1, 180, { w: .8, range: 8, power: .5 }); k.decal('n' + (a === 150 ? 2 : 3), 0, H + 1, -D / 2 - .2, 0, 1.9, 2.7); k.decal('logo', 0, 8, -D / 2 - .2, 0, 3.4);
+  }); }
+}
+const F_TOP = PY + 4.4 + 3.6 * 3 + .12;
+
+function plaza(k, old, ruin) {
+  const r = k.r; k.zone('esplanade');
+  for (const a of [14, 60, 74, 106, 152, 166, 195, 232, 246, 274, 292, 322, 345]) { if (a > 325 || a < 58) continue; const [x, z] = pol(41.8, a); lampPost(k, x, PY + .02, z, -a * RAD + Math.PI, {}); }
+  // monolithes et bancs : abris, jamais sur la ronde (0,34)-(24,24)-(34,0)
+  const M = [[52, 29.5, 4, 2.1, 1.6], [66, 37, 2.4, 2.9, 2.4], [108, 40, 5, 1.4, 1.2], [118, 29, 2.2, 3.4, 2.2], [160, 29, 3.4, 1.4, 1.4], [200, 31, 5, 2.1, 1.5], [222, 36, 2.6, 3.2, 2.6], [240, 28.4, 3, 1.3, 1.3], [252, 38.5, 4.4, 1.6, 1.4], [283, 29.5, 2.4, 2.7, 2.4], [298, 35, 5.4, 1.3, 1.3], [318, 29.5, 3, 2.2, 1.6], [340, 31, 5, 1.2, 1.2], [20, 31, 4, 1.3, 1.2]];
+  for (const [a, R, sx, h, sz] of M) { const [x, z] = pol(R, a), ry = -a * RAD + r.s(.12); k.box('concrete', x, PY, z, sx, h, sz, { ry, c: .07, g: .68, surf: 'concrete', uo: r() }); k.box('steel', x, PY, z, sx + .06, .1, sz + .06, { ry, col: C.dark }); k.cover.push({ pos: [x, PY, z], h }); if (k.decay > .4 && r() < .6) k.decal('tache', x, PY + h, z, 'up', 1.2, 1.1, { a: .8, off: .004, rot: r() * 360 }); }
+  for (const [a, R, w] of [[57, 41, 5], [70, 30, 3.4], [172, 40.5, 4], [188, 40.5, 4], [233, 41, 5], [274, 41, 4], [312, 40, 4], [328, 30, 4]]) { const [x, z] = pol(R, a); planter(k, x, PY, z, w, 1.5, -a * RAD, .8); k.cover.push({ pos: [x, PY, z], h: .8 }); }
+  for (const a of [64, 112, 160, 206, 244, 290, 335]) { const [x, z] = pol(39.8, a); bench(k, x, PY + .02, z, -a * RAD); }
+  for (const a of [70, 116, 166, 232, 294]) { const [x, z] = pol(R0 - .05, a); cabinet(k, x, PY + .02, z, a + 180); }
+  for (const [a, s] of [[82, .5], [99, -.3], [252, .1]]) { const [x, z] = pol(36.5, a); jersey(k, x, PY + .02, z, -a * RAD + Math.PI / 2 + s); }
+  if (old) { for (const [a, R, S] of [[80, 38, 3.4], [97, 42, 2.6], [101, 33, 2], [140, 26.6, 1.6], [246, 27, 2], [330, 27, 1.8]]) { const [x, z] = pol(R, a); rubble(k, x, PY, z, S, 34); } for (const [a, R, s] of [[86, 40, 7], [105, 37, 5], [30, 28, 5], [190, 36, 4]]) { const [x, z] = pol(R, a); k.decal('suie', x, PY + .03, z, 'up', s, s, { a: .7, rot: r() * 360 }); } }
+  for (let i = 0; i < 16; i++) { const [x, z] = pol(r.r(27, 43), r() * 360); k.decal(r() < .5 * k.decay ? 'fissure' : 'tache', x, PY + .025, z, 'up', 3, 3, { a: .3 + .5 * k.decay, rot: r() * 360 }); }
+  // câbles tendus entre l'enceinte et la terrasse
+  for (const [a, b] of [[74, 60], [232, 246], [292, 310]]) { const p = pol(41.8, a), q = pol(TR + .2, b); cable(k, [p[0], PY + 5.4, p[1]], [q[0], TY + .6, q[1]], 1.3, .025, 10); }
+}

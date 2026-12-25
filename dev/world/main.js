@@ -1,0 +1,27 @@
+// Banc d'essai : node tools/shot.mjs dev/world/main.js shots/world nuit-quai,zenith-aerien
+import * as THREE from 'three';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createEnvironment } from '../../src/world/environment.js';
+import { createTextures } from '../../src/world/textures.js';
+import { terrainHeight } from '../../src/world/heightmap.js';
+import { Emitter } from '../../src/core/emitter.js';
+import { SPAWNS, CORE } from '../../src/world/layout.js';
+const r = new THREE.WebGLRenderer({ preserveDrawingBuffer: true, antialias: false }); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement); r.toneMapping = THREE.ACESFilmicToneMapping; r.info.autoReset = false;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 2000); camera.rotation.order = 'YXZ'; scene.add(camera);
+const ctx = { renderer: r, scene, camera, events: new Emitter(), settings: { quality: window.Q || 'high', flashes: true }, loader: new THREE.LoadingManager() }; ctx.textures = createTextures(ctx);
+const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }), out = new OutputPass();
+// repère du Noyau
+const lv = new THREE.Group(), con = new THREE.MeshStandardMaterial({ color: 0x77756f, roughness: 0.85 }), cyl = (R, y0, y1) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(R, R, y1 - y0, 48), con); m.position.y = (y0 + y1) / 2; m.castShadow = m.receiveShadow = true; lv.add(m); };
+if (!location.hash) cyl(46, 18, CORE.plazaY); cyl(24, 20, CORE.terraceY); cyl(9, 26, 64); cyl(15, 33, 34); ctx.level = { group: lv }; scene.add(lv);
+let env; const T = {};
+window.ready = (async () => { const t = performance.now(); env = ctx.env = await createEnvironment(ctx); T.create = performance.now() - t | 0; })();
+const V = { abri: [[12, 27.7, 0], [40, 30, 25]], hall: [[-168, null, 40], [-60, 30, 10]], aerien: [[-150, 150, 235], [0, 10, 0]], lac: [[-70, 5, 196], [60, 14, -40]], gouffre: [[62, 34, -62], [120, 0, 10]], sol: [[-120, null, 48], [-80, 21, 22]], sapin: [[-150, null, 66], [-120, 30, 30]], roche: [[70, null, 78], [90, 12, 60]], sud: [[0, 36, 30], [10, 30, 220]], large: [[-60, 70, 120], [40, 40, -300]] };
+window.shot = async name => {
+  if (name === 'bas') { ctx.settings.quality = 'low'; ctx.events.emit('settings', { settings: ctx.settings }); return; }
+  if (name === 'collision') { const rc = new THREE.Raycaster(), d = new THREE.Vector3(0, -1, 0); let m = 0, n = 0; const vis = env.terrain.group.children.filter(o => o.name !== 'lointain'); for (let i = 0; i < 12; i++) { const x = Math.sin(i * 9.1) * 200, z = Math.cos(i * 5.3) * 200; rc.set(new THREE.Vector3(x, 300, z), d); const c = rc.intersectObject(env.colliders[0])[0]; m = Math.max(m, Math.abs(c.point.y - terrainHeight(x, z))); n += env.surfaceAt(x, z) + ' '; } return { ecartMax: m, n, tris: env.colliders.map(c => c.geometry.index.count / 3), arbres: env.forest.items.length, rochers: env.rocks.items.length }; }
+  if (name === 'compte') { const o = {}, L = { terrain: env.terrain.group, rochers: env.rocks.group, foret: env.forest.group, herbe: env.grass.mesh, meteo: env.weather.group, niveau: lv }; const m = () => { r.info.reset(); r.setRenderTarget(rt); r.render(scene, camera); return [r.info.render.calls, r.info.render.triangles]; }; const t = m(); for (const k in L) { L[k].visible = false; const n = m(); L[k].visible = true; o[k] = [t[0] - n[0], t[1] - n[1]]; } return { total: t, ...o }; }
+  const [era, view, opt] = name.split('-'); let t = performance.now(); if (env.era !== era) await env.setEra(era); T[era] = performance.now() - t | 0;
+  if (SPAWNS[view]) { const s = SPAWNS[view]; camera.position.set(s.pos[0], s.pos[1] + 1.7, s.pos[2]); camera.rotation.set(0.02, s.yaw, 0); if (opt === 'core') camera.lookAt(0, 34, 0); } else { const [p, l] = V[view]; camera.position.set(p[0], p[1] ?? terrainHeight(p[0], p[2]) + 1.7, p[2]); camera.lookAt(...l); }
+  camera.updateMatrixWorld(); for (let i = 0; i < 40; i++) env.update(1 / 60); if (opt === 'eclair') { env.lightning(); env.update(0.02); }
+  r.info.reset(); r.setRenderTarget(rt); r.render(scene, camera); const i = { ...r.info.render }; r.setRenderTarget(null); out.renderToScreen = true; r.toneMappingExposure = 1; out.render(r, null, rt); return { dc: i.calls, tri: i.triangles, ...T };
+};

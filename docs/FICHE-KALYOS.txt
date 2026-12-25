@@ -1,0 +1,32 @@
+FICHE KALYOS
+
+Nom : TUER HIER
+Slug : tuer-hier
+Nouveau ou mise à jour : nouveau
+Voie : C (jeu avec serveur Node, pour le multijoueur)
+Statut : En cours
+Genre : action 3D, plateforme, tir, contre-la-montre, solo et multijoueur (8 max par salon)
+Accroche : Tue la cible. Remonte le temps. Bats celui que tu étais hier.
+Couleur : #ff4b1f
+Source : tuer-hier-sources.zip (projet complet, à reconstruire avec npm install, node tools/build.mjs, node tools/livrer.mjs)
+Adresse https existante : aucune sur un domaine à part
+À servir : le dossier dist/ (index.html). Toutes les adresses sont relatives, rien ne vient d'un autre site.
+Version et taille : 0.1.0, 39 Mo de fichiers, 31 Mo chargés au premier lancement
+Serveur : Node 22, un seul fichier, sans npm install : node server/server.mjs
+  Il sert la page et les salons. Mémoire mesurée : 99 Mo avec 96 joueurs simulés.
+  Réglages : HOST, PORT, BASE, DATA (voir .env.example). État : api/info répond 200.
+  Le solo marche aussi sans serveur, en simple dossier statique.
+Données gardées : aucune sur le serveur (tout est en mémoire, effacé quand le salon se vide).
+  Dans le navigateur : progression et réglages, clés commençant par « tuer-hier. ». Page confidentialite.html fournie.
+À régler côté serveur :
+  - relayer les WebSocket sur /tuer-hier/ (secours automatique par SSE et POST s'ils sont bloqués)
+  - types des fichiers .bin, .hdr, .woff et .webp autorisés ; le jeu charge ses .bin et .hdr par fetch (sons regroupés dans un .bin)
+  - proxy sur la même machine : ajouter X-Forwarded-For (sert à la limite par adresse)
+Mises à jour : remplacer tout le dossier et relancer le serveur. Les sauvegardes des joueurs restent.
+Déjà essayé : page servie dans le sous-dossier /tuer-hier/ par son vrai serveur avec règles de sécurité strictes ;
+  carrière jouée jusqu'à la fin ; partie à deux avec scores et fantômes ; 5 époques ; cible atteignable depuis les 8 départs.
+Encore à corriger / pas encore essayé :
+  - fluidité jamais mesurée sur une vraie carte graphique
+  - sons vérifiés par mesure, jamais écoutés par une personne
+  - WebSocket jamais essayé derrière le vrai serveur Kalyos
+  - pensé pour ordinateur (clavier et souris, ou manette) ; le téléphone peut ouvrir les écrans mais n'a pas de commandes tactiles

@@ -1,0 +1,52 @@
+// Interface de TUER HIER. createUI(ctx) -> { show, hide, current, hud, loading, cutscene }
+import { h, store, calm } from './dom.js';
+import { createNav } from './nav.js';
+import { createHud, chapterIndex } from './hud.js';
+import { screens } from './screens.js';
+import { settingsScreen } from './settings.js';
+import { playLines } from './lines.js';
+import { CHAPTERS, ENDINGS, FINALE } from '../story/story.js';
+import { ERAS } from '../world/layout.js';
+
+export function createUI(ctx) {
+  const root = document.getElementById('ui') ?? document.body.appendChild(h('div', { id: 'ui' }));
+  const hudRoot = h('div'), stage = h('div.scene-ui'); root.replaceChildren(hudRoot, stage);
+  const nav = createNav(ctx, root), hud = createHud(ctx, hudRoot); let live = null;
+  const kit = {
+    ctx, nav, get calm() { return calm(); }, show: (n, d) => ui.show(n, d), hide: () => ui.hide(), back: () => ui.show('title'),
+    backBtn: (fn = kit.back, t = 'Retour') => h('button.retour', { 'data-retour': true, on: { click: () => fn() } }, h('span', { 'aria-hidden': 'true' }, '←'), t),
+    apply(patch) { if (ctx.game?.applySettings) ctx.game.applySettings(patch); else { Object.assign(ctx.settings ??= {}, patch); ctx.events?.emit('settings', { settings: ctx.settings }); } },
+  };
+  const drop = () => { live?.off?.(); live = null; stage.replaceChildren(); nav.close(); };
+  const mount = (name, o) => { if (ui.current === 'panne') return; drop(); live = o; ui.current = name; stage.append(o.el); document.documentElement.dataset.ecran = name; nav.open(o.el, o); o.after?.(); };
+  const ui = {
+    current: null, hud, nav,
+    show(name, data) {
+      if (name === 'title' && !store.get('alerte')) return mount('alerte', screens.alerte(kit, { then: () => ui.show('title', data) }));
+      const f = name === 'settings' ? settingsScreen : screens[name]; if (!f) return console.warn('[ui] écran inconnu', name);
+      nav.emit('open'); mount(name, f(kit, data ?? {}));
+    },
+    hide() { if (ui.current === 'panne') return; drop(); ui.current = null; delete document.documentElement.dataset.ecran; },
+    /** Barre de chargement. p de 0 à 1. */
+    loading(p, txt) { if (ui.current !== 'loading') ui.show('loading'); kit.setLoading?.(Math.max(0, Math.min(1, p || 0)), txt); },
+    /**
+     * Dialogue par-dessus la scène vivante. id : 'intro:c3', 'outro:c3', 'after:c3:1' (boucle 1), 'fin:tirer', 'finale:unmask',
+     * ou directement [{ who, text }]. Un numéro nu ('intro-0') est un index de chapitre. Promesse tenue à la fin ou si on passe.
+     */
+    async cutscene(id) {
+      const c = resolve(id); if (!c?.lines?.length) return;
+      const ctl = {}, host = h('div.paroles'), el = h('section.ecran.scene', { class: c.title ? 'titree' : '' }, c.title && h('header', h('p', c.over), h('h1', c.title)), host, h('p.aide', 'Espace : suite. Échap : passer.'));
+      el.addEventListener('click', () => ctl.next()); const o = { el, back: () => ctl.skip(), keys: k => { if (/Space|Enter|PadA|PadStart/.test(k)) ctl.next(); } };
+      mount('cutscene', o); await playLines(host, c.lines, ctl); if (live === o) ui.hide();
+    },
+  };
+  function resolve(id) {
+    if (Array.isArray(id)) return { lines: id }; if (id?.lines) return id; const s = String(id ?? '').toLowerCase();
+    if (/finale/.test(s)) return { lines: FINALE[Object.keys(FINALE).find(k => s.includes(k)) ?? 'unmask'] };
+    const e = Object.keys(ENDINGS).find(k => s.includes(k)); if (e) return { lines: ENDINGS[e].lines };
+    const m = /c(\d)/.exec(s), era = CHAPTERS.findIndex(c => s.includes(c.era)), i = m ? m[1] - 1 : era >= 0 ? era : /\d/.test(s) ? parseInt(s.match(/\d/)[0], 10) : chapterIndex(ctx.game?.state?.chapter), C = CHAPTERS[i]; if (!C) return null;
+    if (/after|apres/.test(s)) return { lines: C.loops[parseInt(s.match(/(\d+)\D*$/)?.[1] ?? '0', 10)]?.after };
+    return /outro/.test(s) ? { lines: C.outro } : { lines: C.intro, title: C.title, over: `Chapitre ${i + 1}. ${ERAS[C.era].name}` };
+  }
+  return ui;
+}

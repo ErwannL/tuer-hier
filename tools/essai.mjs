@@ -1,0 +1,11 @@
+// Joue le vrai jeu construit (dist/, vrai serveur, vraie CSP) : node tools/essai.mjs <scénario.mjs> [largeur] [hauteur]
+import { createRequire } from 'node:module'; import { mkdirSync } from 'node:fs'; import { join, resolve } from 'node:path'; import { execSync } from 'node:child_process'; import { startServer } from '../server/server.mjs';
+const [file, w = 960, h = 540] = process.argv.slice(2), pw = createRequire(import.meta.url)(join(execSync('npm root -g').toString().trim(), 'playwright'));
+const srv = await startServer({}), url = `http://127.0.0.1:${srv.port}/tuer-hier/`; mkdirSync('shots/jeu', { recursive: true });
+const br = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+const open = async (hash = '#essai', init) => { const pg = await (await br.newContext({ viewport: { width: +w, height: +h } })).newPage(); pg.setDefaultTimeout(180000); pg.on('console', m => { if (!/GPU stall|Slow network/.test(m.text())) console.log('[page]', m.type(), m.text().slice(0, 600)); }); pg.on('pageerror', e => console.log('[ERREUR]', e.message, e.stack?.slice(0, 700))); pg.on('requestfailed', q => console.log('[RATÉ]', q.url())); pg.on('response', r => { if (r.status() >= 400) console.log('[HTTP', r.status() + ']', r.url()); });
+  await pg.addInitScript(() => { try { localStorage.setItem('tuer-hier.alerte', '1'); } catch {} }); if (init) await pg.addInitScript(init); const t = Date.now(); await pg.goto(url + hash); await pg.waitForFunction(() => document.documentElement.dataset.ecran === 'title'); console.log('chargé en', Date.now() - t, 'ms');
+  pg.run = (s, fps = 60) => pg.evaluate(([s, fps]) => { for (let i = 0, n = Math.round(s * fps); i < n; i++) TH.step(1 / fps, false); return [TH.game.state.phase, +TH.clock.t.toFixed(2)]; }, [s, fps]);
+  pg.snap = async (n, brut) => { await pg.evaluate(brut => { if (!brut) TH.post.clear(); TH.step(1 / 60); }, brut); await pg.screenshot({ path: `shots/jeu/${n}.jpg`, type: 'jpeg', quality: 86, timeout: 180000 }); }; return pg; };
+try { await (await import(resolve(file))).default({ open, url, srv }); } catch (e) { console.log('ECHEC', e.message.slice(0, 900)); process.exitCode = 1; }
+await br.close(); await srv.close(); process.exit();

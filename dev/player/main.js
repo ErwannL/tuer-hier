@@ -1,0 +1,21 @@
+// Vue subjective : node tools/shot.mjs dev/player/main.js shots/player carabine_repos,...
+import * as THREE from 'three'; import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'; import { Emitter } from '../../src/core/emitter.js'; import { Clock } from '../../src/core/clock.js'; import { createPhysics } from '../../src/player/physics.js'; import { createPlayer } from '../../src/player/player.js'; import { createTextures } from '../../src/world/textures.js';
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = 1.25; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; document.body.append(r.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, .05, 500), ctx = { renderer: r, scene, camera, events: new Emitter(), clock: new Clock(), settings: { quality: 'high', shake: 1, fov: 95 } }; ctx.clock.running = true;
+const sun = new THREE.DirectionalLight(0xffe9cf, 3.2); sun.position.set(-20, 26, 14); sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, far: 90 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; scene.add(sun); ctx.env = { sun, sunDir: sun.position.clone().normalize() };
+const keys = new Set(), hits = new Set(); let p;
+window.ready = (async () => {
+  ctx.textures = createTextures(ctx); const h = await new HDRLoader().loadAsync('assets/hdr/winter.hdr'); h.mapping = THREE.EquirectangularReflectionMapping; scene.environment = new THREE.PMREMGenerator(r).fromEquirectangular(h).texture; scene.background = h; scene.backgroundBlurriness = .1; scene.environmentIntensity = .8;
+  const fl = ctx.textures.tiled('concrete', 20, 20), wl = ctx.textures.tiled('concrete', 2, 1), M = s => new THREE.MeshStandardMaterial({ map: s.map, normalMap: s.normalMap, roughnessMap: s.ormMap }); const L = [];
+  const B = (x, y, z, sx, sy, sz, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; scene.add(o); L.push(o); }; B(0, -.5, 0, 80, 1, 80, M(fl)); B(-7, 3, -16, 8, 6, 3, M(wl)); B(6, 2, -20, 6, 4, 6, M(wl)); B(1, 5, -34, 40, 10, 2, M(wl)); B(9, 1, -9, 2, 2, 2, M(wl));
+  scene.updateMatrixWorld(true); ctx.physics = createPhysics(ctx).build(L, []); p = ctx.player = createPlayer(ctx); p.enabled = true; p.input.held = a => keys.has(a); p.input.pressed = a => hits.delete(a); await ctx.textures.ready(); await p.viewmodel.ready;
+})();
+const step = (s) => { for (let i = 0, n = Math.round(s * 120); i < n; i++) { ctx.clock.tick(1 / 120); ctx.physics.update(ctx.clock.t); p.update(ctx.clock.dt); } };
+const S = {
+  repos() {}, visee() { keys.add('aim'); step(.6); }, recul() { keys.add('fire'); hits.add('fire'); step(.018); }, reculvise() { keys.add('aim'); step(.5); keys.add('fire'); hits.add('fire'); step(.03); },
+  sprint() { keys.add('forward').add('sprint'); step(.9); }, glisse() { keys.add('forward').add('sprint'); step(.8); keys.add('crouch'); step(.35); }, lance() { hits.add('grenade'); step(.16); }, lance2() { hits.add('grenade'); step(.24); }, sort() { step(-1); },
+  coup() { hits.add('melee'); step(.14); }, coup1() { hits.add('melee'); step(.08); }, coup2() { hits.add('melee'); step(.19); }, coup3() { hits.add('melee'); step(.62); hits.add('melee'); step(.15); },
+};
+for (const [n, k] of [['r1', .13], ['r2', .30], ['r3', .52], ['r4', .72], ['r5', .8], ['r6', .9]]) S[n] = () => { p.weapon.ammo = 0; hits.add('reload'); step(p.weaponSystem ? { carabine: 2.05, pistolet: 1.5, rail: 2.7 }[p.weapon.id] * k : 0); };
+window.shot = async name => { const [w, a] = name.split('_'); keys.clear(); hits.clear(); p.spawn({ pos: [0, 0, 0], yaw: 0, pitch: -.03 }); p.weaponSystem.reset(); if (p.weapon.id !== w) p.weaponSystem.select(w); step(1.3); ctx.clock.t = 27.4; S[a](); r.info.autoReset = false; r.info.reset(); r.render(scene, camera); const b = { ...r.info.render }; p.viewmodel.render(r); return { vmTris: r.info.render.triangles - b.triangles, vmCalls: r.info.render.calls - b.calls }; };
+S.sansombre = () => { const l = p.viewmodel.scene.children.find(o => o.isDirectionalLight); l.castShadow = false; };
