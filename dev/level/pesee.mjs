@@ -1,0 +1,4 @@
+// Poids d'un engin par morceau : triangles de chaque fonction interne et par matière. node dev/level/pesee.mjs
+import { Kit } from '../../src/level/builder.js'; import * as V from '../../src/level/props/vehicules.js';
+const tri = k => Object.fromEntries([...k.buckets.values()].map(b => [b.mat, b.i.n / 3])), s = o => Object.values(o).reduce((a, b) => a + b, 0);
+for (const [n, a] of [['camion', { col: [.2, .2, .1], fin: 1, num: '0417' }], ['camion', {}], ['camion', { bache: 0 }], ['dameuse', {}], ['helico', {}], ['motoneige', {}], ['citerne', {}]]) { const k = new Kit({ era: 'aube', decay: 0, seed: 5, H: () => 0 }); k.zone('g'); const t = performance.now(); V[n](k, a); const t1 = performance.now(); V[n](k, a); const o = tri(k); console.log(n, JSON.stringify(a), s(o) / 2 | 0, 'triangles,', (t1 - t).toFixed(0) + ' ms puis', (performance.now() - t1).toFixed(1) + ' ms', JSON.stringify(o)); }

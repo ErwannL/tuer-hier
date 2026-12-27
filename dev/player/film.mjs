@@ -1,0 +1,22 @@
+// Film image par image du tir au stand (film.js) : TAG=apres SCENES=hanche,visee [COURBES=1] [NUIT=1] /home/claude/nav node dev/player/film.mjs ; puis python3 dev/player/planche.py avant apres
+import { createRequire } from 'node:module'; import { build } from 'esbuild'; import http from 'node:http'; import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'; import { join, extname } from 'node:path'; import { execSync } from 'node:child_process';
+const TAG = process.env.TAG || 'apres', DIR = `shots/film/${TAG}`, seq = (n, k = 1) => Array.from({ length: n }, (_, i) => i * k);
+const SC = { // tenu : images où la détente reste pressée ; img : images gardées (60 i/s, 0 = celle du clic)
+  hanche: { arme: 'carabine', d: 7, vers: 'mur', img: seq(12) }, visee: { arme: 'carabine', d: 9, vers: 'mur', aim: 1, img: seq(12) }, rafale: { arme: 'carabine', d: 7, vers: 'mur', tenu: 40, img: seq(16, 4) },
+  metal: { arme: 'carabine', d: 7, vers: 'mur', metal: 1, tenu: 12, img: seq(12) }, sol: { arme: 'carabine', d: 7, vers: 'mur', sol: 1, img: seq(8) }, course: { arme: 'carabine', d: 14, vers: 'mur', cours: 1, img: seq(8) },
+  derniere: { arme: 'carabine', d: 7, vers: 'mur', ammo: 1, img: [0, 1, 2, 4, 8, 14, 20, 40, 70, 100, 125, 140] }, tete: { arme: 'carabine', d: 6, vers: 'tete', aim: 1, tenu: 14, img: seq(16) }, corps: { arme: 'carabine', d: 5, vers: 'corps', tenu: 30, img: seq(20, 2) },
+  pistolet: { arme: 'pistolet', d: 5, vers: 'corps', img: seq(12) }, rail: { arme: 'rail', d: 7, vers: 'mur', img: [0, 1, 2, 3, 4, 6, 8, 11, 15, 20, 28, 40] }, railmort: { arme: 'rail', d: 7, vers: 'corps', img: [0, 1, 2, 3, 4, 6, 8, 11, 15, 20, 28, 40] }, lame: { arme: 'lame', d: 4.4, vers: 'corps', img: seq(16, 2) },
+};
+const require = createRequire(import.meta.url), pw = require(join(execSync('npm root -g').toString().trim(), 'playwright')), b = await build({ entryPoints: ['dev/player/film.js'], bundle: true, format: 'esm', write: false, target: 'es2022' }), js = b.outputFiles[0].text;
+const html = '<!doctype html><meta charset=utf-8><link rel=stylesheet href=style.css><body><script type=module src=/__e.js></script>', T = { '.webp': 'image/webp', '.css': 'text/css', '.woff2': 'font/woff2' };
+const srv = http.createServer((q, r) => { const u = decodeURIComponent(q.url.split('?')[0]), s = (t, d) => { r.writeHead(200, { 'content-type': t }); r.end(d); }; if (u === '/') return s('text/html', html); if (u === '/__e.js') return s('text/javascript', js); const p = join('public', u); if (existsSync(p)) s(T[extname(p)] || 'application/octet-stream', readFileSync(p)); else { r.writeHead(404); r.end(); } }); await new Promise(k => srv.listen(0, '127.0.0.1', k));
+const br = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), pg = await br.newPage({ viewport: { width: 640, height: 360 } }); pg.setDefaultTimeout(240000); pg.on('console', m => { if (!/GPU stall|parallel_shader/.test(m.text())) console.log('[page]', m.type(), m.text().slice(0, 900)); }); pg.on('pageerror', e => console.log('[ERREUR]', e.message, e.stack?.slice(0, 600))); mkdirSync(DIR, { recursive: true });
+try {
+  let t = Date.now(); await pg.goto(`http://127.0.0.1:${srv.address().port}/${process.env.DOUX ? '?doux' : ''}${process.env.NUIT ? '#nuit' : ''}`); await pg.waitForFunction(() => window.ready); await pg.evaluate(() => window.ready); console.log('prêt en', Date.now() - t, 'ms');
+  for (const n of (process.env.SCENES || Object.keys(SC).join()).split(',')) {
+    t = Date.now(); const s = SC[n], out = []; await pg.evaluate(s => scene_(s), s); const last = Math.max(...s.img) + (process.env.COURBES ? 40 : 0);
+    for (let i = 0; i <= last; i++) { const g = s.img.includes(i) && !process.env.COURBES; out.push(await pg.evaluate(([i, s, g]) => image(i, s, g), [i, s, g])); if (g) await pg.screenshot({ path: `${DIR}/${n}_${String(i).padStart(3, '0')}.jpg`, type: 'jpeg', quality: 90, animations: 'allow' }); }
+    writeFileSync(`${DIR}/${n}.json`, JSON.stringify(out)); const n0 = out[0][10], mort = out.findIndex(o => s.vers !== 'mur' && o[12] <= 0); console.log(n, Date.now() - t, 'ms ; coups', out.at(-1)[10] - n0 + 1, '; mort à l’image', mort, '; recul max', Math.max(...out.map(o => o[1])).toFixed(2));
+  }
+} catch (e) { console.log('ECHEC', e.message.slice(0, 800)); process.exitCode = 1; }
+await br.close(); srv.close();

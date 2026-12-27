@@ -1,27 +1,29 @@
 // Client réseau : createNet(ctx). Une seule logique de jeu, que l'autorité soit un serveur ou l'un des joueurs.
 import { ERAS } from '../world/layout.js';
 import { Emitter } from '../core/emitter.js';
-import { Match, RULES } from './match.js';
-import { Authority } from './authority.js';
+import { Match, RULES, readGhost } from './match.js';
+import { ECART, destins, lieuDe } from './causality.js';
+import { Authority, NAV } from './authority.js';
 import { detect } from './transports.js';
-import { Interp } from './interp.js';
-import { VERSION, HZ, CHUNK, COLORS, ERRORS, STATUS, P_FIELDS, G_FIELDS, C2A, A2C, check, cleanCode, cleanName, makeCode, hash, chunk, packState, unpackState, toObj, RecStore } from './protocol.js';
+import { Interp } from './interp.js'; import { coud, decoud, validVeh } from '../vehicles/trace.js';
+const decoupe = d => { const { data, veh, acts } = decoud(d); return { data, ...(veh && validVeh(veh) ? { veh } : null), ...(acts ? { acts } : null) }; };
+import { VERSION, HZ, CHUNK, MAX_REC, CLE_RE, COLORS, ERRORS, STATUS, P_FIELDS, C2A, A2C, check, cleanCode, cleanName, makeCode, hash, chunk, packState, unpackState, toObj, RecStore } from './protocol.js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clock = () => performance.timeOrigin + performance.now();
 const RACING = { count: 1, run: 1 };
 
-/** opts (essais) : { env, force:'room'|'ws'|'sse'|'local', timing, rng } */
+/** opts (essais) : { env, force:'room'|'ws'|'sse'|'local', timing, rng, nav } */
 export function createNet(ctx = {}, opts = {}) { return new Net(ctx, opts); }
 
 class Net {
   #ev = new Emitter(); #env; #opts; #det = null; #link = null; #bus = null; #auth = null; #store = new RecStore(48); #S = null; #q = 0; #pend = new Map(); #off = 0; #target = 0; #samples = []; #pings = 0; #pingAt = 0; #rtt = 0; #timer = 0;
-  #next = 0; #flags = 0; #trail = []; #interp = new Map(); #mine = null; #reqs = new Map(); #heard = new Map(); #loadKey = ''; #loadAt = 0; #n = -1; #seenAt = 0; #gone = 0; #bye = false; #hiAt = 0; #gen = 0; #lastHost = ''; #busy = false; #tmp = {}; #serving = new Set();
+  #ecarts = new Map(); #next = 0; #flags = 0; #trail = []; #interp = new Map(); #mine = null; #reqs = new Map(); #heard = new Map(); #loadKey = ''; #loadAt = 0; #n = -1; #seenAt = 0; #gone = 0; #bye = false; #hiAt = 0; #gen = 0; #lastHost = ''; #busy = false; #tmp = {}; #serving = new Set(); #dest = null; #destNav = true; #rendu = ''; #fin = null; #nav; #claims = new Map();
   /** Identifiant du joueur local, code du salon, joueurs (objets stables), fantômes de la manche. */
   id = ''; code = ''; players = []; ghosts = []; phase = null; round = 0; rounds = RULES.rounds; era = 'nuit'; spawn = ''; status = 'off'; transport = null; why = ''; name = 'Agent';
 
   constructor(ctx, opts) {
-    this.ctx = ctx; this.#opts = opts;
+    this.ctx = ctx; this.#opts = opts; this.#nav = opts.nav ?? NAV;
     this.#env = opts.env ?? { location: globalThis.location, fetch: globalThis.fetch?.bind(globalThis), WebSocket: globalThis.WebSocket, EventSource: globalThis.EventSource, BroadcastChannel: globalThis.BroadcastChannel, get claude() { return globalThis.claude; } };
     globalThis.addEventListener?.('pagehide', () => { if (this.#link || this.#bus) this.leave(); });
   }
@@ -60,7 +62,7 @@ class Net {
     } catch (e) { const k = e?.k ?? 'lost'; if (!e?.k) console.warn('[net]', e); this.#shut(); return { ok: false, why: ERRORS[k] ?? ERRORS.lost }; } finally { this.#busy = false; }
   }
   #reset() {
-    this.#S = null; this.#q = Math.floor(Math.random() * 1e6); this.#pend.clear(); this.#off = this.#target = this.#rtt = this.#pings = this.#pingAt = 0; this.#samples = []; this.#store.clear(); this.#interp.clear(); this.#reqs.clear(); this.#heard.clear();
+    this.#S = null; this.#q = Math.floor(Math.random() * 1e6); this.#pend.clear(); this.#off = this.#target = this.#rtt = this.#pings = this.#pingAt = 0; this.#samples = []; this.#store.clear(); this.#interp.clear(); this.#reqs.clear(); this.#heard.clear(); this.#claims.clear(); this.#dest = null; this.#rendu = ''; this.#fin = null;
     this.#loadKey = ''; this.#n = -1; this.#gone = 0; this.#bye = false; this.#mine = null; this.#lastHost = ''; this.players = []; this.ghosts = []; this.phase = null; this.round = 0; this.#seenAt = clock();
   }
   #setStatus(s, why = '') { if (this.status === s) return; this.status = s; this.#ev.emit('status', { status: s, why }); }
@@ -109,7 +111,7 @@ class Net {
   #hi() { this.#hiAt = clock(); this.#cmd({ t: 'hi', v: VERSION, name: this.name }); }
   #host(match) {
     const send = (to, m) => to === this.id ? this.#hear(m, this.id) : this.#bus?.send(to, m);
-    this.#auth = new Authority({ match, now: () => this.now(), store: this.#store, gap: 180, beat: 1000, send, broadcast: m => { this.#bus?.send('*', m); this.#hear(m, this.id); } });
+    this.#auth = new Authority({ match, now: () => this.now(), store: this.#store, gap: 180, beat: 1000, nav: this.#nav, send, broadcast: m => { this.#bus?.send('*', m); this.#hear(m, this.id); } });
     this.#auth.store = Object.assign(Object.create(this.#store), { keep: () => {} }); // le magasin est aussi celui du joueur
     this.#rtt = 0; this.#target = this.#off;
     for (const p of this.#pend.values()) p.at = p.n = 0; // envoyé à l'ancien hôte sans réponse (une arrivée, par exemple) : le nouvel hôte le traite lui-même
@@ -169,6 +171,7 @@ class Net {
       case 'pong': this.#sample(m); break;
       case 'ps': for (const [id, s] of m.a) if (id !== this.id) this.#state(id, s); break;
       case 'hq': this.#shotAt(m); break;
+      case 'be': if (m.by !== this.id && this.phase === 'run') this.#ev.emit('boum', { id: m.by, k: m.k }); break;
       case 'rc': this.#store.add(m); break;
       case 'rq': if (this.#link) { const d = this.#store.done.get(m.g); if (d) for (const i of m.m) if (i * CHUNK < d.length) this.#link.send(chunk(m.g, d, i)); } break;
       case 'err': if (this.status === 'on') { if (!peers || from === S?.h) this.#fatal(m.k); } else { this.#refused = m.k; } break;
@@ -208,9 +211,10 @@ class Net {
     if (this.#lastHost && this.#lastHost !== m.h) { for (const p of this.#pend.values()) p.at = 0; E.emit('host', { player: byId.get(m.h) ?? null, me: m.h === this.id }); } this.#lastHost = m.h;
     // fantômes : objets stables, enregistrement joint quand il est arrivé
     const og = new Map(this.ghosts.map(g => [g.id, g]));
-    this.ghosts = m.G.map(a => { const d = toObj(G_FIELDS, a), g = og.get(d.id) ?? { id: d.id, rec: null }; return Object.assign(g, { ownerId: d.owner, label: d.name, color: COLORS[d.color], mine: d.owner === this.id, time: d.time, spawn: d.spawn, len: d.len, hash: d.hash, alive: !d.dead, deadBy: d.dead, deadAt: d.deadAt }); });
+    this.ghosts = m.G.map(a => { const d = readGhost(a, m.G), g = og.get(d.id) ?? { id: d.id, rec: null }; return Object.assign(g, { ownerId: d.owner, label: d.name, color: COLORS[d.color], mine: d.owner === this.id, time: d.time, spawn: d.spawn, len: d.len, hash: d.hash, alive: !d.dead, deadBy: d.dead, deadAt: d.deadAt, kills: d.kills, fini: d.fini, bout: d.bout, der: d.der }); }); this.#dest = null;
     if (m.p === 'load' && (phase0 !== 'load' || round0 !== m.r + '.' + m.n)) {
-      this.#interp.clear(); this.#trail.length = 0; this.#mine = null; this.#next = 0; this.#n = -1; this.#loadAt = clock(); this.#loadKey = m.n + '.' + m.r; this.#store.keep(new Set(this.ghosts.map(g => g.id)));
+      Promise.resolve(this.#nav.navPrete(m.E) || this.#nav.chargeNav(m.E)).catch(e => console.warn('[nav]', m.E, e?.message ?? e));
+      this.#interp.clear(); this.#claims.clear(); this.#ecarts.clear(); this.#trail.length = 0; this.#mine = this.#fin = null; this.#next = 0; this.#n = -1; this.#loadAt = clock(); this.#loadKey = m.n + '.' + m.r; this.#store.keep(new Set(this.ghosts.map(g => g.id)));
     }
     for (const g of this.ghosts) { const o = og.get(g.id); if (o && was && g.deadBy && !old.G.find(a => a[0] === g.id)?.[8]) E.emit('ghostDead', { ghost: g, by: byId.get(g.deadBy) ?? null, own: g.deadBy === g.ownerId }); }
     const first = !old?.P.some(a => a[4] === 4 && old.r === m.r && old.n === m.n);
@@ -221,9 +225,16 @@ class Net {
       if (p.me && p.rejected && !w.rejected) E.emit('rejected', { why: p.rejected });
     }
     if (phase0 !== m.p) { E.emit('phase', { phase: m.p, prev: phase0 }); if (m.p === 'result') E.emit('result', { round: m.r, rounds: m.R, last: m.r >= m.R, ranking: this.ranking(true) }); if (m.p === 'podium') E.emit('podium', { ranking: this.ranking() }); }
+    if (m.p === 'check') this.#rends(m);
     if (old && !old.dl && m.dl) E.emit('deadline', { left: Math.max(0, (m.dl - this.now()) / 1000) });
     E.emit('room', this);
     if (this.#bus && !this.me && this.status === 'on' && clock() - this.#hiAt > 2000) this.#hi(); // oublié par un nouvel hôte
+  }
+  /** Manche finie sans avoir tué la cible : l'état du salon vaut demande de parcours (un message perdu est donc rattrapé par le suivant). Sans réponse du jeu, on le dit, pour ne pas faire attendre les autres. */
+  #rends(m) {
+    const me = this.me, k = m.n + '.' + m.r; if (me?.status !== 'out' || me.rejected || this.#rendu === k) return; this.#rendu = k;
+    if (this.#fin) return this.#cmd({ ...this.#fin, fini: 0 }); // tir parti trop tard : le parcours est déjà en route, il vaut un inachevé
+    this.#ev.emit('rendre', { round: m.r }); setTimeout(() => { if (!this.#mine && this.phase === 'check' && this.round === m.r) this.sendRecording(null, false); }, 600);
   }
   /** Classement : du match, ou de la manche si round vaut true. */
   ranking(round) { return [...this.players].sort((a, b) => round ? (a.place || 99) - (b.place || 99) || b.score - a.score : b.score - a.score || b.wins - a.wins || b.kills - a.kills); }
@@ -240,7 +251,7 @@ class Net {
     const m = { t: 'start' }; if (era && ERAS[era]) m.era = era; if (rounds) m.rounds = rounds; this.#cmd(m); return '';
   }
   /** Le niveau et les fantômes de la manche sont prêts chez nous. */
-  loaded() { this.#cmd({ t: 'ld', r: this.round }); }
+  loaded() { this.destins(); /* les trajets des inachevés sont longs à tracer (30 ms chacun) : pendant le chargement, pas au départ */ this.#cmd({ t: 'ld', r: this.round }); }
   /** À appeler à chaque image : ne part que 15 fois par seconde, sans perdre les flags brefs (tir, dash). s : { pos, yaw, pitch, flags, weapon?, health? }. */
   sendState(s) {
     if (!RACING[this.phase]) return; this.#flags |= s.flags; const t = clock(); if (t < this.#next) return; this.#next = Math.max(this.#next + 1000 / HZ, t - 100);
@@ -249,17 +260,33 @@ class Net {
     const f = s.flags; s.flags = this.#flags; const x = packState(this.raceTime(), s); s.flags = f; this.#flags = 0;
     if (this.#bus) this.#bus.presence(x); else if (this.status === 'on') this.#link?.send({ t: 'st', s: x });
   }
-  /** Cible tuée : annonce le temps et envoie le parcours (résultat de Recorder.finish(net.raceTime())). */
-  sendRecording(rec) {
-    if (this.phase !== 'run' || this.me?.status !== 'run' || this.#mine) return false;
-    const g = `${this.#S.n}.${this.round}.${this.id}`, d = String(rec.data); this.#mine = g; this.#store.put(g, d);
-    this.#cmd({ t: 'fin', r: this.round, time: Math.max(0, Math.min(600, rec.time)), len: d.length, hash: hash(d) });
+  /** Cible tuée : annonce le temps et envoie le parcours (résultat de Recorder.finish(net.raceTime())). fini = false : réponse à 'rendre', le parcours de qui n'a pas tué la cible (null : rien à rendre). */
+  sendRecording(rec, fini = true) {
+    if (this.#mine || (fini ? this.phase !== 'run' || this.me?.status !== 'run' : this.phase !== 'check' || this.me?.status !== 'out')) return false;
+    if (!rec?.data) { if (!fini) { this.#mine = 'rien'; this.#cmd({ t: 'out', r: this.round }); } return false; }
+    const g = `${this.#S.n}.${this.round}.${this.id}`, d = this.#texte(rec); this.#mine = g; this.#store.put(g, d);
+    this.#fin = { t: 'fin', r: this.round, time: Math.max(0, Math.min(600, rec.time)), len: d.length, hash: hash(d) }; this.#cmd(fini ? { ...this.#fin } : { ...this.#fin, fini: 0 });
     const n = Math.ceil(d.length / CHUNK); if (!this.#auth || this.#bus) for (let i = 0; i < n; i++) { const c = chunk(g, d, i); if (this.#bus) this.#bus.send('*', c); else this.#link.send(c); }
     return true;
   }
-  ghostKilled(id) { this.#cmd({ t: 'gk', g: id, at: Math.max(0, this.raceTime()) }); }
+  /** Le parcours en texte. Trop long avec ses explosions et ses bris : on garde le parcours seul, il compte plus. */
+  #texte(rec) { const d = coud(String(rec.data), rec.veh, rec.acts); return d.length <= MAX_REC ? d : coud(String(rec.data), rec.veh); }
+  /**
+   * Destins de la manche, calculés comme l'autorité : Map(id -> { mort: { t, by, live } | null, violet: t0 | null, traj, tir }), voir causality.js. live : abattu par un joueur ; sinon `by` est le fantôme qui refait ce meurtre à t.
+   * Gardés jusqu'à la prochaine nouvelle ; rejoués aussi quand le graphe des violets finit d'arriver. Nos propres tirs comptent tout de suite, sans attendre l'accusé.
+   */
+  destins() {
+    const pret = this.#nav.navPrete(this.era); if (this.#dest && this.#destNav === pret) return this.#dest; this.#destNav = pret;
+    return this.#dest = destins(this.ghosts.map(g => { const t = g.deadBy ? null : this.#claims.get(g.id); return { id: g.id, time: g.time, fini: g.fini, bout: g.bout, kills: g.kills, dead: g.deadBy || (t != null ? this.id : ''), deadAt: t ?? g.deadAt, der: [...(g.der ?? []), ...(this.#ecarts.get(g.id) ?? []).filter(a => !g.der?.some(b => Math.abs(a - b) < ECART))] }; }),
+      { era: this.era, lieu: lieuDe(id => this.ghosts.find(g => g.id === id)?.rec?.data), violet: this.#nav.violet });
+  }
+  ghostKilled(id) { const t = Math.max(0, this.raceTime()); if (!this.#claims.has(id)) this.#claims.set(id, t); this.#dest = null; this.#cmd({ t: 'gk', g: id, at: Math.min(600, t) }); }
   /** Tir au but sur un ami vivant : pos = point touché chez nous. */
   hitPlayer(id, pos) { const v = [pos.x, pos.y, pos.z]; if (v.every(Number.isFinite)) this.#cmd({ t: 'hit', to: id, p: v }); }
+  /** Un fût, une bonbonne ou un engin garé vient de sauter par notre faute : les autres le voient sauter aussi. */
+  /** Je viens de toucher un fantôme sans le tuer : il sort de sa course, chez tous. */
+  ghostDerange(id) { if (this.phase !== 'run') return; const t = Math.round(Math.min(600, Math.max(0, this.raceTime())) * 4) / 4, L = this.#ecarts.get(id) ?? []; if (L.length > 1 || L.some(a => Math.abs(a - t) < ECART)) return; this.#ecarts.set(id, [...L, t]); this.#dest = null; this.#cmd({ t: 'gd', g: id, at: t }); }
+  boum(k) { if (this.phase === 'run' && CLE_RE.test(k)) this.#cmd({ t: 'bo', k }); }
   /** Abandon de la manche (mort sans réapparition). */
   giveUp() { if (this.phase === 'run') this.#cmd({ t: 'out', r: this.round }); }
   send(type, d = {}) { switch (type) { case 'loaded': return this.loaded(); case 'ghostKilled': return this.ghostKilled(d.id); case 'hitPlayer': return this.hitPlayer(d.id, d.pos); case 'giveUp': return this.giveUp(); default: console.warn('[net] message inconnu', type); } }
@@ -282,7 +309,7 @@ class Net {
     let miss = 0;
     if (this.#S && ['result', 'load', 'count'].includes(this.phase)) for (const g of this.ghosts) {
       if (g.rec) continue; const d = this.#store.get(g);
-      if (d) { g.rec = { v: 1, era: this.era, spawn: g.spawn, name: g.label, time: g.time, data: d }; this.#reqs.delete(g.id); continue; }
+      if (d) { this.#dest = null; g.rec = { v: 1, era: this.era, spawn: g.spawn, name: g.label, time: g.time, ...decoupe(d) }; this.#reqs.delete(g.id); continue; }
       miss++; const got = this.#store.got(g.id), r = this.#reqs.get(g.id);
       if (!r) this.#reqs.set(g.id, { at: t - (this.#link ? 5000 : 0), got, n: 0 }); else if (r.got !== got) { r.got = got; r.at = t; }
       const q = this.#reqs.get(g.id); if (t - q.at > 900) { q.at = t; q.n++; const m = { t: 'rq', g: g.id, m: this.#store.missing(g) }; if (this.#link) this.#link.send(m); else this.#bus.send('*', m); }

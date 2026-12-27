@@ -1,0 +1,29 @@
+// Place les objets du décor : part des souhaits de src/level/props/placement.js et cherche, au plus près, un endroit libre à toutes
+// leurs époques : sol plat, rien dans le volume, 1 m des trajets de marche et de parkour, des rondes, des raccourcis et des départs.
+// TRAJETS=/tmp/x.json node dev/level/verify.mjs   puis   node dev/level/placer.mjs /tmp/x.json   (écrit src/level/props/places.js)
+import * as THREE from 'three'; import { MeshBVH } from 'three-mesh-bvh'; import { readFileSync, writeFileSync } from 'node:fs';
+import { world } from './chemin.mjs'; import { collidersOf } from '../../src/level/index.js'; import { SOUHAITS } from '../../src/level/props/placement.js'; import { SPAWNS, TARGET_ROUTES, ERAS } from '../../src/world/layout.js'; import { guardPosts } from '../../src/level/posts.js'; import { PLACES } from '../../src/level/props/places.js'; import { LORE_SPOTS } from '../../src/level/lore.js';
+const TR = Object.assign({}, ...process.argv.slice(2).filter(a => a !== '--neufs').map(f => JSON.parse(readFileSync(f)))), nom = { n: 'nuit', c: 'crepuscule', z: 'zenith', h: 'neige', a: 'aube' }, W = {}, PTS = {};
+const seg = (L, a, b, m) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / .5)); for (let i = 0; i <= n; i++) L.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, a[2] + (b[2] - a[2]) * i / n, m]); };
+for (const [c, e] of Object.entries(nom)) { const w = W[c] = world(e, false), L = PTS[c] = []; const C = collidersOf(w.k, null).map(x => x.geometry.attributes.position.array), all = new Float32Array(C.reduce((a, b) => a + b.length, 0)); let q = 0; for (const p of C) { all.set(p, q); q += p.length; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(all, 3)); w.bvh = new MeshBVH(g);
+  for (const p of Object.values(TR)) for (let i = 1; i < p.length; i++) seg(L, p[i - 1], p[i], 1); for (const r of w.k.raccourcis ?? []) for (let i = 1; i < r.pts.length; i++) seg(L, r.pts[i - 1], r.pts[i], 1.3);
+  for (const s of Object.values(SPAWNS).filter(s => s.site === 'institut')) L.push([...s.pos, 2.9]); const R = TARGET_ROUTES[e]; for (let i = 0; i < R.length; i++) seg(L, R[i].p, R[(i + 1) % R.length].p, 2.2); for (const p of guardPosts(w.k)(e, 1)) if (p.type !== 'drone') { L.push([...p.route[0], 1]); for (let i = 1; i < p.route.length; i++) seg(L, p.route[i - 1], p.route[i], .8); } for (const l of LORE_SPOTS) L.push([...l.at(w.k), 1.1]); }
+const m = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), bx = new THREE.Box3(), poses = [], V1 = new THREE.Vector3(1, 1, 1);
+function libre(s, x, z) {
+  const ry = s.ry * Math.PI / 180, c = Math.cos(ry), n = Math.sin(ry), hw = s.w / 2, hd = s.d / 2, H0 = W.a.k.H, y = s.y ?? H0(x, z), grand = s.w * s.d > 6, monde = (a, b) => [x + a * c + b * n, z - a * n + b * c];
+  for (const [px, pz, pr, po, pe] of poses) if (Math.hypot(px - x, pz - z) < pr + Math.max(hw, hd) + .25 && [...s.ep].some(e => pe.includes(e))) { const t = po(monde, s) ; if (t) return null; }
+  if (s.y == null && s.id.startsWith('v-')) for (const { R, width } of W.a.k.routes) for (const [u, v] of R.P) if (Math.hypot(u - x, v - z) < width / 2 + 1.7 + Math.max(hw, hd)) return null; // jamais sur une route
+  for (const e of s.ep) {
+    for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1]]) { const [u, v] = monde(a * hw, b * hd), g = W[e].ground(u, v, y + .7, 2); if (g === null || Math.abs(g - y) > (s.y == null ? grand ? .22 : .12 : .05)) return null; }
+    for (const [px, py, pz, r] of PTS[e]) { if (py < y - 1.6 || py > y + s.h + .2) continue; const dx = px - x, dz = pz - z, a = Math.abs(dx * c - dz * n) - hw, b = Math.abs(dx * n + dz * c) - hd; if (Math.hypot(Math.max(0, a), Math.max(0, b)) < r) return null; }
+    q.setFromAxisAngle(UP, ry); m.compose(new THREE.Vector3(x, y, z), q, V1); bx.min.set(-hw - .04, .14, -hd - .04); bx.max.set(hw + .04, s.h, hd + .04); if (W[e].bvh.intersectsBox(bx, m)) return null;
+    for (const t of [.6, 1.4]) if (!W[e].clear(new THREE.Vector3(x, y + t, z), new THREE.Vector3(...((p) => [p[0], y + t, p[1]])(monde(hw, 0)))) || !W[e].clear(new THREE.Vector3(x, y + t, z), new THREE.Vector3(...((p) => [p[0], y + t, p[1]])(monde(-hw, 0))))) return null; // rochers, troncs
+  } return y;
+}
+const pose = (s, X, Z) => { const ry = s.ry * Math.PI / 180, c = Math.cos(ry), n = Math.sin(ry); poses.push([X, Z, Math.max(s.w, s.d) / 2 + .3, (monde, o) => { for (let a = -1; a <= 1; a += .25) for (let b = -1; b <= 1; b += .25) { const [u, v] = monde(a * (o.w / 2 + .15), b * (o.d / 2 + .15)), dx = u - X, dz = v - Z; if (Math.abs(dx * c - dz * n) < s.w / 2 + .15 && Math.abs(dx * n + dz * c) < s.d / 2 + .15) return true; } return false; }, s.ep]); };
+const neufs = process.argv.includes('--neufs'), out = {}; let perdus = 0; // --neufs : ce qui a déjà sa place la garde
+if (neufs) for (const s of SOUHAITS) if (PLACES[s.id]) { out[s.id] = PLACES[s.id]; pose(s, PLACES[s.id][0], PLACES[s.id][2]); }
+for (const s of SOUHAITS) { if (out[s.id]) continue; let ok = null; for (let r = 0; r <= 9 && !ok; r += .3) for (let i = 0, n = r ? Math.ceil(r * 14) : 1; i < n && !ok; i++) { const a = i / n * 6.283, x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r, y = libre(s, x, z); if (y !== null) ok = [+x.toFixed(2), +y.toFixed(3), +z.toFixed(2), +s.ry.toFixed(1), +r.toFixed(1)]; }
+  if (!ok) { perdus++; console.log('  sans place :', s.id); continue; } out[s.id] = ok.slice(0, 4); if (ok[4] > 3) console.log('  déplacé de', ok[4], s.id);
+  pose(s, ok[0], ok[2]); }
+writeFileSync('src/level/props/places.js', '// Fabriqué par dev/level/placer.mjs : [x, y, z, orientation en degrés].\nexport const PLACES = {\n' + Object.entries(out).map(([k, v]) => `  '${k}': [${v.join(', ')}],`).join('\n') + '\n};\n'); console.log(Object.keys(out).length, 'placés,', perdus, 'sans place');

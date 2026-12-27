@@ -1,0 +1,8 @@
+// Qui dessine quoi : triangles par objet, vue (P:) et ombres (O:), la pire de six images. VUES=tempete QUALITE=low
+import { FANTOME } from './lib.mjs';
+export default async ({ open }) => { const q = process.env.QUALITE ?? 'low';
+  const pg = await open('#essai', `${FANTOME}; try { localStorage.setItem('tuer-hier.reglages', JSON.stringify({ quality: '${q}', qualityFrom: 'choix' })); } catch {}`);
+  for (const era of (process.env.VUES ?? 'tempete').split(',')) { console.log(era); await pg.evaluate(async e => { TH.game.quit(); await TH.game.loadEra(e); await TH.game.startEndless(e); TH.game.begin(); for (let i = 0; i < 6; i++) { TH.step(1 / 30, false); await new Promise(f => setTimeout(f, 20)); } }, era);
+    for (const y of [0, 3.14, -1.57]) console.log(y, JSON.stringify(await pg.evaluate(y => { const i = TH.renderer.info, R = TH.renderer, G = R.getContext(); TH.player.yaw = y; TH.step(1 / 60, false); i.autoReset = false; const T = new Map(); let av = 0, passe = 0; const br = R.renderBufferDirect; let max = 0, best = null;
+      R.renderBufferDirect = function (c, s, g, m, o, gr) { const a = i.render.triangles; br.call(this, c, s, g, m, o, gr); let n = o, nom = ''; while (n && !nom) { nom = n.name; n = n.parent; } const k = (c.isOrthographicCamera ? 'O:' : 'P:') + (nom || o.type) ; T.set(k, (T.get(k) ?? 0) + i.render.triangles - a); };
+      for (let n = 0; n < 6; n++) { T.clear(); i.reset(); TH.step(1 / 60); if (i.render.triangles > max) { max = i.render.triangles; best = [...T].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + ' ' + (v / 1e3 | 0)); } } R.renderBufferDirect = br; i.autoReset = true; return [max, best]; }, y))); } };

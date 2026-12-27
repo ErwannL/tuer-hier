@@ -2,11 +2,11 @@
 // Réglages : HOST, PORT, DATA (non utilisé : aucune donnée conservée). Voir .env.example.
 import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream, readFileSync, realpathSync, statSync } from 'node:fs';
+import { createReadStream, readFileSync, realpathSync, statSync } from 'node:fs'; import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream';
-import { gzipSync } from 'node:zlib';
+import { brotliCompress, constants as Z, gzip } from 'node:zlib'; import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { Match } from '../src/net/match.js';
 import { Authority } from '../src/net/authority.js';
@@ -27,7 +27,7 @@ export function group(a) {
 }
 const now = () => performance.timeOrigin + performance.now(); // jamais de saut si l'horloge du PC est remise à l'heure
 
-export async function startServer({ host = '127.0.0.1', port = 0, dist = join(HERE, '../dist'), base = '/tuer-hier', timing = {}, limits = {}, log = () => {} } = {}) {
+export async function startServer({ host = '127.0.0.1', port = 0, dist = join(HERE, '../dist'), base = '/tuer-hier', timing = {}, limits = {}, nav, log = () => {} } = {}) {
   const L = { ...LIMITS, ...limits }, rooms = new Map(), sessions = new Map(), conns = new Set(), tickets = new Map(), perIp = new Map(), posts = new Map(), rates = new Map();
   let closing = false;
 
@@ -41,7 +41,7 @@ export async function startServer({ host = '127.0.0.1', port = 0, dist = join(HE
   function newRoom(ip) {
     let code; do code = makeCode(); while (rooms.has(code));
     const room = { code, ip, conns: new Map(), seq: 0, emptyAt: 0 }, match = new Match({ code, timing, strict: true });
-    room.auth = new Authority({ match, now, send: (id, m) => { const c = room.conns.get(id); if (c) push(c, JSON.stringify(m), m.t === 'pong'); }, broadcast: m => { const s = JSON.stringify(m), live = m.t === 'ps'; for (const c of room.conns.values()) push(c, s, live); } });
+    room.auth = new Authority({ match, now, nav, send: (id, m) => { const c = room.conns.get(id); if (c) push(c, JSON.stringify(m), m.t === 'pong'); }, broadcast: m => { const s = JSON.stringify(m), live = m.t === 'ps'; for (const c of room.conns.values()) push(c, s, live); } });
     rooms.set(code, room); return room;
   }
   function dropRoom(room) { rooms.delete(room.code); for (const [t, s] of sessions) if (s.room === room) sessions.delete(t); for (const c of [...room.conns.values()]) drop(c); }
@@ -141,7 +141,9 @@ export async function startServer({ host = '127.0.0.1', port = 0, dist = join(HE
 
   // ---------- fichiers ----------
   let root = null; try { root = realpathSync(dist); } catch { log('dist/ absent : lance « npm run build ».'); }
-  const zip = new Map(), tags = new Map();
+  const zip = new Map(), tags = new Map(), GZ = promisify(gzip), BR = promisify(brotliCompress);
+  /** Version compressée d'un texte, faite une fois hors du fil principal : brotli si le navigateur le lit (15 % de moins), sinon gzip. */
+  const presse = (f, tag, br) => { const k = (br ? 'b' : 'g') + f; let z = zip.get(k); if (z?.tag !== tag) { if (zip.size > 60) zip.clear(); zip.set(k, z = { tag, b: readFile(f).then(b => br ? BR(b, { params: { [Z.BROTLI_PARAM_QUALITY]: 9, [Z.BROTLI_PARAM_SIZE_HINT]: b.length } }) : GZ(b, { level: 9 })) }); z.b.catch(() => zip.delete(k)); } return z.b; };
   /** Empreinte du contenu, calculée une fois par fichier : une mise à jour ne fait retélécharger que ce qui a changé. */
   function etag(f, st) { let t = tags.get(f); if (t?.at !== st.mtimeMs || t.size !== st.size) { if (tags.size > 500) tags.clear(); tags.set(f, t = { at: st.mtimeMs, size: st.size, tag: `"${createHash('sha256').update(readFileSync(f)).digest('base64url').slice(0, 22)}"` }); } return t.tag; }
   function file(path, q, r) {
@@ -153,14 +155,13 @@ export async function startServer({ host = '127.0.0.1', port = 0, dist = join(HE
     let f, st; const inside = (dir, name) => { try { const x = realpathSync(join(dir, name)); if (x.startsWith(dir + sep) && (st = statSync(x)).isFile()) return x; } catch {} return null; };
     f = root && inside(root, p); if (!f && /^\/confidentialite\.(html|css)$/.test(p)) f = inside(realpathSync(HERE), p); if (!f) return no();
     const ext = extname(f).toLowerCase(), tag = etag(f, st);
-    const h = { ...HEADERS, 'content-type': TYPES[ext] ?? 'application/octet-stream', etag: tag, vary: 'accept-encoding', 'cache-control': 'no-cache' }; // gardé, mais revérifié à chaque lancement : jamais deux versions mélangées
+    const h = { ...HEADERS, 'content-type': TYPES[ext] ?? 'application/octet-stream', etag: tag, vary: 'accept-encoding', 'cache-control': /^\/(assets\/p\/[\w-]+-[0-9a-f]{10}\.bin|js\/[\w-]+-[0-9A-Z]{8}\.js)$/.test(p) ? 'public, max-age=31536000, immutable' : 'no-cache' }; // nom qui contient l'empreinte : gardé pour toujours ; le reste est gardé, mais revérifié à chaque lancement : jamais deux versions mélangées
     if (q.headers['if-none-match']?.includes(tag)) { r.writeHead(304, h); return r.end(); }
-    if (/\.(html|js|css|json|svg|txt)$/.test(ext) && st.size < 8e6 && /\bgzip\b/.test(q.headers['accept-encoding'] ?? '')) {
-      let z = zip.get(f); if (z?.tag !== tag) { if (zip.size > 40) zip.clear(); zip.set(f, z = { tag, b: gzipSync(readFileSync(f)) }); }
-      r.writeHead(200, { ...h, 'content-encoding': 'gzip', 'content-length': z.b.length }); return r.end(q.method === 'HEAD' ? undefined : z.b);
+    const ae = q.headers['accept-encoding'] ?? '', br = /\bbr\b/.test(ae); if (/\.(html|js|css|json|svg|txt)$/.test(ext) && st.size < 8e6 && (br || /\bgzip\b/.test(ae))) {
+      return void presse(f, tag, br).then(b => { if (r.destroyed) return; r.writeHead(200, { ...h, 'content-encoding': br ? 'br' : 'gzip', 'content-length': b.length }); r.end(q.method === 'HEAD' ? undefined : b); }, () => { if (!r.headersSent) no(500); });
     }
     r.writeHead(200, { ...h, 'content-length': st.size }); if (q.method === 'HEAD') return r.end();
-    pipeline(createReadStream(f), r, () => {}); // referme aussi le fichier si le visiteur part avant la fin
+    pipeline(createReadStream(f), r, () => {}); // ferme le fichier même si le visiteur coupe en route
   }
 
   // ---------- aiguillage : le proxy peut garder ou retirer le préfixe ----------
@@ -170,9 +171,10 @@ export async function startServer({ host = '127.0.0.1', port = 0, dist = join(HE
     if (!p.startsWith('/api/')) return file(p, q, r);
     api(p, q, r).catch(e => { if (!r.headersSent && !r.destroyed) json(r, typeof e === 'number' ? e : 500, { k: 'bad' }); if (typeof e !== 'number') log('api : ' + e.stack); });
   });
-  server.headersTimeout = 10000; server.requestTimeout = 15000; server.maxHeadersCount = 60;
+  server.headersTimeout = 60000; server.requestTimeout = 75000; server.keepAliveTimeout = 65000; server.maxHeadersCount = 60; // un navigateur ouvre des liaisons d'avance, muettes jusqu'à la première demande : il les ferme lui-même bien avant une minute
   server.on('upgrade', (q, s, head) => { s.on('error', () => {}); if (closing || local(q.url) !== '/api/ws') return s.end('HTTP/1.1 404 Not Found\r\nconnection: close\r\n\r\n'); wss.handleUpgrade(q, s, head, ws => onSocket(ws, ipOf(q), s)); });
-  server.on('clientError', (_, s) => { if (s.writable) s.end('HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n'); });
+  /** Une liaison muette trop longtemps est fermée sans un mot : une réponse 400 que personne n'a demandée serait prise pour celle de la demande suivante. */
+  server.on('clientError', (e, s) => { if (e.code === 'ERR_HTTP_REQUEST_TIMEOUT' || e.code === 'ECONNRESET' || !s.writable || s._httpMessage) return s.destroy(); s.end('HTTP/1.1 400 Bad Request\r\nconnection: close\r\n\r\n'); });
   await new Promise((ok, no) => { server.once('error', no); server.listen(port, host, ok); });
 
   return { port: server.address().port, rooms, conns, stats: () => ({ salons: rooms.size, liaisons: conns.size, memoire: process.memoryUsage().rss }),

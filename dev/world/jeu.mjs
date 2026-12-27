@@ -1,0 +1,5 @@
+// Parcours court : bascule des qualités en pleine course, deux époques de suite, gros plans. node tools/essai.mjs dev/world/jeu.mjs
+import { debloque, pars, place } from '../jeu/lib.mjs';
+export default async ({ open }) => { const p = await open('#essai', debloque); await pars(p, 2, 1); await place(p, [-14, 21, 62], [0, 21, 40]); const c = await p.evaluate(() => TH.actors.target.pos.toArray()); await place(p, [c[0] * 1.6 + 2, c[1] + .3, c[2] * 1.6 + 2], 'cible'); await p.snap('j-route');
+  for (const q of ['low', 'ultra', 'medium', 'high']) console.log(q, JSON.stringify(await p.evaluate(q => { TH.game.applySettings({ quality: q }); const r = TH.renderer.info, o = []; for (let i = 0; i < 3; i++) { TH.player.yaw += .4; TH.step(1 / 60); o.push([r.render.calls, r.render.triangles / 1000 | 0]); } return { o, ombre: TH.env.sun.shadow.map.width, herbe: TH.env.grass.mesh.geometry.instanceCount }; }, q)));
+  await place(p, [-155, 24, 70], [-140, 28, 90]); await p.snap('j-foret'); await p.evaluate(async () => { TH.game.quit?.(); }); await pars(p, 4, 0); await p.snap('j-e4'); };

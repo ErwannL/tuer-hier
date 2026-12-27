@@ -1,0 +1,6 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three'; import { surVol, traceVol } from './vol.js';
+const V = (x, y, z) => new THREE.Vector3(x, y, z), p = () => ({ p0: V(0, 0, 0), p1: V(0, 0, 0), p2: V(0, 0, 0) });
+const passages = (q, libre) => { let n = 0; for (let i = 1; i <= 200; i++) if (!libre(surVol(q, (i - 1) / 200, V(0, 0, 0)), surVol(q, i / 200, V(0, 0, 0)))) n++; return n; };
+test('sans obstacle : premier tracé, et la courbe finit dans l’œil du joueur', () => { const q = p(), e = V(0, 3.6, 158); assert.equal(traceVol(q, V(0, 26, 18), e, () => true), 0); assert.ok(surVol(q, 1, V(0, 0, 0)).distanceTo(e) < 1e-6); assert.ok(q.p1.y > 60); });
+test('une tour sur le chemin est contournée', () => { const dedans = m => Math.hypot(m.x, m.z - 60) < 12 && m.y < 90, libre = (a, b) => { for (let i = 0; i <= 8; i++) if (dedans(a.clone().lerp(b, i / 8))) return false; return true; }, q = p(); assert.equal(traceVol(q, V(0, 26, 18), V(0, 3.6, 158), libre), 0); assert.equal(passages(q, libre), 0); });
+test('cible à l’axe et départ enfermé : un tracé reste choisi', () => { const q = p(), n = traceVol(q, V(0, 26, 0), V(50, 13, 50), (a, b) => b.y > 15 || a.y < 15); assert.ok(n >= 1 && Number.isFinite(q.p1.y)); });

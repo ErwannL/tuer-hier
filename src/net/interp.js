@@ -1,5 +1,5 @@
 // Interpolation d'un joueur distant : on l'affiche ~0,12 s dans le passé, un peu plus si ses messages arrivent irrégulièrement.
-const N = 24, mk = () => ({ t: -1, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, flags: 0, weapon: 0, health: 100 });
+const N = 24, mk = () => ({ t: -1, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, flags: 0, weapon: 0, health: 100, veh: null });
 export class Interp {
   constructor() { this.b = Array.from({ length: N }, mk); this.n = 0; this.delay = 0.12; this.late = 0.05; }
   /** s : état reçu ; now : chrono actuel. Rend false si l'état est ancien ou incohérent (déjà reçu, venu du futur). */
@@ -16,6 +16,6 @@ export class Interp {
     const e = c && far ? 0 : Math.max(0, Math.min(c ? c.t - a.t : 0.25, t - a.t)); // au plus 0,25 s d'extrapolation
     o.x = a.x + o.vx * e; o.y = a.y + (c ? o.vy : 0) * e; o.z = a.z + o.vz * e;
     let d = c ? c.yaw - a.yaw : 0; d = Math.atan2(Math.sin(d), Math.cos(d)); const k = c ? Math.max(0, Math.min(1, (t - a.t) / dt)) : 0;
-    o.yaw = a.yaw + d * k; o.pitch = a.pitch + (c ? c.pitch - a.pitch : 0) * k; o.flags = a.flags; o.weapon = a.weapon; o.health = a.health; o.t = t; return true;
+    o.yaw = a.yaw + d * k; o.pitch = a.pitch + (c ? c.pitch - a.pitch : 0) * k; o.flags = a.flags; o.weapon = a.weapon; o.health = a.health; o.veh = a.veh ?? null; o.t = t; return true;
   }
 }

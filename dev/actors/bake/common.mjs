@@ -1,5 +1,5 @@
 // Pièces communes : corps en combinaison, mains gantées, bottes, matières.
-import { BONES, B, flipBone } from '../../../src/actors/rig.js'; import { Model, V, sm, clamp, noise, fbm, rbox, cbox, sphere, ell, sell, cyl, torus, cap, loft, at, frame, mirror, sym, grow, inter, shell } from './sdf.mjs';
+import { BONES, B, flipBone } from '../../../src/actors/rig.js'; import { Model, V, sm, clamp, noise, fbm, rbox, cbox, sphere, ell, sell, cyl, ring, torus, cap, loft, at, frame, mirror, sym, grow, inter, shell } from './sdf.mjs';
 export { B, flipBone }; export const J = Object.fromEntries(BONES.map(b => [b.name, b.p]));
 export const M = { FAB: 0, FAB2: 1, RUB: 2, PLATE: 3, METAL: 4, WEB: 5, GLASS: 6, EMIT: 7, BONE: 8, GLOVE: 9, COAT: 10, GUN: 11, POLY: 12, DARK: 13 };
 export const TORSO = (g = 0) => loft([[.87, .13, .095, .01], [.92, .163, .112, .012], [.98, .170, .116, .012], [1.06, .154, .104, .004], [1.12, .146, .098, 0], [1.20, .154, .106, -.002], [1.30, .172, .120, .002], [1.38, .178, .121, .01], [1.44, .160, .102, .016], [1.485, .108, .080, .018], [1.53, .066, .068, .014], [1.62, .060, .064, .004]].map(([y, a, b, c]) => [y, a + g, b + g, c]), 2.35);
@@ -11,6 +11,11 @@ const L = (o, f, p) => V.add(o, V.add(V.add(V.mul(f.x, p[0]), V.mul(f.y, p[1])),
 export const local = (o, f) => (x, y, z) => { x -= o[0]; y -= o[1]; z -= o[2]; return [x * f.x[0] + y * f.x[1] + z * f.x[2], x * f.y[0] + y * f.y[1] + z * f.y[2], x * f.z[0] + y * f.z[1] + z * f.z[2]]; };
 export { L as place };
 const jointP = J, both = (m, p, mat, k) => { m.add(p, mat, k); m.add(mirror(p), mat, k); };
+const ha = (i, s) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
+/** Plis d'étoffe autour d'un tube : bourrelets arrondis séparés par des creux nets, chacun mourant sur un côté. t : position le long (m), th : angle, f : plis par mètre, sp : biais. Renvoie 0 (creux) à 1. */
+export function plis(t, th, f, sp = .5, s = 0, e = f > 20 ? 1.05 : 1.8) { // e : creux net sous 1, vallée douce au-dessus
+  const p = t * f + sp * Math.sin(th - s * 1.7) + .9 * noise(t * f * .45 + s, Math.cos(th) * .9 + s, Math.sin(th) * .9), i = Math.floor(p), u = p - i; let d = Math.abs(th - ha(i, s) * 6.2832) % 6.2832; if (d > Math.PI) d = 6.2832 - d;
+  return Math.sin(Math.PI * u) ** e * (.16 + .84 * Math.exp(-((d / (.75 + ha(i, s + 3) * .95)) ** 2))) * (.45 + .55 * ha(i, s + 7)); }
 /** Corps souple. o : { loose (m), leg (ampleur du pantalon), fold (amplitude des plis) } */
 export function body(o = {}) {
   const m = new Model(), g = o.loose ?? .004, lg = o.leg ?? 0, F = M.FAB; m.add(TORSO(g), F);
@@ -31,9 +36,9 @@ export function body(o = {}) {
     const sx = x < 0 ? 31.7 : 0, ax = Math.abs(x); let best = null, bd = .13; // segment le plus proche
     for (const q of seg) { const p = q.loc(ax, y, z), t = clamp(p[1], 0, q.l), r = Math.hypot(p[0], p[1] - t, p[2]); if (r < bd) { bd = r; best = [q, p]; } }
     const torso = ax < .15 && y > .95; let hgt;
-    if (best && !torso) { const [q, p] = best, t = p[1], je = Math.exp(-(((t - q.l) / .075) ** 2)), js = Math.exp(-((t / .08) ** 2)), w = .22 + .95 * Math.max(je, js) * q.q, wob = noise(x * 9 + sx, y * 9, z * 9) * .9;
-      hgt = ridge(noise(t * 26 + wob * 1.3 + p[2] * 9 + sx, p[0] * 6, p[2] * 6 + 3)) * w + ridge(noise(t * 13 - p[0] * 16 + wob + 9, p[2] * 8, sx)) * .55 * (w + .15);
-    } else { const w = .35 + .9 * Math.exp(-(((y - 1.11) / .07) ** 2)) + .5 * Math.exp(-(((y - .93) / .05) ** 2)), wob = noise(x * 8, y * 8, z * 8); hgt = ridge(noise(y * 24 + wob * 1.6 + ax * 5, x * 4 + 5, z * 4)) * w + ridge(noise(y * 9 + x * 14, z * 9, 4)) * .35; }
+    if (best && !torso) { const [q, p] = best, t = p[1], th = Math.atan2(p[0], p[2]), je = Math.exp(-(((t - q.l) / .085) ** 2)), js = Math.exp(-((t / .08) ** 2)), w = .10 + 1.0 * Math.max(je, js) * q.q, calm = .45 + .55 * sm(-.3, .3, noise(x * 5 + sx, y * 5 + 2, z * 5));
+      hgt = 1.15 * plis(t, th, 25, .9, 1 + sx) * w * calm + .55 * plis(t, th, 11, 1.9, 4 + sx) * (.35 + w * .4) + .30 * plis(t, th, 58, 1.4, 8 + sx) * w * calm + (noise(t * 7 + sx, p[0] * 9, p[2] * 9) + .1) * .4;
+    } else { const th = Math.atan2(x, -z), w = .12 + .95 * Math.exp(-(((y - 1.11) / .07) ** 2)) + .6 * Math.exp(-(((y - .93) / .05) ** 2)); hgt = plis(y, th, 27, .8, 2) * w + .5 * plis(y, th, 10, 2.1, 5) * (.3 + .5 * w) + .25 * plis(y, th, 60, 1.2, 9) * w; }
     return -A * hgt + A * .35; }, [-.75, .1, -.25, .75, 1.52, .25]);
   return m;
 }
@@ -64,8 +69,9 @@ export function hand(o = {}) {
     if (o.armor !== false) { m.add(at(cbox(.0074, .0135, .0035, .003), p(x + k * .4, y + l1 * .45, -r * .95 + z1 * .5), f), M.PLATE, .001); m.add(at(cbox(.0068, .009, .003, .0025), p(x + k * 1.3, y2 + l2 * .42, z1 - r * .86 + .004), f), M.PLATE, .001); } }
   m.add(C([.030, .028, .006], [.049, .062, .021], .0145, .0125), G, .012); m.add(C([.049, .062, .021], [.056, .094, .029], .0118, .0098), G, .004);
   if (o.armor !== false) { m.add(at(cbox(.034, .027, .006, .005), p(.001, .058, -.0145), [0, 0, 0].length && f), M.PLATE, .002); for (const [x, y] of fg) m.add(at(ell(.0092, .011, .008), p(x, y + .001, -.0085), f), M.PLATE, .002); const q = local(O, f); m.line((x, y, z) => q(x, y, z)[1] - .058, .0014, .0018, { only: M.PLATE }); }
-  m.add(at(cyl(.0365, .017, .005), p(.003, -.022, 0), f), M.WEB, .003); m.add(at(cbox(.013, .012, .005, .002), p(.004, -.022, -.036), f), M.POLY, .001);
+  m.add(at(ring(.0365, .017, .005, .010), p(.003, -.022, 0), f), M.WEB, .003); m.add(at(cbox(.013, .012, .005, .002), p(.004, -.022, -.036), f), M.POLY, .001);
   const q = local(O, f); m.line((x, y, z) => { const a = q(x, y, z); return a[0] + .041 + Math.sin(a[1] * 30) * .001; }, .0011, .001, { only: G });
+  for (const k of [-.0195, 0, .0195]) m.line((x, y, z) => { const a = q(x, y, z); return a[2] > 0 || a[1] > .080 || a[1] < .012 ? 1 : a[0] - k * (1 - (.08 - a[1]) * 3.5); }, .0016, -.0014, { only: G }); m.line((x, y, z) => { const a = q(x, y, z); return a[1] < .02 || a[1] > .2 ? 1 : a[2] - .0035 - Math.max(0, a[1] - .09) * .16; }, .0010, .0011, { only: G });
   m.disp((x, y, z, d) => { const a = q(x, y, z); return -.0011 * Math.max(0, 1 - Math.abs(noise(a[1] * 75, a[0] * 24, a[2] * 24 + 7)) * 3) * (a[2] > 0 ? 1.5 : .8); }); return m;
 }
 const lh = local(J.handR, handF); export function handWeights(x, y, z) {
@@ -93,9 +99,13 @@ export function knee(o = {}) {
   const base = at(ell(.078 + G, .098, .082 + G), p(0, .012, 0), f), lc = local(K, f), front = { b: [0, 0, 0, 0, 0, 0], f: (x, y, z) => { const a = lc(x, y, z); return Math.max(a[2] + .022 + Math.abs(a[0]) * .1, Math.abs(a[0]) - .052 + Math.max(0, Math.abs(a[1] - .005) - .03) * .6); } };
   m.add(inter(base, front, grow({ b: base.b, f: (...a) => -base.f(...a) }, .014)), M.POLY); m.add(inter(at(ell(.083 + G, .080, .090 + G), p(0, .004, 0), f), { b: front.b, f: (...a) => front.f(...a) + .012 }), M.PLATE, .002);
   m.line((x, y, z) => { const a = lc(x, y, z); return Math.abs(a[1] - .004) - .030; }, .002, .003, { only: M.PLATE }); m.zone((x, y, z) => { const a = lc(x, y, z); return Math.max(Math.abs(a[1] - .004) - .018, Math.abs(a[0]) - .022); }, .0025, -1, { only: M.PLATE });
-  for (const [y, r] of [[-.052, .069], [.062, .062]]) m.add(at(cyl(r + G + (o.leg ?? 0), .010, .002), p(0, y, y < 0 ? .002 : .008), f), M.WEB, .002); return m;
+  for (const [y, r] of [[-.052, .069], [.062, .062]]) m.add(at(ring(r + G + (o.leg ?? 0), .010, .002, .036), p(0, y, y < 0 ? .002 : .008), f), M.WEB, .002); return m;
 }
 export const kneeWeights = (x, y, z) => { const t = sm(-.05, .0, dot3(legF.y, J.shinR, Math.abs(x), y, z)); return [[B.thighR, (1 - t) * .7], [B.shinR, 1 - (1 - t) * .7]]; };
+/** Coudière : sa coque suit la bissectrice du coude (elle reste sur la pointe, plié ou tendu), le reste tient à l'avant-bras. */
+const lfa = local(J.farmR, armF); export const coudiere = (x, y, z) => { const w = .5 * sm(.062, .036, lfa(Math.abs(x), y, z)[1]); return w > .002 ? [[B.uarmR, w], [B.farmR, 1 - w]] : [[B.farmR, 1]]; };
+/** Droit fil du tissu à un endroit du corps : le long du bras ou de l'avant-bras, vertical ailleurs. */
+export const grain = (x, y, z) => { const a = Math.abs(x); if (a < .2 || y < .8) return [0, 1, 0]; const g = lu(a, y, z)[1] > V.len(V.sub(J.farmR, J.uarmR)) ? armF.y : armU.y; return [g[0] * Math.sign(x), g[1], g[2]]; };
 // ---- matières
 const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; export const hex = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => (v / 255) ** 2.2);
 /** Ombrage de cuisson : pal[mat] = { c, r, m, wear, e } ; usure des arêtes, crasse des creux, poussière basse. */
@@ -103,7 +113,9 @@ export const shader = (pal, o = {}) => (mat, h) => {
   const p = pal[mat] || pal[0], n = fbm(h.x * 9 + 5, h.y * 9, h.z * 9, 4), n2 = fbm(h.x * 60, h.y * 60, h.z * 60 + 3, 3); let c = p.c, r = p.r, m = p.m || 0;
   if (p.pat) { const q = p.pat(h, n); if (q) { c = q.c ?? c; r = q.r ?? r; m = q.m ?? m; } }
   c = mixc(c, V.mul(c, .62), sm(0, .5, n)); r += n * .10 + n2 * .06;
-  const wear = (p.wear ?? 0) * sm(.16, .55, h.curv + n * .35 + n2 * .25); if (wear > 0) { c = mixc(c, p.wc || V.add(V.mul(c, 2.2), [.03, .03, .03]), wear); r += wear * (p.wr ?? .1); m += wear * (p.wm ?? 0); }
+  const chip = noise(h.x * 210, h.y * 210, h.z * 210), wear = (p.wear ?? 0) * sm(.34, .62, (h.edge ?? h.curv) * .62 + n * .55 + n2 * .35 + chip * .22) * sm(.02, .30, h.curv); // éclats sur les vraies arêtes, pas de liseré continu
+  if (wear > 0) { c = mixc(c, p.wc || V.add(V.mul(c, 2.2), [.03, .03, .03]), wear); r += wear * (p.wr ?? .1); m += wear * (p.wm ?? 0); }
+  if (h.n && (mat === M.PLATE || mat === M.POLY)) { const run = sm(.12, .5, noise(h.x * 95, h.y * 5, h.z * 95) + n * .35) * (1 - Math.abs(h.n[1])) * (p.run ?? .5); c = mixc(c, V.mul(c, .5), run * .55); r += run * .1; }
   const dirt = (p.dirt ?? .5) * clamp(sm(.55, .1, h.ao) * .8 + sm(-.12, -.6, h.curv) * .6, 0, 1) * (.7 + n * .8); c = mixc(c, V.mul(mixc(c, hex(0x1b1815), .6), .5), clamp(dirt, 0, 1)); r = r + dirt * .15;
   const dust = (o.dust ?? .35) * sm(.55, .02, h.y) * (.5 + n) * (h.part === 'weapon' || p.e ? 0 : 1); c = mixc(c, hex(0x5a5248), clamp(dust, 0, .6)); r = clamp(r + dust * .3, .04, 1);
   return { c, r, m: clamp(m, 0, 1), e: p.e || 0 };

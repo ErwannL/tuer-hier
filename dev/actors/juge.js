@@ -1,0 +1,23 @@
+// Juge d'animation : regarde un squelette image après image et relève ce qui ferait tiquer l'œil. Sert au film (dev/cinema/main.js, « juge-<bobine> »), aux scènes et au jeu (dev/actors/gestes.mjs).
+import * as THREE from 'three'; import { B, REST } from '../../src/actors/rig.js'; import { MEMBRES as S } from '../../src/actors/anim.js'; import { TORSO, handF, armF } from './bake/common.mjs';
+const V3 = THREE.Vector3, T = TORSO(-.012), a = new V3(), b = new V3(), c = new V3(), q = new THREE.Quaternion(), OS = ['hips', 'chest', 'head', 'farmR', 'farmL', 'handR', 'handL', 'shinR', 'shinL', 'footR', 'footL'], DEG = 180 / Math.PI, R = i => new V3(REST[i * 3], REST[i * 3 + 1], REST[i * 3 + 2]);
+const PAUME = new V3(...handF.y).multiplyScalar(.055), rC = R(B.chest), axeM = new V3(...handF.y), axeF = new V3(...armF.y);
+export class Juge {
+  constructor(o = {}) { this.fautes = new Map(); this.o = { sol: null, coupe: .0, ...o }; this.p = {}; this.v = {}; this.r = {}; this.w = {}; }
+  #note(quoi, t, val, seuil) { const k = quoi; let f = this.fautes.get(k); if (!f) this.fautes.set(k, f = { n: 0, max: 0, t: 0, de: t, a: t, seuil, s: [] }); f.n++; if (!f.s.length || t - f.a > .25) f.s.push(+t.toFixed(1)); f.a = t; if (val > f.max) { f.max = val; f.t = t; } }
+  /** À appeler à pas constant. an : Animator, pos : position du corps, neuf : on vient de sauter dans le temps. */
+  lit(an, pos, t, dt, neuf = false) {
+    const P = an.p, Q = an.q;
+    for (const n of OS) { const i = B[n], p = this.p[n] ??= new V3(), v = this.v[n] ??= new V3(), r = this.r[n] ??= Q[i].clone(); a.copy(P[i]).add(pos); b.subVectors(a, p).divideScalar(dt); const ang = r.angleTo(Q[i]) * DEG / dt, av = this.w[n] ?? 0; if (this.vu && !neuf) { c.subVectors(b, v); const s = c.length(); if (this.vu > 1 && s > 2.6) this.#note('saut ' + n + ' (m/s)', t, s, 2.6); if (this.vu > 1 && Math.abs(ang - av) > 520) this.#note('vrille ' + n + ' (°/s)', t, Math.abs(ang - av), 520); v.copy(b); this.w[n] = ang; } else { v.set(0, 0, 0); this.w[n] = 0; } p.copy(a); r.copy(Q[i]); }
+    this.vu = neuf ? 1 : (this.vu ?? 0) + 1;
+    { q.copy(Q[B.chest]).invert().multiply(Q[B.head]); a.set(0, 0, -1).applyQuaternion(q); const y = Math.abs(Math.atan2(-a.x, -a.z)) * DEG, h = Math.abs(Math.asin(Math.max(-1, Math.min(1, a.y)))) * DEG; if (y > 82) this.#note('tête trop tournée (°)', t, y, 82); if (h > 62) this.#note('tête trop levée ou baissée (°)', t, h, 62); }
+    for (const sd of ['R', 'L']) { const o = S[sd], g = sd === 'R' ? 1 : -1; if (an.hide[o.ha]) continue;
+      a.copy(axeF).setX(axeF.x * g).applyQuaternion(Q[o.fa]); b.copy(axeM).setX(axeM.x * g).applyQuaternion(Q[o.ha]); const pli = a.angleTo(b) * DEG; if (pli > 82) this.#note('poignet ' + sd + ' plié (°)', t, pli, 82);
+      a.subVectors(P[o.ha], P[o.ua]); const l = a.length() / (o.lu + o.lf); if (l > .9975) this.#note('bras ' + sd + ' au bout, main qui n’arrive pas (%)', t, l * 100, 99.75);
+      c.copy(PAUME).setX(PAUME.x * g).applyQuaternion(Q[o.ha]).add(P[o.ha]); a.copy(c).sub(P[B.chest]).applyQuaternion(q.copy(Q[B.chest]).invert()).add(rC); if (a.y > 1.15 && a.y < 1.48) { const d = -T.f(a.x, a.y, a.z) * 100; if (d > 1) this.#note('main ' + sd + ' dans le buste (cm)', t, d, 1); }
+      a.copy(P[o.fa]).sub(P[B.chest]).applyQuaternion(q).add(rC); if (a.y > 1.1 && a.y < 1.48) { const d = -T.f(a.x, a.y, a.z) * 100; if (d > 1) this.#note('coude ' + sd + ' dans le buste (cm)', t, d, 1); }
+      for (const s2 of ['R', 'L']) { const z = S[s2]; for (const [u, w, r, nom] of [[z.tg, z.sh, .058, 'cuisse'], [z.sh, z.ft, .045, 'mollet']]) { b.subVectors(P[w], P[u]); a.subVectors(c, P[u]); const k = Math.max(0, Math.min(1, a.dot(b) / b.lengthSq())); const d = (r - a.addScaledVector(b, -k).length()) * 100; if (d > 1) this.#note(`main ${sd} dans ${nom} ${s2} (cm)`, t, d, 1); } } }
+    if (this.o.sol) for (const sd of ['R', 'L']) { const o = S[sd], f = an.feet?.[sd]; a.copy(P[o.ft]).add(pos); const h = this.o.sol(a.x, a.z, a.y); if (h != null) { b.set(0, -.085, -.02).applyQuaternion(Q[o.ft]).add(a); c.set(0, -.085, .07).applyQuaternion(Q[o.ft]).add(a); const d = Math.max(h - b.y, h - c.y) * 100; if (d > 2.5) this.#note('pied ' + sd + ' sous le sol (cm)', t, d, 2.5); if (f?.plant && !an.sf) { const e = this['pl' + sd]; if (e && e.on && !neuf) { const gl = Math.hypot(a.x - e.x, a.z - e.z) / dt; if (gl > .9 && f.pitch === 0) this.#note('pied ' + sd + ' posé qui glisse (m/s)', t, gl, .9); } this['pl' + sd] = { x: a.x, z: a.z, on: f.pitch === 0 }; } else this['pl' + sd] = null; } }
+  }
+  bilan() { return [...this.fautes].map(([k, f]) => `${k} : ${f.max.toFixed(1)} à ${f.t.toFixed(2)} s, ${f.n} images, vers ${f.s.slice(0, 14).join(' ')}${f.s.length > 14 ? '…' : ''}`); }
+}

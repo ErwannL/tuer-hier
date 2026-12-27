@@ -6,7 +6,7 @@ import { U } from './shared.js';
 export function buildSky(ctx) {
   const loader = new HDRLoader(ctx.loader), hdr = {}, black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
   const v3 = () => ({ value: new THREE.Vector3() }), f = v => ({ value: v });
-  const u = { uTime: U.uTime, uNoise: U.uNoise, uSun: U.uSunDir, uFlash: U.uFlash, uFlashDir: { value: new THREE.Vector3(0, 0.4, -1) }, uZ: v3(), uH: v3(), uLit: v3(), uDark: v3(), uDisc: v3(), uFogC: v3(), uGlow: v3(), uGain: v3(), uHdr: { value: black }, uHdrOn: f(0), uOff: f(0), uCover: f(0.5), uSoft: f(0.2), uScale: f(0.5), uSpeed: f(0.01), uStars: f(0), uSize: f(0.9998), uHalo: f(1), uHaze: f(1) };
+  const u = { uTime: U.uTime, uNoise: U.uNoise, uSun: U.uSunDir, uFlash: U.uFlash, uFlashDir: { value: new THREE.Vector3(0, 0.4, -1) }, uZ: v3(), uH: v3(), uLit: v3(), uDark: v3(), uDisc: v3(), uFogC: v3(), uGlow: v3(), uGain: v3(), uHdr: { value: black }, uHdrOn: f(0), uOff: f(0), uCover: f(0.5), uSoft: f(0.2), uScale: f(0.5), uSpeed: f(0.01), uStars: f(0), uSize: f(0.9998), uHalo: f(1), uHaze: f(1), uVoile: f(10) };
   const mat = new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: true,
     vertexShader: `varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 );
       #ifdef USE_REVERSED_DEPTH_BUFFER
@@ -16,7 +16,7 @@ export function buildSky(ctx) {
       #endif
     }`,
     fragmentShader: /* glsl */`
-      varying vec3 vD; uniform sampler2D uNoise, uHdr; uniform vec3 uSun, uZ, uH, uLit, uDark, uDisc, uFogC, uGlow, uGain, uFlashDir; uniform float uTime, uHdrOn, uOff, uCover, uSoft, uScale, uSpeed, uStars, uSize, uHalo, uHaze, uFlash;
+      varying vec3 vD; uniform sampler2D uNoise, uHdr; uniform vec3 uSun, uZ, uH, uLit, uDark, uDisc, uFogC, uGlow, uGain, uFlashDir; uniform float uTime, uHdrOn, uOff, uCover, uSoft, uScale, uSpeed, uStars, uSize, uHalo, uHaze, uVoile, uFlash;
       float cl( vec2 p ) { vec2 w = texture2D( uNoise, p * 0.11 + uTime * uSpeed * 0.05 ).rg - 0.5; p += w * 0.55; float t = uTime * uSpeed;
         return texture2D( uNoise, p * 0.16 + t * 0.1 ).r * 0.56 + texture2D( uNoise, p * 0.43 - t * 0.07 ).g * 0.27 + texture2D( uNoise, p * 1.17 + t * 0.05 ).r * 0.13 + texture2D( uNoise, p * 3.1 ).g * 0.04; }
       void main() {
@@ -40,7 +40,7 @@ export function buildSky(ctx) {
         } else c += disc;
         // voile d'horizon, accordé au brouillard
         vec3 fc = uFogC + uGlow * ( 0.35 * sd * sd * sd + 0.9 * pow( sd, 24.0 ) ) * uHaze;
-        c = mix( c, fc, exp( - y * mix( 13.0, 6.5, uHaze ) ) * 0.96 );
+        c = mix( c, fc, exp( - y * uVoile ) * 0.96 );
         if ( d.y < 0.0 ) c = mix( fc, fc * 0.55, smoothstep( 0.0, -0.5, d.y ) );
         c += uFlash * vec3( 0.02, 0.026, 0.036 );
         gl_FragColor = vec4( max( c, 0.0 ), 1.0 );
@@ -52,7 +52,7 @@ export function buildSky(ctx) {
   async function set(L) {
     const s = L.sky; if (s.hdr) { u.uHdr.value = await load(s.hdr); u.uHdrOn.value = 1; u.uOff.value = s.sunU - (Math.atan2(Math.sin(L.sun.az), Math.cos(L.sun.az)) / (2 * Math.PI) + 0.5); u.uGain.value.fromArray(s.gain); } else { u.uHdrOn.value = 0; u.uHdr.value = black; }
     u.uZ.value.fromArray(s.zenith); u.uH.value.fromArray(s.horizon); u.uLit.value.fromArray(s.lit); u.uDark.value.fromArray(s.dark); u.uDisc.value.fromArray(s.disc); u.uFogC.value.fromArray(L.fog.color); u.uGlow.value.fromArray(L.fog.glowColor);
-    u.uCover.value = s.cover; u.uSoft.value = s.soft; u.uScale.value = s.scale; u.uSpeed.value = s.speed * 10; u.uStars.value = s.stars; u.uSize.value = s.discSize; u.uHalo.value = s.halo; u.uHaze.value = L.fog.glow;
+    u.uCover.value = s.cover; u.uSoft.value = s.soft; u.uScale.value = s.scale; u.uSpeed.value = s.speed * 10; u.uStars.value = s.stars; u.uSize.value = s.discSize; u.uHalo.value = s.halo; u.uHaze.value = L.fog.glow; u.uVoile.value = s.voile ?? 13 - 6.5 * L.fog.glow; // voile : plus petit, l'horizon monte plus haut
   }
   return { mesh, set, load, uniforms: u };
 }

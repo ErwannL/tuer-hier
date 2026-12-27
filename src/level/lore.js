@@ -1,5 +1,5 @@
 // Enregistreurs vocaux : dix cachettes (identifiants de src/story/story.js), posées sur des appuis communs à toutes les époques.
-import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'; import { Kit } from './builder.js'; import { IMPRIMES, TAILLE_IMPRIMES } from './imprimes.js'; import { dictaphone } from './props/papiers.js';
 import { MAZE, mazeLayout } from './zones/labyrinthe.js';
 const cell = (i, j, dx = 0, dz = 0) => [MAZE.x0 + (i + .5) * 4 + dx, MAZE.y, MAZE.z0 + (j + .5) * 4 + dz];
 let far; // impasse la plus éloignée du départ
@@ -16,9 +16,8 @@ export const LORE_SPOTS = [
   { id: 'lore-9', lieu: 'Mirador de la forêt', yaw: .6, at: () => [-167.7, 29.6, 49.2] },
   { id: 'lore-10', lieu: 'Crête, toit des relais', yaw: 2.9, at: () => [51.6, 54.61, -161.2] },
 ];
-/** Dictaphone à bande : boîtier, bobines, grille. */
+/** Dictaphone à bande (props/papiers.js) : une seule géométrie pour la pose en série. Matière `paint`, ou `imprime` : les étiquettes et le vumètre se lisent alors, le reste vise un blanc de la planche. */
 export function loreGeometry() {
-  const parts = [[.12, .05, .2, 0, .025, 0, [.05, .055, .06]], [.1, .006, .09, 0, .052, .04, [.02, .02, .022]], [.09, .008, .05, 0, .053, -.055, [.35, .33, .3]], [.012, .03, .06, .064, .03, -.02, [.5, .06, .03]]], P = [], N = [], C = [], U = [], I = [];
-  for (const [w, h, d, x, y, z, c] of parts) { const g = new THREE.BoxGeometry(w, h, d).translate(x, y, z), b = P.length / 3; P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); U.push(...g.attributes.uv.array); for (let i = 0; i < 24; i++) C.push(...c, 0); for (const i of g.index.array) I.push(i + b); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); return g;
+  const k = new Kit({ era: 'aube', decay: 0, seed: 1, H: () => 0 }); k.zone('x'); k.inside(dictaphone); const [x, y, , h] = IMPRIMES.carteAs, G = [...k.buckets.values()].map(b => { const g = b.geometry(); if (b.mat !== 'imprime') { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, (x + 9) / TAILLE_IMPRIMES, 1 - (y + h / 2) / TAILLE_IMPRIMES); } return g; });
+  const g = mergeGeometries(G); for (const a of G) a.dispose(); g.computeBoundingSphere(); return g;
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Ring } from './ring.js';
 import { NOISE, SOFT, BALLISTIC } from './glsl.js';
 
-export const TILE = { glow: 0, spark: 1, flash: 2, side: 6, speck: 8, splash: 9, frost: 10, ring: 11, sliver: 12, drop: 13, flare: 14, ember: 15, fire: 100, puff: 200 };
+export const TILE = { glow: 0, spark: 1, flash: 2, side: 6, speck: 8, splash: 9, frost: 10, ring: 11, sliver: 12, drop: 13, flare: 14, ember: 15, fire: 100, jet: 120, puff: 200 };
 const NOFLOOR = -1e5;
 /** Fiche de particule réutilisée à chaque émission. reset() puis on change ce qui compte. */
 export const q = {
@@ -15,7 +15,7 @@ export const q = {
 const VERT = /* glsl */`
 attribute vec4 a0,a1,a2,a3,a4,a5;
 uniform float uTime;uniform vec3 uWind;uniform vec4 uLP[4];uniform vec3 uLC[4];uniform vec3 uSunDir;
-varying vec2 vUv;varying vec4 vCol;varying vec4 vK;varying vec3 vSunL;varying vec3 vLocal;varying float vZ;varying vec2 vFrame;
+varying vec2 vUv;varying vec4 vCol;varying vec4 vK;varying vec3 vSunL;varying vec3 vLocal;varying float vZ;varying vec2 vFrame;varying float vR;
 ${NOISE}${BALLISTIC}
 void main(){
   float t=uTime-a0.w,x=t/a1.w;
@@ -26,7 +26,7 @@ void main(){
   if(a4.w>.4&&a5.y<-9e4)p+=uWind*t*min(t*.5,1.)*.35;
   float ease=1.-pow(1.-x,2.2);
   float sz=mix(a2.x,a2.y,ease);
-  vec4 mv=viewMatrix*vec4(p,1.);vZ=-mv.z;
+  vec4 mv=viewMatrix*vec4(p,1.);vZ=-mv.z;vR=clamp(sz*.8,.05,.7);
   vec2 c=position.xy;float ro=a2.z+a2.w*(1.-exp(-t*1.5));
   float ft=a4.x;bool sm=ft>=99.;
   vec3 col=a3.rgb;float al=a3.a;
@@ -39,7 +39,7 @@ void main(){
   }else{
     float cs=cos(ro),sn=sin(ro);vec2 r=vec2(cs*c.x-sn*c.y,sn*c.x+cs*c.y);mv.xy+=r*sz;
     vec3 L=(viewMatrix*vec4(uSunDir,0.)).xyz;vSunL=vec3(cs*L.x+sn*L.y,-sn*L.x+cs*L.y,L.z);
-    if(sm)al*=smoothstep(0.,.04,x)*(ft<150.?smoothstep(1.,.35,x):pow(1.-x,1.35))*smoothstep(.15,1.1,vZ);
+    if(sm)al*=smoothstep(0.,min(.04,.02/a1.w),x)*(ft<150.?smoothstep(1.,.35,x):pow(1.-x,1.35))*smoothstep(.15,1.1,vZ);
     else al*=pow(1.-x,a4.y>.5?1.6:.7);
   }
   vec3 loc=vec3(0.);if(sm)for(int i=0;i<4;i++){vec3 d=uLP[i].xyz-p;loc+=uLC[i]/(1.+dot(d,d)*.6);}loc=mix(vec3(dot(loc,vec3(.33))),loc,.7);
@@ -49,9 +49,9 @@ void main(){
 }`;
 const FRAG = /* glsl */`
 uniform sampler2D tSprite,tSmokeA,tSmokeB;uniform vec3 uSunCol,uAmb;uniform float uEmis;
-varying vec2 vUv;varying vec4 vCol;varying vec4 vK;varying vec3 vSunL;varying vec3 vLocal;varying float vZ;varying vec2 vFrame;
+varying vec2 vUv;varying vec4 vCol;varying vec4 vK;varying vec3 vSunL;varying vec3 vLocal;varying float vZ;varying vec2 vFrame;varying float vR;
 ${SOFT}
-vec2 cell(float i,vec2 u){float c=mod(i,8.),r=floor(i/8.);return (vec2(c,7.-r)+clamp(u,.004,.996))/8.;}
+vec2 cell(float i,vec2 u){float c=mod(i,8.),r=floor(i/8.);return (vec2(c,11.-r)+clamp(u,.004,.996))/vec2(8.,12.);} // planche 8x12 : boule de feu, bouffée, gerbe de feu
 void main(){
   float add=vK.y,ft=vK.x;vec3 rgb;float a;
   if(ft<99.){
@@ -61,17 +61,17 @@ void main(){
     else rgb=vCol.rgb*((uSunCol*vK.w*.55*(.5+.5*vSunL.z*.5+.25)+uAmb*1.3)*(.35+s.b)+s.g*(uSunCol*vK.w*.6+uAmb));
     float f=fogAmt(vZ);if(add>.5){rgb*=(1.-f)*a;a=0.;}else{rgb=mix(rgb,uFogColor,f)*a;}
   }else{
-    float base=ft>150.?32.:0.;vec2 u0=cell(base+vFrame.x,vUv);
+    float base=ft>150.?32.:ft>110.?64.:0.;vec2 u0=cell(base+vFrame.x,vUv);
     vec3 A=texture2D(tSmokeA,u0).rgb,B=texture2D(tSmokeB,u0).rgb;
     #ifdef BLEND_FRAMES
     vec2 u1=cell(base+min(vFrame.x+1.,31.),vUv);A=mix(A,texture2D(tSmokeA,u1).rgb,vFrame.y);B=mix(B,texture2D(tSmokeB,u1).rgb,vFrame.y);
     #endif
     vec3 l2=vSunL*vSunL;
     float sun=(vSunL.x>0.?A.r:A.g)*l2.x+(vSunL.y>0.?B.r:max(1.1-B.r,0.)*.6)*l2.y+(vSunL.z>0.?B.g:(1.-A.b)*1.5+.08)*l2.z; // le soleil derrière perce les bords fins
-    a=clamp(A.b*vCol.a,0.,1.)*softDepth(vZ,.7);
-    vec3 sc=mix(vec3(dot(uSunCol,vec3(.33))),uSunCol,.6);rgb=vCol.rgb*(sc*sun*vK.w+uAmb*(.45+.75*B.r)*(.4+.6*vK.w)+vLocal*(.35+.65*B.g));
-    float e=B.b*B.b*3.2*add;
-    rgb=mix(rgb,uFogColor,fogAmt(vZ))*a+(vec3(1.,.27,.045)*e+vec3(1.,.62,.24)*e*e*.55)*vCol.a*uEmis*softDepth(vZ,.7);
+    a=clamp(A.b*vCol.a,0.,1.)*softDepth(vZ,vR);
+    vec3 sc=mix(vec3(dot(uSunCol,vec3(.33))),uSunCol,.6);rgb=vCol.rgb*(sc*sun*vK.w+uAmb*(.45+.75*B.r)*(.4+.6*vK.w)+vLocal*(.35+.65*B.g)*(ft>150.?1.:.22));
+    float e=B.b*min(add,1.35);
+    rgb=mix(rgb,uFogColor,fogAmt(vZ))*a+(vec3(1.,.21,.022)*pow(e,1.55)*2.6+vec3(1.,.50,.12)*e*e*e*3.4+vec3(1.,.78,.45)*pow(e,8.)*6.)*step(ft,150.)*vCol.a*uEmis*softDepth(vZ,.7);
   }
   if(a+rgb.r+rgb.g+rgb.b<.0015)discard;
   gl_FragColor=vec4(rgb,a);

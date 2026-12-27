@@ -1,0 +1,11 @@
+// Conduite automatique sur le vrai terrain de l'Institut, sans navigateur : node dev/vehicules/site.mjs [époque]
+import * as THREE from 'three'; import { createPhysics } from '../../src/player/physics.js'; import { TYPES } from '../../src/vehicles/types.js'; import { rouler } from './banc.mjs'; import { world } from '../level/chemin.mjs';
+const W = world(process.argv[2] ?? 'zenith'), g = W.geometrie, m = new THREE.Mesh(g); m.userData.surface = 'dirt'; const ph = createPhysics({}); ph.build([m], []); const f = x => +x.toFixed(1);
+// départs dégagés à 5 m à la ronde, tirés au hasard (suite fixe)
+const large = (x, z, y) => { for (let a = 0; a < 16; a++) for (const h of [.4, 1]) if (W.hit(new THREE.Vector3(x, y + h, z), new THREE.Vector3(Math.sin(a * .3927), .12, Math.cos(a * .3927)).normalize(), 5)) return false; return true; }, D = process.argv[3] ? [process.argv[3].split(',').map(Number)] : [];
+for (let s = 7, n = 0; D.length < 9 && n < 4000; n++) { const r = () => (s = Math.imul(s ^ s >>> 15, 2246822519) + 1013 | 0, (s >>> 0) / 2 ** 32), x = Math.round((r() - .5) * 380), z = Math.round((r() - .5) * 380), y = W.ground(x, z, 72); if (y !== null && y > 1.6 && large(x, z, y)) D.push([x, z, +(r() * 6.28).toFixed(2)]); }
+for (const k of Object.keys(TYPES)) for (const [x, z, yaw] of D) {
+  const y = W.ground(x, z, 72); if (y === null) { console.log(k, x, z, 'pas de sol'); continue; } let bloque = 0, bas = 9, trav = 0; const T = { d: 0 }; let p = null;
+  const r = rouler(ph, k, { t: 14, pos: [x, y + .1, z], yaw, pilote: (c, t) => { const coince = bloque > .8; c.cmd.gaz = coince ? -1 : 1; c.cmd.braque = coince ? 1 : Math.sin(t * .7) * .7; }, vu: (c, t) => { const v = c.vel.length(); if (v < 1) bloque += 1 / 60; else if (bloque > .8) bloque += 1 / 60; else bloque = 0; if (bloque > 2.2) bloque = 0; if (p) T.d += Math.min(3, Math.hypot(c.pos.x - p[0], c.pos.z - p[1])); p = [c.pos.x, c.pos.z]; bas = Math.min(bas, c.haut.y); const s = W.ground(c.pos.x, c.pos.z, c.pos.y + 1.2); if (s === null) trav++; } });
+  console.log(k.padEnd(10), [x, f(y), z].join(' ').padEnd(16), 'parcouru', f(T.d), 'vmax', f(r.vmax), 'penche', f(bas), 'fin', r.c.pos.toArray().map(f).join(' '), 'haut', f(r.c.haut.y), trav ? 'SANS SOL ' + trav : '');
+}

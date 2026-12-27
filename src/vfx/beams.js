@@ -9,7 +9,7 @@ export function createTracers(U, cap) {
   const ring = new Ring(new THREE.PlaneGeometry(1, 2), { b0: 4, b1: 4, b2: 4 }, cap); // a+naissance, b+vitesse, couleur+largeur
   const mat = new THREE.ShaderMaterial({ ...ADD, uniforms: U, vertexShader: /* glsl */`
 attribute vec4 b0,b1,b2;uniform float uTime;varying vec2 vU;varying vec3 vC;varying float vZ;varying vec3 vA;
-void main(){float t=uTime-b0.w;vec3 a=b0.xyz,b=b1.xyz;float L=distance(a,b);if(t<0.||t>.34||L<.01){gl_Position=vec4(2.,2.,2.,0.);return;}
+void main(){float t=uTime-b0.w;vec3 a=b0.xyz,b=b1.xyz;float L=distance(a,b);if(t<0.||t>.34||L<.01||b1.w<=0.){gl_Position=vec4(2.,2.,2.,0.);return;}
  float u=position.x+.5;vec3 d=(b-a)/L,p=a+d*u*L;vec3 V=cameraPosition-p;float dist=length(V);vec3 s=normalize(cross(d,V));float w=max(b2.w,dist*.0011);p+=s*position.y*w;
  float head=t*b1.w;vA=vec3(u*L,head,L);vU=vec2(u,position.y);vC=b2.rgb;vec4 mv=viewMatrix*vec4(p,1.);vZ=-mv.z;gl_Position=projectionMatrix*mv;vC*=min(1.,b2.w/(dist*.0011)+.35);}`,
     fragmentShader: /* glsl */`varying vec2 vU;varying vec3 vC;varying float vZ;varying vec3 vA;uniform float uEmis,uTime;uniform vec3 uAmb;${NOISE}${SOFT}
@@ -17,7 +17,7 @@ void main(){float d=vA.y-vA.x,len=min(9.,vA.z*.4+1.);float hot=(d>0.&&d<len)?pow
  float core=exp(-y*y*9.),k=softDepth(vZ,.05);float trail=(d>0.?exp(-d*.018):0.)*exp(-y*y*2.5)*(.35+.65*vn(vec2(vA.x*3.,uTime*2.)))*smoothstep(0.,.8,vA.x)*.10;
  vec3 c=(vC*hot*core*7.+vec3(1.)*hot*pow(core,4.)*3.)*uEmis+(uAmb*2.+vC*.25)*trail;gl_FragColor=vec4(c*k,trail*.5*k);}` });
   const mesh = hidden(ring.geometry, mat, 4); mesh.matrixAutoUpdate = false;
-  return { ring, mesh, put(a, b, speed, r, g, bl, w) { const d = ring.data; let o = ring.next(U.uTime.value + .34); d[o++] = a.x; d[o++] = a.y; d[o++] = a.z; d[o++] = U.uTime.value; d[o++] = b.x; d[o++] = b.y; d[o++] = b.z; d[o++] = speed; d[o++] = r; d[o++] = g; d[o++] = bl; d[o] = w; } };
+  return { ring, mesh, put(a, b, speed, r, g, bl, w, wait = 0) { const d = ring.data; let o = ring.next(U.uTime.value + .34 + wait); d[o++] = a.x; d[o++] = a.y; d[o++] = a.z; d[o++] = U.uTime.value + wait; d[o++] = b.x; d[o++] = b.y; d[o++] = b.z; d[o++] = speed; d[o++] = r; d[o++] = g; d[o++] = bl; d[o] = w; } };
 }
 
 /** Rail : cœur, gaine ionisée et deux hélices qui se dilatent. */

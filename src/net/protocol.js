@@ -1,10 +1,10 @@
 // Protocole réseau : messages, validation stricte, compactage de l'état, découpe des enregistrements.
 // Principe : l'autorité (serveur, ou hôte sans serveur) diffuse un état ABSOLU et numéroté ('S') ; un message perdu est rattrapé par le suivant.
-import { ERAS, SPAWNS } from '../world/layout.js';
+import { ERAS, SPAWNS } from '../world/layout.js'; import { TYPES_PERMIS } from '../vehicles/types.js'; import { plie, deplie, etat, lisEtat } from '../vehicles/trace.js';
 
-export const VERSION = 1;
+export const VERSION = 5;
 export const MAX_PLAYERS = 8, MAX_GHOSTS = 8, HZ = 15;
-export const CHUNK = 3000, MAX_REC = 64000, MAX_CHUNKS = Math.ceil(MAX_REC / CHUNK); // 64 000 caractères base64 = 266 s de course
+export const CHUNK = 3000, MAX_REC = 100000, MAX_CHUNKS = Math.ceil(MAX_REC / CHUNK); // 266 s de course à pied, ou 240 s dont la moitié au volant
 export const MAX_MSG = 3900; // octets JSON : tient dans les 4 Kio de `room`, enveloppe comprise
 export const PHASES = ['lobby', 'load', 'count', 'run', 'check', 'result', 'podium'];
 export const STATUS = ['wait', 'load', 'loaded', 'run', 'done', 'out']; // wait = spectateur
@@ -39,15 +39,20 @@ const oneOf = o => v => typeof v === 'string' && Object.hasOwn(o, v);
 const either = (...fs) => v => fs.some(f => f(v)), lit = x => v => v === x;
 const id = re(ID_RE), id0 = either(lit(''), id), gid = re(GID_RE), era = oneOf(ERAS), spawn = oneOf(SPAWNS), spawn0 = either(lit(''), spawn), ms = num(0, 1e14), sec = num(0, 600), q = opt(int(1, 1e9));
 const b64 = max => v => typeof v === 'string' && v.length <= max && B64_RE.test(v);
-const state = v => typeof v === 'string' && v.length === 24 && B64_RE.test(v);
+const state = v => typeof v === 'string' && (v.length === 24 || v.length === 36) && B64_RE.test(v); // 36 : au volant
+const REC_RE = /^[A-Za-z0-9+/=*:.-]*$/, morceau = max => v => typeof v === 'string' && v.length <= max && REC_RE.test(v); // parcours, puis trajets en véhicule (src/vehicles/trace.js)
+/** Clé d'un objet qui peut sauter : fût, bonbonne ou engin garé (voir objet() du décor et des véhicules). */
+export const CLE_RE = /^(fut|bonbonne|vehicule):[A-Za-z0-9:.,_-]{1,30}$/;
 const color = int(0, COLORS.length - 1), len = int(0, MAX_REC), h32 = int(0, 0xffffffff), pos = tuple(num(-500, 500), num(-200, 500), num(-500, 500));
 
 /** Champs d'un joueur et d'un fantôme dans 'S' (tableaux, pour tenir dans 4 Kio à 8 joueurs). */
 export const P_FIELDS = ['id', 'name', 'color', 'score', 'st', 'ready', 'on', 'time', 'place', 'gain', 'half', 'ds', 'lat', 'kills', 'wins', 'len', 'hash', 'bad'];
-export const G_FIELDS = ['id', 'owner', 'name', 'color', 'time', 'spawn', 'len', 'hash', 'dead', 'deadAt'];
+export const G_FIELDS = ['id', 'owner', 'name', 'color', 'time', 'spawn', 'len', 'hash', 'dead', 'deadAt', 'kills', 'fini', 'bout', 'der'];
 const P = tuple(id, str(1, 40), color, int(0, 9999), int(0, 5), int(0, 1), int(0, 1), sec, int(0, 8), int(0, 99), int(0, 1), ms, int(0, 9999), int(0, 999), int(0, 99), len, h32, str(0, 16));
-const G = tuple(gid, id, str(1, 40), color, sec, spawn, len, h32, id0, sec);
+const G = tuple(gid, id, str(1, 40), color, sec, spawn, len, h32, id0, sec, list(tuple(int(0, MAX_GHOSTS - 1), sec), MAX_GHOSTS), int(0, 1), pos, int(0, 4096 * 4096 - 1)); // kills : [rang de la victime dans G, seconde] ; fini : a tué la cible (sinon time = fin de l'enregistrement) ; bout : dernière position, à 0,1 m près
 
+/** Les deux écarts d'un fantôme (au quart de seconde) en un seul nombre : l'état doit tenir dans 4 Kio. */
+export const plieEcarts = L => L.slice(0, 2).reduce((n, t, i) => n + (Math.round(t * 4) + 1) * 4096 ** i, 0), deplieEcarts = n => [n % 4096, Math.floor(n / 4096)].filter(Boolean).map(x => (x - 1) / 4);
 /** Messages des joueurs vers l'autorité. q : numéro d'une commande essentielle, répétée jusqu'à l'accusé 'ak'. */
 export const C2A = {
   hello: { v: int(1, 999), name: str(0, 64), code: opt(re(CODE_RE)), token: opt(re(TOKEN_RE)) },
@@ -58,12 +63,14 @@ export const C2A = {
   start: { era: opt(era), rounds: opt(int(1, 5)), q },
   ld: { r: int(1, 5), q },
   st: { s: state },
-  fin: { r: int(1, 5), time: sec, len: int(16, MAX_REC), hash: h32, q },
+  fin: { r: int(1, 5), time: sec, len: int(16, MAX_REC), hash: h32, fini: opt(int(0, 1)), q }, // fini 0 : parcours rendu après la manche, sans avoir tué la cible
   out: { r: int(1, 5), q },
   gk: { g: gid, at: sec, q },
+  gd: { g: gid, at: sec, q },
   hit: { to: id, p: pos, q },
   hk: { k: int(1, 1e9), ok: bool, q },
-  rc: { g: gid, i: int(0, MAX_CHUNKS - 1), n: int(1, MAX_CHUNKS), d: b64(CHUNK) },
+  bo: { k: re(CLE_RE), q },
+  rc: { g: gid, i: int(0, MAX_CHUNKS - 1), n: int(1, MAX_CHUNKS), d: morceau(CHUNK) },
   rq: { g: gid, m: list(int(0, MAX_CHUNKS - 1), MAX_CHUNKS) },
 };
 /** Messages de l'autorité vers les joueurs. */
@@ -74,6 +81,7 @@ export const A2C = {
   pong: { c: num(0, 1e14), s: ms },
   ps: { a: list(tuple(id, state), MAX_PLAYERS) },
   hq: { k: int(1, 1e9), by: id, p: pos },
+  be: { by: id, k: re(CLE_RE) }, // explosion en direct
   S: { e: int(1, 1e6), v: int(1, 1e9), a: ms, n: int(0, 9999), c: re(CODE_RE), h: id0, p: oneOf(Object.fromEntries(PHASES.map(x => [x, 1]))), r: int(0, 5), R: int(1, 5), E: era, sp: spawn0, o: list(spawn, 8), at: ms, dl: ms, u: ms, P: list(P, MAX_PLAYERS), G: list(G, MAX_GHOSTS) },
   rc: C2A.rc, rq: C2A.rq, bye: C2A.bye,
 };
@@ -99,24 +107,27 @@ export const ERRORS = {
   rights: 'Ton accès à cette page ne permet pas de jouer en ligne. Demande au propriétaire un accès « Contributeur ».', none: 'Le mode en ligne n’est pas disponible ici.',
 };
 
-// ---------- état d'un joueur : 18 octets, 24 caractères ----------
-const buf = new Uint8Array(18), dv = new DataView(buf.buffer), i16 = v => Math.max(-32768, Math.min(32767, Math.round(v) || 0));
+// ---------- état d'un joueur : 18 octets, 24 caractères ; au volant, 9 octets de plus (engin, orientation, volant et régime) ----------
+const buf = new Uint8Array(27), pied = buf.subarray(0, 18), trois = [], dv = new DataView(buf.buffer), i16 = v => Math.max(-32768, Math.min(32767, Math.round(v) || 0));
 /** t : chrono de la manche en secondes ; s : { pos, yaw, pitch, flags, weapon? (indice), health? }. */
 export function packState(t, s) {
   dv.setUint32(0, Math.max(0, Math.min(4e9, Math.round(t * 1000) || 0)));
   dv.setInt16(4, i16(s.pos.x * 60)); dv.setInt16(6, i16(s.pos.y * 60)); dv.setInt16(8, i16(s.pos.z * 60));
   dv.setInt16(10, i16(Math.atan2(Math.sin(s.yaw), Math.cos(s.yaw)) * 10000)); dv.setInt16(12, i16(s.pitch * 10000));
   dv.setUint16(14, s.flags & 0xffff); buf[16] = s.weapon | 0; buf[17] = Math.max(0, Math.min(255, s.health ?? 100));
+  if (!s.veh) return btoa(String.fromCharCode(...pied));
+  buf[18] = Math.max(0, TYPES_PERMIS.indexOf(s.veh.type)) | (s.veh.couleur & 15) << 4; trois.length = 0; plie(s.veh.quat, trois); trois.push(etat(s.veh)); for (let i = 0; i < 4; i++) dv.setInt16(19 + i * 2, trois[i]);
   return btoa(String.fromCharCode(...buf));
 }
-const rb = new Uint8Array(18), rv = new DataView(rb.buffer);
+const rb = new Uint8Array(27), rv = new DataView(rb.buffer);
 /** Rend out = { t, x, y, z, yaw, pitch, flags, weapon, health }, ou null si hors de la carte. */
 export function unpackState(txt, o = {}) {
-  let b; try { b = atob(txt); } catch { return null; } if (b.length !== 18) return null;
-  for (let i = 0; i < 18; i++) rb[i] = b.charCodeAt(i);
+  let b; try { b = atob(txt); } catch { return null; } const L = b.length; if (L !== 18 && L !== 27) return null;
+  for (let i = 0; i < L; i++) rb[i] = b.charCodeAt(i);
   o.t = rv.getUint32(0) / 1000; o.x = rv.getInt16(4) / 60; o.y = rv.getInt16(6) / 60; o.z = rv.getInt16(8) / 60; o.yaw = rv.getInt16(10) / 10000; o.pitch = rv.getInt16(12) / 10000;
   o.flags = rv.getUint16(14); o.weapon = rb[16]; o.health = rb[17];
-  return Math.abs(o.x) > 300 || Math.abs(o.z) > 300 || o.y < -60 || o.y > 250 || o.t > 600 || Math.abs(o.pitch) > 1.6 ? null : o;
+  if (L === 27) { const type = TYPES_PERMIS[rb[18] & 15]; if (!type) return null; for (let i = 0; i < 4; i++) trois[i] = rv.getInt16(19 + i * 2); o.veh = lisEtat(trois[3], { type, couleur: rb[18] >> 4, q: deplie(trois, 0, {}) }); } else o.veh = null;
+  return Math.abs(o.x) > 420 || Math.abs(o.z) > 420 || o.y < -60 || o.y > 250 || o.t > 600 || Math.abs(o.pitch) > 1.6 ? null : o;
 }
 
 // ---------- enregistrements en morceaux ----------

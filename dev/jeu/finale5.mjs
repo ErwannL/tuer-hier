@@ -1,0 +1,4 @@
+// Rencontre du chapitre 5 : le masque tombe à contre-jour, une visière lisse où tu te vois.
+import { debloque, pars, place } from './lib.mjs';
+export default async ({ open }) => { const p = await open('#essai', debloque); await pars(p, 4, 3); await p.waitForTimeout(6000); const a = async (z, s) => { await p.evaluate(z => { TH.player.spawn({ pos: [0, 26.1, z], yaw: 0 }); TH.player.enabled = true; }, z); await place(p, [0, 26.1, z], 'cible'); await p.run(s); };
+  await a(21.5, 1.5); await a(17.4, 3); await p.snap('c5-masque'); await p.run(2.6); await p.snap('c5-visage'); await p.run(3); await p.snap('c5-parle'); console.log(await p.evaluate(() => [TH.actors.finaleState, TH.actors.target.alive, TH.game.state.phase])); await p.keyboard.down('KeyX'); await p.run(1.6); await p.keyboard.up('KeyX'); await p.run(1.5); await p.waitForTimeout(900); await p.snap('c5-fin'); console.log(await p.evaluate(() => [TH.ui.current, TH.game.save.ending])); };

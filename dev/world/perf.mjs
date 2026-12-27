@@ -1,0 +1,12 @@
+// Mesure et captures : ERE=2 PRE=av QUAL=high node tools/essai.mjs dev/world/perf.mjs — mêmes points de vue d'une version à l'autre.
+import { debloque, pars, place } from '../jeu/lib.mjs';
+const N = +(process.env.ERE ?? 2), PRE = process.env.PRE ?? 'mes', Q = process.env.QUAL, SEUL = process.env.VUES?.split(',');
+const compte = () => { // une image, coût rangé par passe et par famille
+  const r = TH.renderer, s = TH.scene, old = r.renderBufferDirect, ent = {}, I = r.info; I.autoReset = false; I.reset();
+  r.renderBufferDirect = function (cam, sc, geo, mat, obj, grp) { const a = I.render.calls, t = I.render.triangles; old.call(this, cam, sc, geo, mat, obj, grp); let q = obj; while (q.parent && q.parent !== s && q.parent.parent) q = q.parent; const p = q.parent; let z = obj; while (z.parent && !z.name) z = z.parent; const pass = cam === TH.camera || cam.isPerspectiveCamera ? 'vue' : 'ombre'; let root = obj; while (root.parent) { if (/^(environnement|niveau|personnages|terrain|foret|rochers)$/.test(root.name)) break; root = root.parent; } const k = pass + '/' + (root.name || root.type) + (process ? '' : ''); (ent[k] ??= [0, 0]); ent[k][0] += I.render.calls - a; ent[k][1] += I.render.triangles - t; };
+  TH.post.clear(); TH.step(1 / 60); r.renderBufferDirect = old; return { appels: I.render.calls, tri: I.render.triangles | 0, prog: I.programs.length, geo: I.memory.geometries, tex: I.memory.textures, ent }; };
+export default async ({ open }) => {
+  const p = await open('#essai', debloque); await p.evaluate(() => { window.process = 0; }); if (Q) await p.evaluate(q => TH.game.applySettings({ quality: q }), Q); await pars(p, N, 1); const cible = await p.evaluate(() => TH.actors.target.pos.toArray());
+  const V = { depart: null, cible: [[cible[0] * 1.6 + 2, cible[1] + .3, cible[2] * 1.6 + 2], 'cible'], noyau: [[4, 20.3, 43], [0, 30, 0]], marches: [[8, 20.3, 34], [0, 21, 20]], pied: [[-44, 20.6, 8], [-20, 20.5, 14]], sapins: [[-160, 23, 52], [-150, 24, 30]], sol: [[14, 20.3, 36], [17, 19.5, 28]] };
+  for (const [k, v] of Object.entries(V)) { if (SEUL && !SEUL.includes(k)) continue; if (v) await place(p, ...v); const m = await p.evaluate(compte); console.log(`E${N} ${k} appels ${m.appels} tri ${(m.tri / 1000).toFixed(0)}k prog ${m.prog} geo ${m.geo} | ` + Object.entries(m.ent).filter(e => e[1][0]).sort((a, b) => b[1][1] - a[1][1]).slice(0, 12).map(([a, b]) => `${a} ${b[0]}/${(b[1] / 1000).toFixed(0)}k`).join('  ')); if (PRE !== '-') { await p.snap(`${PRE}-e${N}-${k}`); } }
+};

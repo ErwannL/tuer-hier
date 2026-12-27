@@ -22,6 +22,8 @@ export const ell = (a, b, c) => ({ b: box(a, b, c), f: (x, y, z) => { const k0 =
 /** Superellipsoïde (n>2 : plus carré). */
 export const sell = (a, b, c, n = 2.6) => ({ b: box(a, b, c), f: (x, y, z) => { const q = (Math.abs(x / a) ** n + Math.abs(y / b) ** n + Math.abs(z / c) ** n); const k = q ** (1 / n); const g = q < 1e-9 ? 1 / Math.min(a, b, c) : Math.hypot(Math.abs(x / a) ** (n - 1) / a, Math.abs(y / b) ** (n - 1) / b, Math.abs(z / c) ** (n - 1) / c) * k ** (1 - n); return (k - 1) / Math.max(g, 0.5 / Math.max(a, b, c)); } });
 export const cyl = (r, h, e = 0.002) => ({ b: box(r, h, r), f: (x, y, z) => { const a = Math.sqrt(x * x + z * z) - r + e, b = Math.abs(y) - h + e; return Math.min(Math.max(a, b), 0) + Math.hypot(Math.max(a, 0), Math.max(b, 0)) - e; } });
+/** Bague : cylindre percé, épaisseur t (l'intérieur est noyé dans le membre). */
+export const ring = (r, h, e = 0.002, t = .012) => { const c = cyl(r, h, e); return { b: c.b, f: (x, y, z) => Math.max(c.f(x, y, z), r - t - Math.sqrt(x * x + z * z)) }; };
 export const torus = (R, r) => ({ b: box(R + r, r, R + r), f: (x, y, z) => Math.hypot(Math.sqrt(x * x + z * z) - R, y) - r });
 /** Cône arrondi entre deux points, rayons r1, r2, section aplatie facultative le long de fl (facteur). */
 export function cap(a, b, r1, r2 = r1) {
@@ -60,21 +62,23 @@ export const shell = (p, t) => ({ b: p.b.map((v, i) => v + (i < 3 ? -t : t)), f:
 const ALL = [-9, -9, -9, 9, 9, 9], MARGIN = 0.036, CS = 0.02;
 /** Modèle : suite d'opérations, accélérée par une grille de cellules. */
 export class Model {
-  ops = []; cells = new Map(); m = 0;
+  ops = []; cells = new Map(); m = 0; geo = false; // geo : forme seule, sans gravures ni petits reliefs (ils ne vont que dans la carte de normales)
   add(p, mat = 0, k = 0) { this.ops.push({ t: 0, f: p.f, b: p.b, mat, k }); return this; }
   cut(p, mat = -1, k = 0.001) { this.ops.push({ t: 1, f: p.f, b: p.b, mat, k }); return this; }
   /** Gravure (depth>0 creuse, <0 relief) le long de g=0, largeur w. */
-  line(g, w, depth, { b = ALL, mat = -1, only = -1 } = {}) { this.ops.push({ t: 2, f: g.f || g, b: g.b || b, w, depth, mat, k: w, only }); return this; }
+  line(g, w, depth, { b = ALL, mat = -1, only = -1 } = {}) { w = Math.max(w, Model.fin ?? 0); this.ops.push({ t: 2, f: g.f || g, b: g.b || b, w, depth, mat, k: w, only }); return this; }
   /** Zone g<0 : change de matière et de niveau, bord net sur soft. */
   zone(g, depth, mat, { b = ALL, soft = 0.0015, only = -1 } = {}) { this.ops.push({ t: 3, f: g.f || g, b: g.b || b, depth, mat, soft, k: soft, only }); return this; }
-  disp(f, b = ALL) { this.ops.push({ t: 4, f, b, k: 0 }); return this; }
+  disp(f, b = ALL, fine = false) { this.ops.push({ t: 4, f, b, k: 0, fine }); return this; }
+  /** Rentre la surface sous des pièces rigides (paires { model, mirror }) pour que le tissu ne les perce pas. */
+  under(parts, k = .011) { const all = parts.flatMap(p => p.mirror ? [p.model, mirror({ b: ALL, f: (x, y, z) => p.model.eval(x, y, z) })] : [p.model]), f = all.map(m => m.eval ? (x, y, z) => m.eval(x, y, z) : m.f); return this.disp((x, y, z) => { let v = 1; for (const g of f) v = Math.min(v, g(x, y, z)); return k * sm(.008, -.006, v); }); }
   #cell(x, y, z) {
     const i = Math.floor(x / CS), j = Math.floor(y / CS), k = Math.floor(z / CS), key = (i + 512) * 1048576 + (j + 512) * 1024 + k + 512; let c = this.cells.get(key); if (c) return c;
     const X = i * CS, Y = j * CS, Z = k * CS, q = MARGIN; c = this.ops.filter(o => { const g = q + o.k, b = o.b; return X + CS > b[0] - g && X < b[3] + g && Y + CS > b[1] - g && Y < b[4] + g && Z + CS > b[2] - g && Z < b[5] + g; }); this.cells.set(key, c); return c;
   }
   eval(x, y, z) {
     const c = this.#cell(x, y, z); let d = MARGIN, m = 0;
-    for (let i = 0; i < c.length; i++) { const o = c[i];
+    for (let i = 0; i < c.length; i++) { const o = c[i]; if (this.geo && (o.t === 2 || o.fine || (o.t === 3 && Math.abs(o.depth) < .0036))) continue;
       if (o.t === 0) { const e = o.f(x, y, z), k = o.k; if (k > 0) { const h = k - Math.abs(d - e); if (e < d) { m = o.mat; d = e; } if (h > 0) d -= h * h / (4 * k); } else if (e < d) { d = e; m = o.mat; } }
       else if (o.t === 1) { const e = -o.f(x, y, z), k = o.k, h = k - Math.abs(d - e); if (e > d) { d = e; if (o.mat >= 0) m = o.mat; } if (h > 0) d += h * h / (4 * k); }
       else if (d > 0.03) continue;

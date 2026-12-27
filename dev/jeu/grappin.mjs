@@ -1,0 +1,11 @@
+// Grappin en vrai jeu : repère, lancer, traction, arrivée. node tools/essai.mjs dev/jeu/grappin.mjs
+import { debloque, pars } from './lib.mjs';
+export default async ({ open }) => { const p = await open('#essai', debloque); await pars(p, 0, +(process.env.L ?? 0)); await p.run(.4);
+  await p.evaluate(() => { const { player } = TH; player.input.held = a => !!window.K?.[a]; player.damage = () => {}; window.G = []; TH.events.on('grapple', e => G.push(e.phase + ' ' + TH.clock.t.toFixed(2)));
+    // cherche autour du départ une accroche haute et devant
+    window.vise = (min, max, armes) => { let best = null; for (let i = 0; i < 60; i++) for (let j = 1; j < 12; j++) { const a = i * Math.PI / 30, b = j * .07, d = player.eye.clone().set(-Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b)), h = TH.physics.raycast(player.eye, d, 28); if (!h || h.distance < min || h.distance > max || h.object?.name === 'col-bord' || /terrain|tronc|foret/i.test(h.object?.name ?? '')) continue; const s = h.point.y - player.pos.y + h.distance * .2 + (h.object?.name?.includes('bloc') ? 3 : 0); if (!best || s > best.s) best = { s, a, b, d: h.distance, n: h.object?.name }; } if (best) { player.yaw = best.a; player.pitch = best.b; } return best && [best.n, +best.d.toFixed(1)]; }; });
+  const J = f => p.evaluate(f), pousse = a => p.evaluate(a => { const q = TH.player.input.pressed; let once = true; TH.player.input.pressed = b => { if (b === a && once) { once = false; return true; } return q(b); }; }, a);
+  for (const [x, arme] of [['k9', 0], ['lame', 3]]) {
+    if (x === 'lame') await J(() => { TH.player.spawn({ pos: TH.player.pos.clone(), yaw: 0 }); const i = TH.player.weapons.findIndex(w => w.id === 'lame'); TH.player.weaponSystem.select('lame'); }); await p.run(.7);
+    console.log(x, JSON.stringify(await J(() => vise(9, 26)))); await p.run(.2); if (x === 'k9') await p.snap(`g-${x}-1-vise`); await pousse('grapple'); await p.run(.07); await p.snap(`g-${x}-2-lance`); await p.run(.14); await p.run(.22); await p.snap(`g-${x}-4-tire`); await p.run(.3); await p.snap(`g-${x}-5-tire`); console.log(await J(() => [TH.player.grapple.state, TH.player.vel.length().toFixed(1), JSON.stringify(G)])); await p.run(2.5); }
+  console.log(await J(() => TH.renderer.info.render.calls)); };

@@ -1,0 +1,5 @@
+// Chèche roulé autour du cou, commun à l'éclaireur et au garde du désert : trois tours croisés et deux pans qui retombent sur le buste.
+import { Model, noise, cap } from './sdf.mjs'; import { M } from './common.mjs';
+const C = M.COAT, ridge = n => { const t = 1 - Math.min(1, Math.abs(n) * 2.4); return t * t; };
+export const cheche = () => { const m = new Model(); for (const [y, a, b, r, t] of [[1.515, .128, .118, .034, .10], [1.548, .116, .110, .030, -.12], [1.482, .150, .122, .032, .05]]) m.add({ b: [-.21, y - .07, -.19, .21, y + .07, .20], f: (x, yy, z) => { const s = a / b, d = Math.hypot(x, (z - .008) * s) - a; return Math.hypot(d * .9, yy - y - z * t - x * t * .3) - r; } }, C, .014);
+  m.add(cap([.05, 1.50, .15], [.085, 1.24, .185], .038, .046), C, .03); m.add(cap([.02, 1.50, .15], [-.015, 1.33, .19], .034, .040), C, .03); m.disp((x, y, z) => { const a = Math.atan2(x, -z); return -.0034 * (ridge(noise(a * 3.2 + y * 9, y * 22 + a * 2, 3)) + .7 * ridge(noise(a * 6, y * 38 + a * 4, 7))) + .002; }); return m; };

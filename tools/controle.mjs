@@ -48,7 +48,8 @@ for (const m of lire('dist/style.css').matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|
 
 // « /assets », « /api », « /main.js »... entre guillemets : tout ce que le jeu pourrait demander à la racine du site au lieu de son dossier.
 const racine = [...new Set([...fichiers.keys()].filter(f => f.startsWith('dist/')).map(f => f.split('/')[1])), 'api', 'tuer-hier'].map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-for (const f of ['dist/index.html', 'dist/style.css', 'dist/main.js']) {
+const scripts = [...fichiers.keys()].filter(f => /^dist\/.*\.js$/.test(f)); // main.js, et les morceaux demandés à la volée
+for (const f of ['dist/index.html', 'dist/style.css', ...scripts]) {
   const s = lire(f);
   for (const m of s.matchAll(/\b(?:https?|wss?|ftp):\/\/[^\s"'`<>)\\]*|["'`(]\/\/[a-z0-9-]+\.[a-z][^\s"'`<>)\\]*/gi)) if (!m[0].startsWith('http://www.w3.org/')) rate(`${f} contient l'adresse d'un autre site (« ${m[0]} ») : le jeu ne charge que ses propres fichiers.`);
   for (const m of s.matchAll(new RegExp(`["'\`(]/(?:${racine})(?![\\w-])`, 'g'))) rate(`${f} contient une adresse absolue (« ${autour(s, m)} ») : écris-la sans « / » au début, le jeu est servi dans /tuer-hier/.`);
@@ -56,11 +57,13 @@ for (const f of ['dist/index.html', 'dist/style.css', 'dist/main.js']) {
 
 // ---------- sauvegardes du navigateur (l'adresse est partagée avec d'autres jeux) ----------
 // Une clé passée par une variable n'est pas vérifiable ici ; toutes celles qui sont écrites en clair le sont.
-const js = lire('dist/main.js');
-for (const m of js.matchAll(/\b(?:local|session)Storage\s*(?:\?\.|\.|\[\s*["'`])\s*(\w+)(?:["'`]\s*\])?(?:\s*\(\s*(["'`])([^"'`]*))?/g)) {
-  if (m[1] === 'clear') rate(`dist/main.js vide tout le stockage du navigateur (« ${autour(js, m)} ») : les sauvegardes des autres jeux y passeraient. Efface seulement les clés « tuer-hier. ».`);
-  const cle = /^(getItem|setItem|removeItem)$/.test(m[1]) ? m[3] : /^(key|length)$/.test(m[1]) ? undefined : m[1];
-  if (cle !== undefined && !cle.startsWith('tuer-hier.')) rate(`dist/main.js utilise la clé de stockage « ${cle} » : elle doit commencer par « tuer-hier. ».`);
+for (const f of scripts) {
+  const js = lire(f);
+  for (const m of js.matchAll(/\b(?:local|session)Storage\s*(?:\?\.|\.|\[\s*["'`])\s*(\w+)(?:["'`]\s*\])?(?:\s*\(\s*(["'`])([^"'`]*))?/g)) {
+    if (m[1] === 'clear') rate(`${f} vide tout le stockage du navigateur (« ${autour(js, m)} ») : les sauvegardes des autres jeux y passeraient. Efface seulement les clés « tuer-hier. ».`);
+    const cle = /^(getItem|setItem|removeItem)$/.test(m[1]) ? m[3] : /^(key|length)$/.test(m[1]) ? undefined : m[1];
+    if (cle !== undefined && !cle.startsWith('tuer-hier.')) rate(`${f} utilise la clé de stockage « ${cle} » : elle doit commencer par « tuer-hier. ».`);
+  }
 }
 
 // ---------- secrets (le journal est public : on dit où, jamais quoi) ----------

@@ -16,7 +16,7 @@ pg.on('console', m => { if (!/GPU stall|Slow network/.test(m.text())) console.lo
 mkdirSync(out, { recursive: true });
 try {
   await pg.goto(`http://127.0.0.1:${srv.address().port}/`);
-  await pg.waitForFunction(() => window.ready, null, { timeout: 120000 }); await pg.evaluate(() => window.ready);
+  await pg.waitForFunction(() => window.ready, null, { timeout: +(process.env.ATTENTE ?? 120000) }); await pg.evaluate(() => window.ready);
   for (const n of names.split(',')) { const t = Date.now(); const r = await pg.evaluate(n => window.shot(n), n); await pg.screenshot({ path: join(out, n + '.jpg'), type: 'jpeg', quality: 88, timeout: 120000 }); console.log(n, Date.now() - t + 'ms', r === undefined ? '' : JSON.stringify(r)); }
 } catch (e) { console.log('ECHEC', e.message.slice(0, 800)); process.exitCode = 1; }
 await br.close(); srv.close();
