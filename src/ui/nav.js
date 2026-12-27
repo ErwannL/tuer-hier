@@ -1,7 +1,7 @@
 // Navigation commune : clavier, souris et manette déplacent le même focus. Un seul élément en évidence à la fois.
 const SEL = 'a[href],button:not([disabled]),input:not([disabled]),[tabindex="0"]';
 export function createNav(ctx, root) {
-  let scr = null, back = null, extra = null, raf = 0, prev = {}, rep = 0, dir = '', blockUntil = 0, capture = null;
+  let scr = null, back = null, extra = null, enter = null, raf = 0, prev = {}, rep = 0, dir = '', blockUntil = 0, capture = null, padCapture = null, lastT = 0; const manette = b => root.classList.toggle('manette', !!b);
   const emit = action => ctx.events?.emit('ui', { action });
   const list = () => scr ? [...scr.querySelectorAll(SEL)].filter(e => e.offsetParent !== null && !e.closest('[hidden]')) : [];
   const cur = () => scr?.contains(document.activeElement) ? document.activeElement : null;
@@ -20,17 +20,19 @@ export function createNav(ctx, root) {
   }
   const goBack = () => { if (performance.now() < blockUntil) return; if (back) { emit('back'); back(); } };
   addEventListener('keydown', e => {
-    if (!scr) return;
+    if (!scr) return; if (padCapture) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) padCapture(null); return; }
     if (capture) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) capture(e.code); return; }
-    const inp = e.target.tagName === 'INPUT' && e.target.type !== 'range';
+    manette(false); const inp = e.target.tagName === 'INPUT' && e.target.type !== 'range';
     if ((e.code === 'Space' || e.code === 'Enter') && !inp) { // une touche encore tenue depuis la course ne doit rien valider
       if (e.repeat || performance.now() < blockUntil) { e.preventDefault(); return; }
+      if (e.code === 'Enter' && enter && (!cur() || cur().hasAttribute('data-first'))) { e.preventDefault(); e.stopPropagation(); enter(); return; } // relance : seulement si le joueur n'a pas choisi un autre bouton
       if (cur()?.tagName === 'BUTTON') return; // clic natif du bouton
     }
-    if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) goBack(); return; }
+    if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) goBack(); return; }
     const d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
     if (d && !(inp && (d === 'left' || d === 'right'))) { e.preventDefault(); move(d); return; }
-    if (extra && !inp && !e.repeat && !e.ctrlKey && !e.metaKey && performance.now() > blockUntil) extra(e.code, e);
+    if (extra && !inp && !e.repeat && !e.ctrlKey && !e.metaKey && performance.now() > blockUntil) { const s = scr; extra(e.code, e); if (scr !== s) e.stopPropagation(); } // la touche qui ferme un écran ne sert pas deux fois (P rouvrait la pause aussitôt)
+    if (e.code === 'Enter' && !inp && scr && !cur() && !e.defaultPrevented) { const b = scr.querySelector('[data-first]:not([disabled])'); if (b?.offsetParent) { e.preventDefault(); e.stopPropagation(); b.click(); } } // un clic dans le vide enlève la surbrillance : Entrée valide quand même le choix principal
   }, true);
   addEventListener('mousedown', e => { if (capture) { e.preventDefault(); e.stopPropagation(); capture('Mouse' + e.button); } }, true);
   addEventListener('wheel', e => { if (capture) { e.stopPropagation(); capture(e.deltaY > 0 ? 'WheelDown' : 'WheelUp'); } }, true);
@@ -42,17 +44,21 @@ export function createNav(ctx, root) {
     raf = scr ? requestAnimationFrame(pads) : 0; const now = performance.now(); let p = null;
     try { for (const g of navigator.getGamepads?.() ?? []) if (g?.connected && g.mapping === 'standard') { p = g; break; } } catch { /* refusé */ } if (!p) return;
     const b = i => !!p.buttons[i]?.pressed, hit = i => { const n = b(i), w = prev[i]; prev[i] = n; return n && !w; }, x = p.axes[0] || 0, y = p.axes[1] || 0;
-    const A = hit(0), B = hit(1), L = hit(4), R = hit(5), S = hit(9); prev[2] = b(2); prev[3] = b(3);
-    if (now < blockUntil || capture) return;
+    const A = hit(0), B = hit(1), L = hit(4), R = hit(5), S = hit(9);
+    const X = hit(2), Y = hit(3), dt = Math.min(.05, (now - lastT) / 1000); lastT = now;
+    if (padCapture) { for (let i = 0; i < 16; i++) { const w = capPrev[i]; capPrev[i] = b(i) || p.buttons[i]?.value > .5; if (capPrev[i] && !w) { prev[i] = true; for (let k = 0; k < 16; k++) prev[k] = b(k); return padCapture(i); } } return; }
+    if (now < blockUntil || capture) return; const ry = p.axes[3] || 0; if (Math.abs(ry) > .25) { const box = cur()?.closest('.defile') ?? scr.querySelector('.defile'); if (box) box.scrollTop += ry * dt * 1400; }
     const d = b(12) || y < -.55 ? 'up' : b(13) || y > .55 ? 'down' : b(14) || x < -.55 ? 'left' : b(15) || x > .55 ? 'right' : '';
-    if (d && (d !== dir || now > rep)) { root.classList.add('manette'); move(d); rep = now + (d === dir ? 110 : 380); } dir = d;
-    if (A) { root.classList.add('manette'); const c = cur(); if (c) c.click(); else extra?.('PadA'); } if (B) goBack(); if (S) extra?.('PadStart'); if (L) extra?.('PadL'); if (R) extra?.('PadR');
+    if (d && (d !== dir || now > rep)) { manette(true); move(d); rep = now + (d === dir ? 110 : 380); } dir = d;
+    if (A || B || X || Y || S || L || R) manette(true); if (A) { const c = cur(); if (c && c.tagName === 'BUTTON') c.click(); else extra?.('PadA'); } if (B) goBack(); if (S) extra?.('PadStart'); if (L) extra?.('PadL'); if (R) extra?.('PadR'); if (X) extra?.('PadX'); if (Y) extra?.('PadY');
   }
-  addEventListener('pointerdown', () => root.classList.remove('manette'), true);
+  addEventListener('pointerdown', () => manette(false), true); let capPrev = {};
   return {
-    /** open(écran, { back, keys, wait }) : keys(code) reçoit les touches libres, dont 'PadStart' 'PadL' 'PadR'. */
-    open(el, o = {}) { scr = el; back = o.back; extra = o.keys; blockUntil = performance.now() + (o.wait ?? 220); prev = { 0: true, 1: true, 9: true }; dir = 'x'; focus(el.querySelector('[data-first]') || list()[0], true); if (!raf) raf = requestAnimationFrame(pads); },
-    close() { scr = back = extra = capture = null; cancelAnimationFrame(raf); raf = 0; if (root.contains(document.activeElement)) document.activeElement.blur(); },
+    /** open(écran, { back, keys, wait }) : keys(code) reçoit les touches libres, dont 'PadStart' 'PadL' 'PadR' 'PadX' 'PadY'. */
+    open(el, o = {}) { scr = el; back = o.back; extra = o.keys; enter = o.enter; blockUntil = performance.now() + (o.wait ?? 220); prev = Array(16).fill(true); if (ctx.player?.input?.usingPad) manette(true); dir = 'x'; focus(el.querySelector('[data-first]') || list()[0], true); if (!raf) raf = requestAnimationFrame(pads); },
+    close() { scr = back = extra = enter = capture = padCapture = null; cancelAnimationFrame(raf); raf = 0; if (root.contains(document.activeElement)) document.activeElement.blur(); },
     focus, emit, capture(fn) { capture = fn; },
+    /** Attend un bouton de manette ; fn(null) si une touche du clavier annule. */
+    capturePad(fn) { padCapture = fn; capPrev = Array(16).fill(true); }, get manette() { return root.classList.contains('manette'); },
   };
 }

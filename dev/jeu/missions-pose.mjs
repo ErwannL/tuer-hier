@@ -1,0 +1,9 @@
+// Les objets de mission tiennent debout, au sol, hors du décor : node dev/jeu/missions-pose.mjs   (propose l'azimut libre le plus proche sinon)
+import { world, V } from '../level/chemin.mjs'; import { MISSIONS } from '../../src/game/missions/data.js'; import { ERAS } from '../../src/world/layout.js'; import { pol } from '../../src/game/missions/trajets.js';
+for (const [c, C] of MISSIONS.entries()) { const W = world(Object.keys(ERAS)[c]);
+  const libre = ([x, y, z], r = 1) => { const g = W.ground(x, z, y + 1.2, 3); if (g == null || Math.abs(g - y) > .8) return false; for (let a = 0; a < 6.28; a += .4) { const e = V(x + Math.cos(a) * r, g + .7, z + Math.sin(a) * r); if (!W.clear(V(x, g + .7, z), e) || !W.clear(V(x, g + 1.5, z), e.setY(g + 1.5))) return false; const h = W.ground(e.x, e.z, g + 1.2, 3); if (h == null || Math.abs(h - g) > .5) return false; } return W.free(x, g + .05, z); };
+  for (const m of C) for (const [q, p] of [...(['perchoir', 'piste'].includes(m.type) ? [] : (m.points ?? []).map(p => ['objet', p])), ...(m.tourelles ?? []).map(p => ['tourelle', p]), ...(m.stations ?? []).map(p => ['station', p])]) {
+    const rayon = m.type === 'badge' ? .5 : .9; if (libre(p, rayon)) { console.log('ok   ', c, m.type, q, p.map(v => +v.toFixed(1)).join()); continue; }
+    process.exitCode = 1; const r = Math.hypot(p[0], p[2]), a = Math.atan2(p[0], -p[2]) * 180 / Math.PI, S = []; if (r < 46) for (const dr of [0, -1, -2, -3, -4, 1]) for (let d = -24; d <= 24; d += 2) if (libre(pol(r + dr, a + d, p[1]), rayon)) S.push([Math.abs(d) + Math.abs(dr) * 2, `r${(r + dr).toFixed(1)} a${((a + d + 360) % 360).toFixed(0)}`]); if (r >= 46) for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) if (libre([p[0] + i, p[1], p[2] + j], rayon)) S.push([Math.hypot(i, j), `${p[0] + i},${p[2] + j}`]);
+    console.log('PRIS ', c, m.type, q, p.map(v => +v.toFixed(1)).join(), '->', S.sort((x, y) => x[0] - y[0]).slice(0, 4).map(x => x[1]).join(' | '));
+  } }

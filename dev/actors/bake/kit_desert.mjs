@@ -1,0 +1,10 @@
+// TENUE DU DÉSERT : turban enroulé autour du casque et chèche au cou, dessinés par-dessus le garde.
+import { Model, V, sm, noise, sell, cap, at, grow, inter } from './sdf.mjs'; import { M, B, flipBone, rigid, shader, hex, plis } from './common.mjs'; import { cheche } from './cheche.mjs';
+const nb = f => ({ b: [-9, -9, -9, 9, 9, 9], f }), C = M.COAT, D = at(sell(.120, .121, .141, 2.35), [0, 1.703, .004]);
+const turban = (() => { const m = new Model(); m.add(inter(grow(D, .0215), nb((x, y, z) => 1.782 - y - Math.max(0, z) * .5)), C);
+  // chaque tour est un boudin plat qui épouse le casque : hauteur devant, pente vers la nuque, biais
+  for (const [y, tz, tx, r, h] of [[1.752, -.14, .05, .0155, .50], [1.766, -.42, -.10, .0165, .46], [1.788, -.24, .13, .0165, .46], [1.752, -.66, .03, .0160, .46], [1.806, -.08, -.09, .0150, .44], [1.728, -.80, -.05, .0150, .50]]) m.add({ b: [-.19, 1.55, -.20, .19, 1.90, .20], f: (x, yy, z) => { const e = yy - y - z * tz - x * tx, d = D.f(x, yy, z) - .009; return Math.max((Math.hypot(d, e * h) - r) * .85, 1.7535 - yy - Math.max(0, z + .03) * 1.6); } }, C, .004);
+  m.add(cap([.018, 1.70, .148], [.030, 1.618, .168], .024, .030), C, .016); m.add(cap([-.012, 1.70, .150], [-.022, 1.642, .166], .020, .026), C, .012); // nœud et pans courts sur la nuque
+  m.disp((x, y, z) => { const a = Math.atan2(x, -z); return .0012 - .0030 * plis(y + .30 * z + .05 * Math.sin(a * 2), a, 58, .7, 3) - .0022 * plis(y - .25 * z, a, 95, 1.1, 8) - .0014 * noise(x * 30, y * 34, z * 30); }); return m; })();
+const pal = { [C]: { c: hex(0x7a664a), r: .93, wear: .15, dirt: 1.1, pat: h => { const a = Math.atan2(h.x, -h.z), q = Math.abs((h.y * 21 + h.z * 4 + noise(a * 3, h.y * 9, 2) * .5) % 1 - .5), n = noise(h.x * 13 + 5, h.y * 12, h.z * 13); return { c: q < .03 ? hex(0x5e4e39) : V.mul(hex(n > .1 ? 0x7e6d52 : 0x71614a), 1 + n * .25) }; } } };
+export default { flipBone, shade: shader(pal, { dust: .2 }), parts: [{ name: 'turban', model: turban, res: .0031, tris: 4200, flex: 1, density: 1.15, weights: rigid(B.head) }, { name: 'cheche', model: cheche(), res: .0036, tris: 3400, flex: 1, weights: rigid(B.chest) }] };

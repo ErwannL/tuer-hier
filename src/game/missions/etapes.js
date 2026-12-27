@@ -1,0 +1,45 @@
+// Les étapes de chaque situation, telles que le joueur les lit en haut à gauche : quoi faire, dans l'ordre, et où il en est.
+// {grenade}, {vehicle}… : la touche de l'action, telle que le joueur l'a réglée, encadrée dans le texte.
+// Une fiche : { L : textes, suite : false si les lignes sont des moments qui alternent (rien à cocher), i(c) : ligne en cours, k(c) : avancement 0..1 ou rien }.
+import { temoin, cloche, pouls } from './acte2.js';
+const loin = (c, n) => c.D > n, abattre = 'Tue la cible', coupes = c => c.relais.filter(r => !r.on).length, court = 'Elle s’enfuit : rattrape-la et tue-la';
+export const ETAPES = {
+  simple: { L: ['Rejoins la cible : suis le repère rouge', abattre], i: c => +!loin(c, 30) },
+  libre: { L: ['Rejoins la cible : suis le repère rouge', 'Tue-la avant toutes tes traces'], i: c => +!loin(c, 30) },
+  finale: { L: ['Rejoins la cible sur la terrasse : suis le repère rouge', 'Approche-toi encore : la cible a quelque chose à te montrer', 'Tire, ou maintiens X (B à la manette) pour poser ton arme'], i: c => c.fin === 'nu' ? 2 : +!loin(c, 14) },
+  premier: { L: ['Rejoins la cible dans la cour, au pied de la tour', 'Avance jusqu’à elle'], i: c => +!loin(c, 22) },
+  alarme: { L: ['Tue la cible. Un garde te voit ? Abats-le avant l’alarme', court], suite: false, i: c => +(c.E.tA != null) },
+  effondrement: { L: ['Tire sur les vannes : chacune te rend 12 secondes', 'Tue la cible avant l’effondrement'], suite: false, i: c => +!loin(c, 40) },
+  relais: { L: ['Tire sur 2 relais pour couper son bouclier', abattre], i: c => +c.E.ok, k: c => coupes(c) / c.m.n },
+  brouillard: { L: ['Écoute : à chaque battement, son repère apparaît', 'Approche-toi et tue la cible'], i: c => +!loin(c, 25) },
+  leurres: { L: ['Cherche celui qui ne scintille pas : les autres sont des copies', 'Tue le vrai'], suite: false, i: c => +!c.leurres.some(x => x.alive) },
+  dos: { L: ['Passe derrière la cible : son écran arrête tout de face', 'Tu la vois de dos ou de côté : tire'], suite: false, i: c => { const x = c.player.pos.x - c.T.pos.x, z = c.player.pos.z - c.T.pos.z, l = Math.hypot(x, z) || 1; return +((-Math.sin(c.T.yaw) * x - Math.cos(c.T.yaw) * z) / l < .42); } },
+  phases: { L: ['Va au repère « Ensuite » : elle y apparaît au prochain saut', 'Tue-la avant qu’elle change de place'], suite: false, i: c => +!loin(c, 22) },
+  convoi: { L: ['Coupe-lui la route avant la sortie, au nord', 'Passe l’escorte et tue la cible'], i: c => +!loin(c, 32) },
+  garde: { L: ['Abats le garde du corps : il porte le bouclier', abattre], i: c => +c.E.ok },
+  passerelle: { L: ['Monte par le toit à l’ouest, ou vise-la d’en bas', abattre], i: c => +!loin(c, 26) },
+  balle: { L: ['Tu as une balle au fusil à rail {weapon1} : garde-la pour la cible', 'Plus de balle : tue un garde à la lame {melee} pour en gagner une'], suite: false, i: c => +!(c.player.weapons.find(rail)?.ammo > 0 || c.player.weapons.find(rail)?.mag > 0) },
+  piste: { L: ['Suis les pas dans la neige, de repère en repère', abattre], i: c => +c.E.ok, k: c => Math.max(0, c.E.i) / c.m.points.length },
+  tourelles: { L: ['Tire sur un pupitre pour couper les tourelles', abattre], i: c => +(c.E.ok || !loin(c, 20)) },
+  lame: { L: ['Approche-toi : tu n’as que la lame', 'Frappe au contact {melee}'], i: c => +!loin(c, 7) },
+  perchoir: { L: ['Va sur un perchoir, à plus de 45 mètres de la cible', 'Tire-lui dessus au fusil à rail {weapon3}, visée {aim}'], suite: false, i: c => +(loin(c, c.m.dist) && !loin(c, 125)) },
+  courant: { L: ['Tire sur les 2 disjoncteurs, le second avant que le premier se réarme', abattre], i: c => +c.E.ok, k: c => coupes(c) / c.m.n },
+  silence: { L: ['Avance caché {crouch} : pistolet {weapon1} et lame {melee} seulement', abattre, court], i: c => c.E.tA != null ? 2 : +!loin(c, 25) },
+  badge: { L: ['Ramasse un badge : passe dessus. Un seul suffit', 'Son bouclier est ouvert : tue la cible'], i: c => +c.E.ok },
+  filature: { L: ['Suis-la à moins de 32 mètres, hors de son regard', 'Tu sais où elle va : tue-la'], i: c => +c.E.ok, k: c => c.E.g / c.m.but_s },
+  poursuite: { L: ['Prends un véhicule {vehicle}, ou coupe-lui la route à un feu', 'Tire sur sa voiture, ou percute-la'], i: c => +!!(c.player.vehicle || c.D < 40) },
+  temoin: { L: ['Attends que Varga s’éloigne : pas devant elle', 'Varga a le dos tourné : tue la cible maintenant'], suite: false, i: c => +!!temoin(c.t, O).loin },
+  tireur: { L: ['Le trait rouge se fige : mets-toi derrière un mur', 'Avance entre deux tirs et tue la cible'], suite: false, i: c => +!(c.E.tireur?.alive && c.t % c.m.T > c.m.T - 1.55) },
+  cloche: { L: ['Approche-toi et attends les cloches : ne tire pas', 'Les cloches couvrent le bruit : tire maintenant', court], suite: false, i: c => c.E.tA != null ? 2 : +cloche.sonne(c.t) },
+  tram: { L: ['Rejoins le tram à un arrêt', 'Les portes sont ouvertes : monte', 'Tue la cible, à l’avant'], suite: false, i: c => c.D < 5 ? 2 : +(c.E.ouvre?.(c.t) > .5) },
+  camion: { L: ['Tire sur le camion jusqu’à casser le moteur', 'Il descend : tue-le'], i: c => +(c.E.tS != null), k: c => 1 - Math.max(0, c.E.coque ?? c.m.coque) / c.m.coque },
+  sosies: { L: ['Observe : celui qui se frotte la paume n’est pas la cible', 'Tue l’autre'], i: c => +!loin(c, 22) },
+  echo: { L: ['Arrive à la tour avant ton écho, ou tue-le en route', abattre], i: c => +!loin(c, 35) },
+  souffle: { L: ['Attends que la cible passe à côté d’une citerne', 'Tire sur cette citerne, maintenant'], suite: false, i: c => +!!c.E.pret },
+  ombre: { L: ['Au soleil, son écran arrête tout : attends', 'Elle est à l’ombre : tire maintenant'], suite: false, i: c => +!c.T.bulle },
+  pulsation: { L: ['Avance et tue la cible', 'Battement : mets-toi derrière un mur'], suite: false, i: c => +(pouls.dans(c.t) < 3) },
+  front: { L: ['Prends un véhicule {vehicle} et reste devant la tempête', 'Rattrape la moto et tue la cible'], i: c => +!!(c.player.vehicle || c.D < 40) },
+  signal: { L: ['Reste dans le cercle du premier boîtier, 2 secondes', 'Fais pareil avec un deuxième boîtier', 'Suis les deux faisceaux et tue la cible'], i: c => c.E.ok ? 2 : Math.min(1, c.E.k), k: c => c.E.pres >= 0 ? c.E.h[c.E.pres] / c.m.tenir : 0 },
+  epargne: { L: ['Contourne les gardes, ou fige-les avec la stase {grenade}', 'Ne tue que la cible'], i: c => +!loin(c, 25) },
+};
+const O = {}, rail = w => w.id === 'rail';

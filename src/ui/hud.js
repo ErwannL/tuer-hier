@@ -1,6 +1,6 @@
 // Affichage en jeu. Tout est créé une fois ; update() n'écrit que ce qui change.
-import { Vector3 } from 'three';
-import { h, s, cut, dec, time, color } from './dom.js';
+import { Vector3 } from 'three'; import { ecran } from '../core/ecran.js';
+import { h, s, cut, dec, time, color } from './dom.js'; import { toucheDe } from './keys.js';
 import { REACTIONS, loreById } from '../story/story.js';
 const WEAPONS = { carabine: 'Carabine K-9', pistolet: 'Pistolet Écho', rail: 'Fusil à rail Minuit', lame: 'Lame', grenade: 'Grenade stase' };
 const RAIL = 60, NG = 8, NP = 8;
@@ -18,21 +18,22 @@ export function createHud(ctx, root) {
   const hpN = h('b'), hp = h('div.vie', hpN, h('div.jauge', h('i'), h('em'))), dash = [h('i'), h('i')], foc = h('div.focus', h('i')), dl = h('div.elan', dash);
   const corps = h('div.corps', hp, h('div.sous', dl, foc));
   // ---- arme ----
-  const am = h('b'), res = h('span'), wn = h('p.arme-nom'), gr = h('p.stases'), arme = h('div.arme', h('div.balles', am, res), wn, gr);
+  const am = h('b'), res = h('span'), wn = h('p.arme-nom'), grT = h('kbd'), grN = h('span'), gr = h('p.stases', grN, grT), arme = h('div.arme', h('div.balles', am, res), wn, gr);
   // ---- réticule ----
-  const ticks = ['h', 'd', 'b', 'g'].map(k => h('i.t' + k)), ret = h('div.ret', ...ticks, h('i.pt'), s('svg', { class: 'arc', viewBox: '-40 -40 80 80' }, s('path', { d: 'M-26 14A30 30 0 0 1 26 14' })));
-  const hm = h('div.touche', h('i'), h('i'), h('i'), h('i')), reload = h('div.recharge', h('i'));
+  const ticks = ['h', 'd', 'b', 'g'].map(k => h('i.t' + k)), ret = h('div.ret', ...ticks, h('i.pt'), h('i.rond'), s('svg', { class: 'arc', viewBox: '-40 -40 80 80' }, s('path', { d: 'M-26 14A30 30 0 0 1 26 14' })));
+  const hm = h('div.touche', h('i'), h('i'), h('i'), h('i'), h('em')), reload = h('div.recharge', h('i'));
   const hurts = Array.from({ length: 4 }, () => h('i.coup')); let hn = 0;
   // ---- monde ----
-  const tm = h('div.cible-m', h('i'), h('span')), gm = Array.from({ length: NG }, () => h('div.trace-m', h('i'), h('span'))), pm = Array.from({ length: NP }, () => h('div.ami-m', h('i'), h('span')));
+  const tm = h('div.cible-m', h('i'), h('span')), gm = Array.from({ length: NG }, () => { const p = h('u'), n = h('b'), e = h('div.trace-m', h('i'), h('span', p, n)); e.p = p; e.n = n; return e; }), pm = Array.from({ length: NP }, () => h('div.ami-m', h('i'), h('span')));
   // ---- textes ----
-  const feed = h('div.fil-morts'), toast = h('div.annonces'), obj = h('div.objectif'), sub = h('div.sous-titres', { 'aria-live': 'polite' }), big = h('div.compte'), amis = h('div.amis');
-  const el = h('div.hud', { hidden: true }, ...gm, ...pm, tm, ret, hm, reload, ...hurts, course, corps, arme, feed, amis, toast, obj, big, sub);
+  let relu = 0; const feed = h('div.fil-morts'), toast = h('div.annonces'), obj = h('div.objectif'), sub = h('div.sous-titres', { 'aria-live': 'polite' }), big = h('div.compte'), amis = h('div.amis');
+  const pxN = h('b'), pxL = h('ol'), px = h('div.paradoxe', { 'aria-live': 'polite' }, h('p', h('span', 'Paradoxe'), pxN), pxL);
+  const el = h('div.hud', { hidden: true }, ...gm, ...pm, tm, ret, hm, reload, ...hurts, course, corps, arme, feed, amis, px, toast, obj, big, sub);
   root.append(el);
 
   const v = new Vector3(), V = (p, y) => Array.isArray(p) ? v.set(p[0], p[1] + y, p[2]) : v.set(p.x, p.y + y, p.z);
-  let W = innerWidth, H = innerHeight, bloom = 0, shown = false, subT = 0, subPrio = 0, reactAt = 0, rel = 0, amiT = 0, lastHp = 100;
-  addEventListener('resize', () => { W = innerWidth; H = innerHeight; });
+  let W = ecran.L, H = ecran.H, bloom = 0, ecart = 8, ecartV = 0, souffle = 0, hmAt = -1, hmRang = 0, shown = false, subT = 0, subPrio = 0, reactAt = 0, rel = 0, amiT = 0, lastHp = 100;
+  addEventListener('resize', () => { W = ecran.L; H = ecran.H; });
   /** Projette v ; rend true si dans l'image. out : x, y (depuis le centre), a (angle vers le bord). */
   const out = { x: 0, y: 0, a: 0 };
   function project(m) {
@@ -41,6 +42,7 @@ export function createHud(ctx, root) {
     const rx = W / 2 - m, ry = H / 2 - m, k = Math.hypot(x / rx, y / ry), on = !back && k < 1; out.a = Math.atan2(y, x);
     if (!on) { x /= k; y /= k; } out.x = x; out.y = y; return on;
   }
+  obj.addEventListener('animationend', () => obj.classList.remove('la'));
   const again = (e, c) => { e.classList.remove(c); void e.offsetWidth; e.classList.add(c); };
   function line(box, txt, max, ms, c = '') { const n = h('p' + c, txt); box.append(n); while (box.children.length > max) box.firstChild.remove(); setTimeout(() => { n.classList.add('part'); setTimeout(() => n.remove(), 350); }, ms); return n; }
 
@@ -56,8 +58,14 @@ export function createHud(ctx, root) {
     /** « Untel → cible » ou { killer, victim, how }. */
     killfeed(t) { if (t && typeof t === 'object') line(feed, [h('b', t.killer ?? ''), ' ', h('span', t.how ?? 'a tué'), ' ', h('b', t.victim ?? '')], 4, 5000, t.target ? '.cible' : ''); else line(feed, String(t), 4, 5000); },
     toast(t, ms = 2600) { line(toast, String(t), 2, ms); },
-    objective(t, detail) { obj.replaceChildren(); if (t) { obj.append(h('div', cut(t), detail && h('p', detail))); again(obj, 'la'); } else obj.classList.remove('la'); },
-    hitmarker(kind = 'body') { hm.className = 'touche ' + (/head|tete/.test(kind) ? 'tete' : /kill|lethal/.test(kind) ? 'mort' : /ghost/.test(kind) ? 'fantome' : 'corps-t'); again(hm, 'la'); },
+    /** Réaction en chaîne : longueur, puis [ce qui devait arriver, ce qui arrive]. paradoxe(0) efface. */
+    paradoxe(n, l) { if (!n) { px.classList.remove('la'); return; } if (n === 1) pxL.replaceChildren(); set(pxN, '×' + n); sv(px, '--n', Math.min(6, n)); again(px, 'bat'); px.classList.add('la'); pxL.append(h('li', h('s', l[0]), h('span', l[1]))); while (pxL.children.length > 6) pxL.firstChild.remove(); },
+    objective(t, detail) { obj.replaceChildren(); if (t) { obj.append(h('div', cut(t.replace?.(/ ([?!:;])/g, '\u00a0$1') ?? t), detail && h('p', detail))); again(obj, 'la'); } else obj.classList.remove('la'); },
+    /** Marqueur de touche : corps, tête, mort, mort à la tête. Le plus fort l'emporte quand plusieurs annonces tombent sur la même image. */
+    hitmarker(kind = 'body', tete = /head|tete/.test(kind)) {
+      const mort = /kill|lethal/.test(kind), rang = (mort ? 2 : 0) + (tete ? 1 : 0), now = ctx.clock?.real ?? 0; if (now - hmAt < .02 && rang <= hmRang) return; hmAt = now; hmRang = rang;
+      hm.className = 'touche' + (mort ? ' mort' : /ghost/.test(kind) ? ' fantome' : '') + (tete ? ' tete' : ''); again(hm, 'la');
+    },
     /** angle en radians, 0 = devant, positif = à droite. */
     damageFrom(angle = 0) { const e = hurts[hn = (hn + 1) % 4]; e.style.setProperty('--a', angle + 'rad'); again(e, 'la'); },
     countdown(n) { big.replaceChildren(cut(n > 0 ? String(n) : 'Tue', '.09em', '58%')); again(big, n > 0 ? 'la' : 'part'); if (n > 0) big.classList.remove('part'); else big.classList.remove('la'); },
@@ -72,9 +80,9 @@ export function createHud(ctx, root) {
       // chrono et traces
       set(chrono, time(Math.max(0, t))); const G = S.ghosts ?? [], multi = S.mode === 'multi'; let best = null, n = 0;
       for (let i = 0; i < NG; i++) {
-        const g = G[i], e = marks[i]; cls(e, 'la', !!g); if (!g) continue; const left = g.time - t; cls(e, 'mort', !g.alive);
-        if (g.alive) { n++; if (left > -.5 && (!best || g.time < best.time)) best = g; }
-        const x = Math.sqrt(Math.max(0, Math.min(1, left / RAIL))); sv(e, '--x', x); if (multi && e._c !== g.color) e.style.color = e._c = color(g.color);
+        const g = G[i], e = marks[i]; cls(e, 'la', !!g); if (!g) continue; const left = g.time - t; cls(e, 'mort', !g.alive); cls(e, 'doom', g.alive && g.doomed);
+        if (g.alive) { n++; if (!g.doomed && left > -.5 && (!best || g.time < best.time)) best = g; }
+        const x = Math.sqrt(Math.max(0, Math.min(1, left / RAIL))); sv(e, '--x', x); cls(e, 'violet', g.alive && g.actor?.trouble);
         cls(e, 'pres', left < 8 && g.alive);
       }
       cls(course, 'vide', !G.length);
@@ -90,21 +98,24 @@ export function createHud(ctx, root) {
         const w = P.weapon, id = typeof w === 'string' ? w : w?.id, I = typeof w === 'object' && w ? w : Array.isArray(P.weapons) ? P.weapons.find(x => x.id === id) : P.weapons?.[id];
         const a = I?.ammo ?? I?.mag ?? P.ammo, mx = I?.magSize ?? I?.clip ?? I?.max ?? { carabine: 30, pistolet: 12, rail: 4 }[id];
         cls(arme, 'lame', id === 'lame' || a == null); set(am, a == null || id === 'lame' ? '' : String(a)); set(res, mx && a != null && id !== 'lame' ? '/ ' + mx : ''); set(wn, I?.name ?? WEAPONS[id] ?? ''); cls(arme, 'bas', a != null && mx && a <= mx * .25);
-        const gn = P.grenades ?? P.stasis; set(gr, gn == null ? '' : gn ? `${gn} stase${gn > 1 ? 's' : ''}` : 'Plus de stase');
+        const gn = P.grenades ?? P.stasis; set(grN, gn == null ? '' : gn ? `${gn} stase${gn > 1 ? 's' : ''}` : 'Plus de stase'); if ((relu -= dt) <= 0) { relu = .4; set(grT, gn ? toucheDe(ctx, 'grenade') : ''); }
         if (ret._w !== id) { ret._w = id; ret.dataset.arme = id || ''; }
         const f = P.flags ?? 0, sp = P.vel ? Math.hypot(P.vel.x, P.vel.z) : 0, aim = P.aiming ?? !!(f & 16); bloom = Math.max(0, bloom - dt * 5);
         const sd = P.spread, px = sd != null ? Math.tan(sd) * H / 2 / Math.tan((ctx.camera?.fov ?? 80) * Math.PI / 360) : (aim ? 3 : 7 + sp * 1.3 + (f & 1 ? 0 : 7)) + bloom * 9;
-        sv(ret, '--e', Math.min(90, Math.max(2, px))); cls(ret, 'vise', aim); cls(ret, 'lunette', aim && id === 'rail');
+        // s'ouvre d'un coup sur le tir, se referme en ressort, respire au repos
+        const but = Math.min(90, Math.max(2, px + (P.weaponSystem ? Math.max(0, 1 - P.weaponSystem.sinceShot / .07) * (aim ? 2 : 6) : 0))), hd = Math.min(dt, .034); if (but > ecart + .5) { ecart += (but - ecart) * (1 - Math.exp(-60 * hd)); ecartV = 0; } else { ecartV += ((but - ecart) * 520 - ecartV * 30) * hd; ecart += ecartV * hd; }
+        souffle += dt; sv(ret, '--e', Math.max(1.5, ecart + (aim ? 0 : Math.sin(souffle * 1.9) * .55))); cls(ret, 'vise', aim); cls(ret, 'lunette', aim && id === 'rail');
         const rp = P.reloading === true ? null : P.reloadProgress ?? (typeof P.reloading === 'number' ? P.reloading : null); const on = rp != null ? rp > 0 && rp < 1 : P.reloading === true || rel > now; cls(reload, 'la', on); if (on && rp != null) sv(reload, '--v', rp);
       }
       // cible, traces, amis
       if (ctx.camera) {
         const T = ctx.actors?.target, cp = ctx.camera.matrixWorld.elements, dist = p => Math.hypot((p.x ?? p[0]) - cp[12], (p.y ?? p[1]) - cp[13], (p.z ?? p[2]) - cp[14]);
         const tv = T && T.alive !== false && T.pos; cls(tm, 'la', tv);
-        if (tv) { V(T.pos, 2.35); const on = project(Math.min(W, H) * .1), d = dist(T.pos); mv(tm, W / 2 + out.x, H / 2 + out.y); cls(tm, 'bord', !on); sv(tm, '--r', on ? Math.PI / 2 : out.a); set(tm.lastChild, Math.round(d) + ' m'); sv(tm, '--o', on ? (d < 14 ? .25 : Math.hypot(out.x, out.y) < 60 ? .45 : 1) : 1); }
+        if (tv) { V(T.pos, 2.35); const on = project(Math.min(W, H) * .1), d = dist(T.pos); if (!on && out.y < -H * .3 && Math.abs(out.x) < W * .11) out.x = out.x < 0 ? -W * .11 : W * .11; /* à côté du chrono, pas dessus */ tm.X = out.x; tm.Y = out.y; mv(tm, W / 2 + out.x, H / 2 + out.y); cls(tm, 'bord', !on); sv(tm, '--r', on ? Math.PI / 2 : out.a); set(tm.lastChild, Math.round(d) + ' m'); sv(tm, '--o', on ? (d < 14 ? .25 : Math.hypot(out.x, out.y) < 60 ? .45 : 1) : 1); }
         const L = ctx.actors?.list ?? []; let gi = 0, ai = 0;
         for (let i = 0; i < L.length; i++) {
-          const a = L[i]; if (a.kind === 'ghost' && gi < NG && a.alive && a.pos) { V(a.pos, 2.15); const on = project(40), e = gm[gi++], d = dist(a.pos); cls(e, 'la', on && d > 3); if (on) { mv(e, W / 2 + out.x, H / 2 + out.y); set(e.lastChild, a.label ?? ''); cls(e, 'loin', d > 45); if (multi && a.color != null && e._c !== a.color) { e._c = a.color; e.style.color = color(a.color); } } }
+          // en salon, le nom se lit de près ou quand on vise le fantôme
+          const a = L[i]; if (a.kind === 'ghost' && gi < NG && a.alive && a.pos) { V(a.pos, 2.15); const on = project(40), e = gm[gi++], d = dist(a.pos); cls(e, 'la', on && d > 3); if (on) { mv(e, W / 2 + out.x, H / 2 + out.y); set(e.n, (a.label ?? '') + (a.poids ? ` ×${a.poids}` : '')); cls(e, 'loin', multi ? d > 24 && Math.hypot(out.x, out.y) > 70 : d > 45 && !a.poids); cls(e, 'lourd', a.poids > 0); cls(e, 'violet', a.trouble); cls(e, 'marque', !!a.marque); if (a.marque && e._c !== a.marque) e.p.style.background = color(e._c = a.marque); } }
           else if (a.kind === 'remote' && ai < NP && a.pos) { V(a.pos, 2.2); const on = project(40), e = pm[ai++]; cls(e, 'la', on && a.alive !== false); if (on) { mv(e, W / 2 + out.x, H / 2 + out.y); set(e.lastChild, a.label ?? ''); if (e._c !== a.color) { e._c = a.color; e.style.color = color(a.color, '#e9e4da'); } } }
         }
         while (gi < NG) cls(gm[gi++], 'la', false); while (ai < NP) cls(pm[ai++], 'la', false);
@@ -120,8 +131,8 @@ export function createHud(ctx, root) {
     rows.forEach((r, i) => { const p = L[i]; r.e.hidden = !p; if (!p) return; r.c.style.background = color(p.color, '#e9e4da'); set(r.n, String(p.name ?? '').slice(0, 16)); set(r.t, p.time ? time(p.time) : p.alive === false ? 'à terre' : 'en course'); cls(r.e, 'fini', !!p.time); cls(r.e, 'moi', p.me || p.id === ctx.net?.id); });
   }
   const on = (n, f) => ctx.events?.on(n, f);
+  on('hit', e => { if (e?.by === 'player') hud.hitmarker(e.lethal ? 'kill' : e.actor?.kind === 'ghost' ? 'ghost' : 'body', e.part === 'head'); });
   on('shot', e => { if (e?.by === 'player' || e?.by == null) bloom = Math.min(3, bloom + (e?.weapon === 'rail' ? 3 : .55)); });
-  let libre = null; on('sourislibre', e => { if (e?.on) { if (!libre?.isConnected) libre = toast.appendChild(h('p', 'Clique pour prendre la souris')); } else { libre?.remove(); libre = null; } });
   on('reload', e => { rel = e?.phase === 'start' ? performance.now() + (e.ms ?? 1700) : 0; });
   on('countdown', e => hud.countdown(e?.n ?? 0));
   on('ghostKilled', e => { hud.react('ghostKilled'); });

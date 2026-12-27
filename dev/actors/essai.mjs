@@ -1,0 +1,11 @@
+// Personnages vus de près dans le vrai jeu : node tools/essai.mjs dev/actors/essai.mjs 1280 720 -> shots/jeu/a-*.jpg
+import { debloque, pars, place } from '../jeu/lib.mjs';
+export default async ({ open }) => { const p = await open('#essai', debloque); await pars(p, 2, 1);
+  const f = (kind, v) => `TH.actors.list.find(x => x.kind === '${kind}' && x.alive${v ? ` && x.variant === '${v}'` : ''})`;
+  console.log(await p.evaluate(() => TH.actors.list.map(a => a.variant ?? a.kind).join(' ')));
+  const t0 = Date.now(); await p.snap('a-debut'); console.log('image', Date.now() - t0, 'ms', JSON.stringify(await p.evaluate(() => TH.renderer.info.render)));
+  for (const [n, kind, d, a, v] of [['cible', 'target', 1.3, -.35], ['garde', 'guard', 1.9, .4, 'garde'], ['lourd', 'guard', 2.2, -.4, 'lourd'], ['eclaireur', 'guard', 2.0, .3, 'eclaireur'], ['drone', 'drone', 2.6, .4], ['tourelle', 'turret', 2.4, .5]]) {
+    const c = await p.evaluate(`(() => { const t = ${f(kind, v)}; if (!t) return null; const y = t.yaw + ${a}, u = t.kind === 'drone' ? -1.5 : .1; TH.player.health = 1e6; for (const m of TH.actors.list) if (m.kind !== 'ghost' && m.kind !== 'target') m.freeze?.(.4); return [t.pos.x - Math.sin(y) * ${d}, t.pos.y + u, t.pos.z - Math.cos(y) * ${d}]; })()`); if (!c) { console.log('absent', n); continue; }
+    await place(p, c, await p.evaluate(`(() => { const t = ${f(kind, v)}; return [t.pos.x, t.pos.y + ({ drone: 0, turret: .9 }[t.kind] ?? 1.35), t.pos.z]; })()`)); await p.snap('a-' + n); }
+  // un combat complet : tirs du joueur, morts, sans erreur
+  console.log(await p.evaluate(() => { const A = TH.actors, P = TH.player, out = {}; let ms = 0, mx = 0; for (const a of A.list.filter(x => ['guard', 'drone', 'turret', 'ghost'].includes(x.kind))) { const d = a.pos.clone().sub(P.pos).normalize(), pt = (a.chestPos ?? a.pos).clone(); a.hit(20, { dir: d, part: 'body', point: pt, weapon: 'carabine', by: 'player' }); for (let i = 0; i < 6; i++) TH.step(1 / 60, false); a.hit(900, { dir: d, part: 'body', point: pt, weapon: 'rail', by: 'player' }); for (let i = 0; i < 40; i++) { const t = performance.now(); TH.actors.update(1 / 60); const e = performance.now() - t; ms += e; mx = Math.max(mx, e); } out[a.variant ?? a.kind] = a.alive; } return JSON.stringify({ out, max: mx.toFixed(1) }); })); await p.snap('a-apres'); };

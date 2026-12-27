@@ -1,17 +1,19 @@
-import { NOISE } from './glsl.js';
+import { NOISE } from './glsl.js'; import { MOBILES } from './passes.js';
 export const FS_VERT = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+/** Passe principale : l'exposition mesurée est lue une fois par sommet. */
+export const EXP_VERT = 'varying vec2 vUv;varying float vAuto;uniform sampler2D tExpo;void main(){vUv=uv;vAuto=texture2D(tExpo,vec2(.5)).r;gl_Position=vec4(position.xy,0.,1.);}';
 export const COPY = 'varying vec2 vUv;uniform sampler2D tA;void main(){gl_FragColor=vec4(texture2D(tA,vUv).rgb,1.);}';
 
-/** Lumière diffusée : marche dans la carte d'ombre du soleil + rayons radiaux autour du disque visible. Quart de résolution. */
+/** Lumière diffusée : marche dans les deux cascades de la carte d'ombre du soleil, halo des lampes proches (intégrale exacte le long du rayon) et rayons radiaux autour du disque visible. Quart de résolution, bruit lissé par le temps. */
 export const VOLUME = /* glsl */`
-varying vec2 vUv;uniform sampler2D tDepth;uniform mat4 uInvVP,uShadowM;uniform vec3 uCam,uSunDir,uSunCol;uniform vec4 uSunUv;uniform vec2 uVol;uniform float uSeed,uBaseY;
+varying vec2 vUv;uniform sampler2D tDepth;uniform mat4 uInvVP,uShadowM[2];uniform vec4 uCasc[2],uLampP[8],uLampC[8];uniform vec3 uCam,uAv,uSunDir,uSunCol;uniform vec4 uSunUv;uniform vec3 uVol;uniform float uSeed,uBaseY,uT;
 #ifdef SHADOW
 #ifdef SHADOW_CMP
 uniform highp sampler2DShadow tShadow;
 #else
 uniform sampler2D tShadow;
 #endif
-float lit(vec3 p){vec4 c=uShadowM*vec4(p,1.);c.xyz/=c.w;if(any(lessThan(c.xyz,vec3(0.)))||any(greaterThan(c.xyz,vec3(1.))))return 1.;
+float lit(vec3 p){float z=dot(p-uCam,uAv);if(z>=uCasc[1].y)return .8;vec4 c=(z<uCasc[0].y?uShadowM[0]:uShadowM[1])*vec4(p,1.);c.xyz/=c.w;if(any(lessThan(c.xyz,vec3(0.)))||any(greaterThan(c.xyz,vec3(1.))))return 1.;
 #ifdef SHADOW_CMP
  return texture(tShadow,c.xyz);
 #else
@@ -20,17 +22,47 @@ float lit(vec3 p){vec4 c=uShadowM*vec4(p,1.);c.xyz/=c.w;if(any(lessThan(c.xyz,ve
 }
 #endif
 float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+#ifdef BANCS
+float bancs(vec3 p){vec2 q=p.xz*.052+vec2(uT*.045,uT*.02);float a=sin(q.x+1.7*sin(q.y*.83+p.y*.11))*sin(q.y*1.13+1.3*sin(q.x*.71-uT*.03)),b=sin(q.x*2.9+p.y*.34+uT*.07)*sin(q.y*3.3-p.y*.21);return .35+1.3*smoothstep(-.55,.75,a+.45*b);}
+#else
+#define bancs(p) 1.
+#endif
 void main(){
   float d=texture2D(tDepth,vUv).x;vec4 w=uInvVP*vec4(vUv*2.-1.,d*2.-1.,1.);vec3 r=w.xyz/w.w-uCam;float L=length(r);r/=L;
   float mu=dot(r,uSunDir),g=.72,ph=(1.-g*g)/pow(1.+g*g-2.*g*mu,1.5)*.08+.03;float j=ign(gl_FragCoord.xy+uSeed*5.588);vec3 c=vec3(0.);
   #ifdef SHADOW
-  float M=min(L,85.),acc=0.,prev=0.;
-  for(int i=0;i<STEPS;i++){float t=(float(i)+j)/float(STEPS);t=t*t*M;vec3 p=uCam+r*t;float rho=uVol.x*exp(-max(p.y-uBaseY,0.)*.035);acc+=rho*lit(p)*(t-prev)*exp(-t*uVol.x*.8);prev=t;}
+  float M=min(L,120.),acc=0.,prev=0.;
+  for(int i=0;i<STEPS;i++){float t=(float(i)+j)/float(STEPS);t=t*t*M;vec3 p=uCam+r*t;float rho=uVol.x*exp(-max(p.y-uBaseY,0.)*.035)*bancs(p);acc+=rho*lit(p)*(t-prev)*exp(-t*uVol.x*.8);prev=t;}
   c+=uSunCol*acc*ph;
   #endif
+  for(int i=0;i<8;i++){vec4 l=uLampC[i];if(l.a<=0.)continue;vec3 q=uLampP[i].xyz-uCam;float b=dot(q,r),h=sqrt(max(dot(q,q)-b*b,.02)),R=uLampP[i].w;if(h>R)continue;float e=1.-h/R;c+=l.rgb*uVol.z*(atan((min(L,60.)-b)/h)+atan(b/h))/h*e*e;}
   if(uSunUv.z>0.){vec2 dl=(uSunUv.xy-vUv)/14.;vec2 u=vUv+dl*j;float s=0.,wt=1.;for(int i=0;i<14;i++){float k=step(.99999,texture2D(tDepth,clamp(u,0.,1.)).x);vec2 q=(u-uSunUv.xy)*vec2(uSunUv.w,1.);s+=k*wt*exp(-dot(q,q)*14.);wt*=.93;u+=dl;}c+=uSunCol*s*uVol.y*uSunUv.z*.045;}
   gl_FragColor=vec4(min(c,vec3(8.)),1.);
 }`;
+
+/** Reflets en espace écran des sols mouillés, demi-résolution. 1 - alpha de la scène = part de miroir écrite par le sol. Sortie prémultipliée. */
+export const MIRROR = /* glsl */`
+varying vec2 vUv;uniform sampler2D tA,tDepth;uniform mat4 uInvVP,uVP;uniform vec3 uCam;uniform vec2 uClip;uniform float uSeed,uT;
+${NOISE}
+float lz(float d){float z=d*2.-1.;return 2.*uClip.x*uClip.y/(uClip.y+uClip.x-z*(uClip.y-uClip.x));}
+float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+void main(){
+  gl_FragColor=vec4(0.);float m=1.-texture2D(tA,vUv).a;if(m<.03)return;float d=texture2D(tDepth,vUv).x;if(d>.99999)return;
+  vec4 q=uInvVP*vec4(vUv*2.-1.,d*2.-1.,1.);vec3 p=q.xyz/q.w,V=p-uCam;float L=length(V);V/=L;float j=ign(gl_FragCoord.xy+uSeed*5.588);
+  vec2 w=vec2(vn(p.xz*5.+uT*1.7),vn(p.zx*5.-uT*1.5+9.))-.5;vec3 N=normalize(vec3(w.x*.05,1.,w.y*.05)+vec3(j-.5,0.,fract(j*7.31)-.5)*.10*(1.-m));
+  vec3 R=reflect(V,N);R.y=max(R.y,.015);float F=.05+.95*pow(1.-clamp(dot(-V,N),0.,1.),3.2);
+  vec4 a=uVP*vec4(p+vec3(0.,.015+L*.0008,0.),1.),b=uVP*vec4(R,0.);float k=pow(420.,1./float(STEPS)),t=.16*mix(1.,k,j),t0=0.;vec2 uv=vUv;float ok=0.;
+  for(int i=0;i<STEPS;i++){vec4 c=a+b*t;if(c.w<=.05)break;uv=c.xy/c.w*.5+.5;if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.)break;float z=lz(texture2D(tDepth,uv).x),e=c.w-z;
+    if(e>0.){if(e<max(.35,(t-t0)*1.4)){float lo=t0,hi=t;for(int n=0;n<5;n++){float x=.5*(lo+hi);vec4 g=a+b*x;vec2 u=g.xy/g.w*.5+.5;if(g.w>lz(texture2D(tDepth,u).x)){hi=x;uv=u;}else lo=x;}ok=1.;}break;}
+    t0=t;t*=k;}
+  if(ok<.5)return;vec2 ed=smoothstep(vec2(0.),vec2(.10,.12),min(uv,1.-uv));ok*=ed.x*ed.y*(1.-smoothstep(40.,65.,t));
+  vec3 c=min(texture2D(tA,uv).rgb,vec3(24.));if(!(c.r+c.g+c.b<1e4))return;float o=ok*F*m;gl_FragColor=vec4(c*o,o);
+}`;
+/** Œil : luminance moyenne (logarithme, centre pondéré) lue dans le plus petit étage du halo, puis adaptation lente. Un seul pixel. */
+export const EXPO = /* glsl */`
+varying vec2 vUv;uniform sampler2D tA,tB;uniform vec4 uEye;uniform float uRate;
+void main(){float s=0.,W=0.;for(int j=0;j<4;j++)for(int i=0;i<5;i++){vec2 u=(vec2(i,j)+.5)/vec2(5.,4.);vec2 d=u-vec2(.5,.45);float k=exp(-dot(d,d)*3.);s+=k*log(clamp(dot(texture2D(tA,u).rgb,vec3(.2126,.7152,.0722)),.0005,6.));W+=k;}
+ float a=exp(s/W),g=clamp(pow(uEye.x/a,uEye.y),uEye.z,uEye.w);gl_FragColor=vec4(mix(texture2D(tB,vec2(.5)).r,g,uRate),a,0.,1.);}`;
 
 export const DOWN = /* glsl */`
 varying vec2 vUv;uniform sampler2D tA;uniform vec2 uPx;
@@ -53,11 +85,11 @@ void main(){vec3 c=texture2D(tA,vUv).rgb*4.;vec2 o=uPx;c+=(texture2D(tA,vUv+vec2
 
 /** Passe principale : distorsions, flou de mouvement, aberration, bloom, volumétrie, états du joueur, étalonnage, AgX. */
 export const UBER = /* glsl */`
-varying vec2 vUv;uniform sampler2D tScene,tDepth,tVmDepth,tBloom,tVol;uniform vec2 uRes;uniform float uAsp,uT,uExp;uniform mat4 uInvVP,uPrevVP;
-uniform float uMB,uBloom,uCA,uVolOn;uniform vec4 uShock[6];uniform vec2 uShockW[6];uniform vec4 uHeat[4];uniform vec4 uFrac;uniform float uFracAge;
+varying vec2 vUv;varying float vAuto;uniform sampler2D tScene,tDepth,tVmDepth,tBloom,tFlou;uniform vec2 uRes;uniform float uAsp,uT,uExp;uniform mat4 uInvVP,uPrevVP;
+uniform float uMB,uBloom,uCA,uFlouOn;uniform vec4 uShock[6];uniform vec2 uShockW[6];uniform vec4 uHeat[4];uniform vec4 uFrac;uniform float uFracAge;
 uniform float uHealth,uFocus,uSpeed,uGlitch,uRewind,uScope,uDanger,uHush,uSoftFx;
-uniform vec3 uLift,uGamma,uGain,uTint;uniform vec2 uSat,uClip;uniform float uVig;
-float lz(float d){float z=d*2.-1.;return 2.*uClip.x*uClip.y/(uClip.y+uClip.x-z*(uClip.y-uClip.x));}
+uniform vec3 uLift,uGamma,uGain,uTint;uniform vec2 uSat;uniform float uVig;
+${MOBILES}
 ${NOISE}
 vec3 agxC(vec3 x){vec3 a=x*x,b=a*a;return 15.5*b*a-40.14*b*x+31.96*b-6.868*a*x+.4298*a+.1191*x-.00232;}
 /** AgX (Troy Sobotka), matrices Rec.2020 comme three.js, avec un léger renfort de contraste et de saturation. */
@@ -67,7 +99,7 @@ vec3 agx(vec3 c){
   const mat3 I=mat3(vec3(.856627153315983,.137318972929847,.11189821299995),vec3(.0951212405381588,.761241990602591,.0767994186031903),vec3(.0482516061458583,.101439036467562,.811302368396859));
   const mat3 O=mat3(vec3(1.1271005818144368,-.1413297634984383,-.14132976349843826),vec3(-.11060664309660323,1.157823702216272,-.11060664309660294),vec3(-.016493938717834573,-.016493938717834257,1.2519364065950405));
   c=I*(S*c);c=clamp((log2(max(c,1e-10))+12.47393)/(4.026069+12.47393),0.,1.);c=agxC(c);
-  float l=dot(c,vec3(.2126,.7152,.0722));c=pow(max(c,0.),vec3(1.22));c=l+(c-l)*1.32; // allure « punchy » modérée
+  float l=dot(c,vec3(.2126,.7152,.0722));c=pow(max(c,0.),vec3(1.12));c=l+(c-l)*1.24; // contraste et couleur rendus avec mesure
   c=O*c;c=pow(max(c,0.),vec3(2.2));return clamp(T*c,0.,1.);}
 vec3 oetf(vec3 c){return mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c));}
 void main(){
@@ -87,7 +119,7 @@ void main(){
   if(uScope>0.){float r=length(cc);uv=mix(uv,.5+(uv-.5)*(1.-.035*uScope*smoothstep(.2,.47,r)*r*2.),1.);float ed=smoothstep(.435,.462,r);dark*=1.-uScope*ed;ca+=uScope*.010*smoothstep(.28,.46,r);addc+=uScope*vec3(.10,.16,.18)*exp(-pow((r-.438)*140.,2.));}
   uv=clamp(uv,.0005,.9995);
   vec2 vel=vec2(0.);
-  if(uMB>0.&&vm<.5){float d=texture2D(tDepth,uv).x;vec4 w=uInvVP*vec4(uv*2.-1.,d*2.-1.,1.);vec4 q=uPrevVP*vec4(w.xyz/w.w,1.);if(q.w>0.){vel=(uv-(q.xy/q.w*.5+.5))*uMB;float l=length(vel);vel*=min(1.,.032/max(l,1e-5));}}
+  if(uMB>0.&&vm<.5){float d=texture2D(tDepth,uv).x;vec4 w=uInvVP*vec4(uv*2.-1.,d*2.-1.,1.);vec3 wp=w.xyz/w.w;float dd;wp-=bouge(wp,dd);vec4 q=uPrevVP*vec4(wp,1.);if(q.w>0.){vel=(uv-(q.xy/q.w*.5+.5))*uMB;float l=length(vel);vel*=min(1.,.032/max(l,1e-5));}}
   vec2 rad=(uv-.5);vel+=rad*(uSpeed*.075*smoothstep(.10,.75,length(cc))+uRewind*.05*rr)*(1.-vm);vec2 cad=rad*ca*2.;
   vec3 c;
   #if TAPS>1
@@ -97,13 +129,15 @@ void main(){
   #else
   c=vec3(texture2D(tScene,uv-cad*.5).r,texture2D(tScene,uv).g,texture2D(tScene,uv+cad*.5).b);
   #endif
+  if(uFlouOn>0.){vec4 f=texture2D(tFlou,uv);c=mix(c,f.rgb,smoothstep(.04,.45,f.a)*uFlouOn);}
   if(!(c.r+c.g+c.b<1e6))c=vec3(0.);
   vec3 bl=texture2D(tBloom,uv).rgb;c=mix(c,bl,uBloom*(1.+uFocus*.4+uHush*.6));
-  if(uVolOn>0.){vec2 q4=4./uRes,g=(floor(uv/q4-.5)+.5)*q4;vec2 f=(uv-g)/q4;float z0=lz(texture2D(tDepth,uv).x),ws=0.;vec3 v=vec3(0.); // agrandissement guidé par la profondeur : pas de halo sur les arêtes
-    for(int i=0;i<9;i++){vec2 k=vec2(mod(float(i),3.),floor(float(i)/3.))-.5;vec2 p=g+(k-vec2(.5)+vec2(.0))*q4;vec2 d2=(k-.5)-f;float z=lz(texture2D(tDepth,p).x);float w=exp(-dot(d2,d2)*.9)/(.02+abs(z-z0)/z0);v+=texture2D(tVol,p).rgb*w;ws+=w;}c+=v/ws*(1.-vm*.7)*mix(.03,1.,texture2D(tScene,uv).a);}
+  #if TAPS>5
+  {float lb=dot(bl,vec3(.3,.5,.2))*uExp*vAuto;if(lb>.45){vec2 g=vUv*asp*7.,n=floor(g),o=h22(n+3.);float r=.08+.30*o.x*o.y,e=length(fract(g)-.5-(o-.5)*.45);float di=smoothstep(r,r*.55,e)*step(.55,h12(n+9.))*.7;g=vUv*asp*23.+4.;n=floor(g);o=h22(n);di+=smoothstep(.16*o.x+.03,.0,length(fract(g)-.5-(o-.5)*.6))*step(.7,o.y)*.6;di+=vn(vUv*asp*vec2(5.,2.)+vn(vUv*asp*9.)*2.)*.30;c+=bl*di*smoothstep(.45,3.,lb)*.10;}} // poussière sur l'objectif, seulement face à une lumière forte
+  #endif
   c+=addc*.8/max(uExp,.05)*.7;
   // étalonnage en lumière linéaire, avant la courbe
-  c*=uExp*uTint;float lu=dot(c,vec3(.2126,.7152,.0722));
+  c*=uExp*vAuto*uTint;float lu=dot(c,vec3(.2126,.7152,.0722));
   float sat=1.-.74*uFocus-.55*uHealth-.45*uHush-.65*uRewind;vec3 g=mix(vec3(lu),c,sat*uSat.x);
   g=mix(g,g*vec3(.62,.93,1.30),clamp(uFocus*.9+uRewind*.9+gl*.35,0.,1.));g=max(g,0.);
   g=.18*pow(g/.18+1e-5,vec3(uSat.y+.10*uFocus+.14*uHush+.1*uHealth));

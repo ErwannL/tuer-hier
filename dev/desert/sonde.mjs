@@ -1,0 +1,3 @@
+// Hauteurs des surfaces à la verticale de points : node dev/desert/sonde.mjs x,z x,z,yhaut …
+const pts = process.argv.slice(2); process.argv.splice(2, 99, 'sables'); const { monde } = await import('./monde.mjs'); const W = await monde('sables');
+for (const p of pts) { const [x, z, y0 = 60] = p.split(',').map(Number), L = []; let y = y0; for (let i = 0; i < 9; i++) { const g = W.ground(x, z, y); if (g === null) { y -= 60; if (y < -40) break; continue; } L.push(g.toFixed(2)); y = g - .12; } console.log(p, L.join(' ')); }

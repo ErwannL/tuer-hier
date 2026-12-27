@@ -1,6 +1,6 @@
 # TUER HIER
 
-Jeu d'action 3D à la première personne, dans le navigateur. Tue la cible, puis recommence depuis un autre point de la carte, plus vite que tes propres fantômes. Cinq époques, une carrière de vingt boucles, une boucle infinie, et le multijoueur jusqu'à 8 par salon.
+Jeu d'action 3D à la première personne, dans le navigateur. Tue la cible, puis recommence depuis un autre point de la carte, plus vite que tes propres fantômes. Trois cartes, neuf époques, une carrière de neuf chapitres et trente-six boucles, une boucle infinie, et le multijoueur jusqu'à 8 par salon.
 
 En ligne : https://games.unicorn-geological.ts.net:10000/tuer-hier/
 
@@ -20,9 +20,9 @@ npm start                # http://127.0.0.1:8080/tuer-hier/
 
 | Commande | Ce qu'elle vérifie | Durée |
 |---|---|---|
-| `node --test` | réseau, serveur, mouvements, collisions | 2 min |
+| `node --test` | réseau, serveur, mouvements, collisions, missions, décor | 2 min |
 | `node tools/livrer.mjs` puis `node tools/controle.mjs` | le dossier livré est complet, sûr, et son serveur répond (à faire après la construction) | 5 s |
-| `node dev/level/verify.mjs nuit` | trajets, rondes, lignes de tir et postes d'une époque : `nuit`, `crepuscule`, `zenith`, `neige`, `aube` (sans nom : les cinq) | 3 à 4 min par époque |
+| `node dev/level/verify.mjs nuit` | trajets, rondes, lignes de tir et postes d'une époque de l'Institut : `nuit`, `crepuscule`, `zenith`, `neige`, `aube` (sans nom : les cinq) | 3 à 4 min par époque |
 | `node tools/essai.mjs dev/jeu/carriere.mjs` | le vrai jeu dans un vrai navigateur, images dans `shots/jeu/` (demande `npm i -g playwright` et `playwright install chromium`) | une dizaine de minutes |
 
 GitHub lance les deux premiers à chaque envoi, et le troisième quand `src/level` ou `src/world` change.

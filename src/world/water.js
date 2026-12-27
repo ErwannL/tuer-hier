@@ -4,8 +4,8 @@ import { U, GLSL_HEIGHT, fogU } from './shared.js';
 import { LAKE, MAP } from './layout.js';
 
 export function buildWater() {
-  const cube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-  const u = { ...fogU(), uTime: U.uTime, uNoise: U.uNoise, uHeight: U.uHeight, uSun: U.uSunDir, uSunCol: U.uSunCol, uWet: U.uWet, uFlash: U.uFlash, uWind: U.uWind, uCube: { value: cube.texture }, uDeep: { value: new THREE.Vector3() }, uRough: { value: 1 }, uIce: { value: 0 }, uAmb: { value: new THREE.Vector3() } };
+  const cube = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const u = { ...fogU(), uTime: U.uTime, uNoise: U.uNoise, uHeight: U.uHeight, uMonde: U.uMonde, uSun: U.uSunDir, uSunCol: U.uSunCol, uWet: U.uWet, uFlash: U.uFlash, uWind: U.uWind, uCube: { value: cube.texture }, uDeep: { value: new THREE.Vector3() }, uRough: { value: 1 }, uIce: { value: 0 }, uAmb: { value: new THREE.Vector3() } };
   const mat = new THREE.ShaderMaterial({ uniforms: u, transparent: true, fog: true, depthWrite: true,
     vertexShader: `varying vec3 vW;\n#include <fog_pars_vertex>\nvoid main() { vec4 w = modelMatrix * vec4( position, 1.0 ); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}`,
     fragmentShader: /* glsl */`
@@ -18,7 +18,7 @@ export function buildWater() {
         vec3 V = cameraPosition - vW; float d = length( V ); V /= d; vec2 p = vW.xz, wd = normalize( uWind.xz );
         float t = uTime * 0.012; float dep = max( 0.0, - groundY( p ) ); if ( max( abs( p.x ), abs( p.y ) ) > 239.5 ) dep = 9.0;
         float gust = texture2D( uNoise, p * 0.006 - wd * t * 0.8 ).g;
-        vec2 n = wv( p * 0.021 + wd * t, 1.5 ) + wv( p * 0.055 - wd.yx * t * 1.6, 1.2 ) + wv( p * 0.17 + wd * t * 4.0 + 0.3, 0.8 ) * ( 1.0 - smoothstep( 60.0, 200.0, d ) ) + wv( p * 0.45 - t * 6.0, 0.5 ) * ( 1.0 - smoothstep( 12.0, 50.0, d ) );
+        vec2 n = wv( p * 0.021 + wd * t, 1.5 ) + wv( p * 0.055 - wd.yx * t * 1.6, 1.2 ) + wv( p * 0.17 + wd * t * 4.0 + 0.3, 0.8 ) * ( 1.0 - smoothstep( 60.0, 200.0, d ) ) + wv( p * 0.45 - t * 6.0, 0.55 ) * ( 1.0 - smoothstep( 12.0, 60.0, d ) ) + ( wv( p * vec2( 1.1, 1.4 ) + wd * t * 14.0, 0.42 ) + wv( p.yx * 2.3 - wd * t * 19.0, 0.26 ) ) * ( 1.0 - smoothstep( 5.0, 30.0, d ) ); // clapot de près
         n *= uRough * ( 0.35 + 1.1 * gust ) * ( 1.0 - 0.65 * smoothstep( 40.0, 300.0, d ) );
         if ( uWet > 0.5 && d < 45.0 ) { vec2 q = p * 1.6; for ( int k = 0; k < 2; k++ ) { vec2 c = floor( q ), f = fract( q ) - 0.5; float h = fract( sin( dot( c, vec2( 12.99, 78.2 ) ) + float( k ) ) * 43758.5 ), ph = fract( uTime * 1.1 + h ), l = length( f ) - ph * 0.5; n += normalize( f + 1e-4 ) * sin( l * 45.0 ) * smoothstep( 0.1, 0.0, abs( l ) ) * ( 1.0 - ph ) * 0.16 * ( 1.0 - d / 45.0 ); q = q * 1.37 + 5.3; } }
         // glace : plaques claires séparées de chenaux d'eau noire
@@ -30,7 +30,7 @@ export function buildWater() {
         float ro = mix( 0.12 + 0.1 * uRough, 0.4, ice ), F = 0.02 + 0.98 * pow( 1.0 - max( dot( N, V ), 0.0 ), 5.0 ); F = min( F, 0.85 ); F = mix( F, F * 0.35, ice );
         vec3 refl = textureLod( uCube, R, ro * 6.0 + smoothstep( 80.0, 300.0, d ) ).rgb * ( 1.0 + uFlash * 3.0 );
         vec3 H = normalize( V + uSun ); float nh = max( dot( N, H ), 0.0 ), sp = pow( nh, mix( 420.0, 60.0, max( ice, smoothstep( 50.0, 300.0, d ) * 0.8 ) ) );
-        float lit = max( uSun.y, 0.0 ); vec3 body = uDeep * ( uAmb + uSunCol * lit * 0.2 ); body = mix( body * 1.0 + vec3( 0.035, 0.05, 0.04 ) * ( uAmb + uSunCol * lit * 0.2 ), body, smoothstep( 0.0, 3.2, dep ) );
+        float lit = max( uSun.y, 0.0 ); vec3 body = uDeep * ( uAmb + uSunCol * lit * 0.2 ); body = mix( body * 1.0 + vec3( 0.040, 0.046, 0.034 ) * ( uAmb + uSunCol * lit * 0.2 ), body, smoothstep( 0.0, 3.2, dep ) );
         body = mix( body, iceC * ( uAmb * 1.25 + uSunCol * lit * 0.32 ), ice );
         vec3 c = mix( body, refl, F ) + uSunCol * sp * mix( 1.6, 0.12, ice );
         float foam = smoothstep( 0.28, 0.0, dep + ( texture2D( uNoise, p * 0.4 + t * 3.0 ).r - 0.5 ) * 0.35 + 0.05 * sin( uTime * 1.2 + p.x * 0.6 ) ) * ( 1.0 - ice ); c = mix( c, ( uAmb + uSunCol * lit * 0.3 ) * 0.7, foam * 0.4 );

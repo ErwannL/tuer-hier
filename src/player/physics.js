@@ -73,8 +73,8 @@ export function createBody(o = {}) {
   };
 }
 
-export function createPhysics() {
-  let bvh = null, vObj = null, objects = [], movers = [], tick = 0, lastT = null;
+export function createPhysics(ctx) {
+  let mondes = [], movers = [], tick = 0, lastT = null;
   let T = new Float32Array(1024 * TS), n = 0, movBase = 0;
   const box = new THREE.Box3(), ray = new THREE.Ray(), m4 = new THREE.Matrix4(), v = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), q = new THREE.Quaternion(), m3 = new THREE.Matrix3();
   const planes = new Float32Array(15); let np = 0;
@@ -87,24 +87,35 @@ export function createPhysics() {
     T[o] = ax; T[o + 1] = ay; T[o + 2] = az; T[o + 3] = bx; T[o + 4] = by; T[o + 5] = bz; T[o + 6] = cx; T[o + 7] = cy; T[o + 8] = cz; T[o + 9] = nx; T[o + 10] = ny; T[o + 11] = nz;
     T[o + 12] = Math.min(ax, bx, cx); T[o + 13] = Math.min(ay, by, cy); T[o + 14] = Math.min(az, bz, cz); T[o + 15] = Math.max(ax, bx, cx); T[o + 16] = Math.max(ay, by, cy); T[o + 17] = Math.max(az, bz, cz); T[o + 18] = tag; n++;
   }
-  const cast = {
+  // mondes : le décor naturel et le bâti, chacun son arbre : { bvh, vObj (objet de chaque sommet), objects, a, b (premier et dernier numéro de triangle, continus d'un monde à l'autre) }
+  let base = 0; const cast = {
     intersectsBounds: b => b.intersectsBox(box),
     intersectsTriangle: (t, i) => {
       const { a, b, c } = t;
       if (Math.max(a.x, b.x, c.x) < box.min.x || Math.min(a.x, b.x, c.x) > box.max.x || Math.max(a.y, b.y, c.y) < box.min.y || Math.min(a.y, b.y, c.y) > box.max.y || Math.max(a.z, b.z, c.z) < box.min.z || Math.min(a.z, b.z, c.z) > box.max.z) return false;
-      push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, i); return false;
+      push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, base + i); return false;
     },
   };
   const FACES = [[0, 1, 3, 2], [4, 6, 7, 5], [0, 4, 5, 1], [2, 3, 7, 6], [0, 2, 6, 4], [1, 5, 7, 3]];
   /** Recueille les triangles (statiques puis movers) qui touchent `box`. */
   function gather() {
-    n = 0; if (bvh) bvh.shapecast(cast); movBase = n;
+    n = 0; for (let i = 0; i < mondes.length; i++) { base = mondes[i].a; mondes[i].bvh.shapecast(cast); } movBase = n;
     for (let i = 0; i < movers.length; i++) {
-      const m = movers[i]; if (!m.box.intersectsBox(box)) continue; const c = m.corners;
+      const m = movers[i]; if (garde && (m.src.engin || m.src.corps) || m.src.off || !m.box.intersectsBox(box)) continue; const c = m.corners;
       for (const f of FACES) { const a = f[0] * 3, b = f[1] * 3, d = f[2] * 3, e = f[3] * 3; push(c[a], c[a + 1], c[a + 2], c[b], c[b + 1], c[b + 2], c[d], c[d + 1], c[d + 2], i); push(c[a], c[a + 1], c[a + 2], c[d], c[d + 1], c[d + 2], c[e], c[e + 1], c[e + 2], i); }
     }
   }
-  const info = tag => objects[vObj[bvh.geometry.index.array[tag * 3]]];
+  // ---------- véhicules : boîtes mobiles ajoutées aux movers du niveau (src/vehicles), et contacts des coques
+  let garde = null; const tas = { n: 0, L: Array.from({ length: 4 }, () => ({ x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, d: 0, surface: '', mv: null })) };
+  /** Points de contact d'une boule avec les triangles déjà recueillis : le plus profond d'abord, puis ceux dont la normale diffère franchement. */
+  function boule(x, y, z, r) {
+    tas.n = 0; for (let i = 0; i < n; i++) {
+      const o = i * TS; if (T[o + 12] > x + r || T[o + 15] < x - r || T[o + 14] > z + r || T[o + 17] < z - r || T[o + 13] > y + r || T[o + 16] < y - r) continue;
+      pointTri(T, o, x, y, z); let nx = x - qx, ny = y - qy, nz = z - qz, l = Math.hypot(nx, ny, nz); if (l >= r) continue; if (l > 1e-4) { nx /= l; ny /= l; nz /= l; } else { nx = T[o + 9]; ny = T[o + 10]; nz = T[o + 11]; l = 0; }
+      const d = r - l; let k = 0; for (; k < tas.n; k++) { const c = tas.L[k]; if (c.nx * nx + c.ny * ny + c.nz * nz > .8) break; } if (k < tas.n && tas.L[k].d >= d || k >= 4) continue; const c = tas.L[k]; c.x = qx; c.y = qy; c.z = qz; c.nx = nx; c.ny = ny; c.nz = nz; c.d = d; const tag = T[o + 18]; c.mv = i >= movBase ? movers[tag] : null; c.surface = c.mv ? c.mv.src.surface ?? 'metal' : info(tag).surface; if (k === tas.n) tas.n++;
+    } return tas;
+  }
+  const info = tag => { let i = 0; while (tag >= mondes[i].b) i++; const M = mondes[i]; return M.objects[M.vObj[M.bvh.geometry.index.array[(tag - M.a) * 3]]]; };
   function placeMover(m, t) {
     m.src.at(t, m.pos, m.quat); m.mat.compose(m.pos, m.quat, v.set(1, 1, 1)); m.box.makeEmpty();
     const [sx, sy, sz] = m.src.size;
@@ -189,33 +200,53 @@ export function createPhysics() {
   }
   function setGround(b, i) { const tag = T[i * TS + 18]; if (i >= movBase) { b.mover = movers[tag]; b.surface = b.mover.src.surface ?? 'metal'; } else { b.mover = null; b.surface = info(tag).surface; } }
 
+  function fusionner(meshes) {
+    let nv = 0, ni = 0; const objects = [], items = [];
+    for (const m of meshes) {
+      const g = m.geometry; if (!g?.attributes.position) continue; m.updateWorldMatrix(true, false);
+      const pc = g.attributes.position.count, ic = g.index ? g.index.count : pc, k = m.isInstancedMesh ? m.count : 1; items.push([m, g, pc, ic, k]); nv += pc * k; ni += ic * k;
+    }
+    const P = new Float32Array(nv * 3), I = new Uint32Array(ni), vObj = new Uint32Array(nv); let a = 0, b = 0;
+    for (const [m, g, pc, ic, k] of items) {
+      const id = objects.push({ object: m, surface: m.userData.surface ?? 'concrete', a }) - 1, pa = g.attributes.position, ix = g.index;
+      for (let j = 0; j < k; j++) {
+        if (m.isInstancedMesh) { m.getMatrixAt(j, m4); m4.premultiply(m.matrixWorld); } else m4.copy(m.matrixWorld);
+        for (let i = 0; i < pc; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(m4); P[(a + i) * 3] = v.x; P[(a + i) * 3 + 1] = v.y; P[(a + i) * 3 + 2] = v.z; vObj[a + i] = id; }
+        const flip = m4.determinant() < 0;
+        for (let i = 0; i < ic; i += 3) { const x = ix ? ix.getX(i) : i, y = ix ? ix.getX(i + 1) : i + 1, z = ix ? ix.getX(i + 2) : i + 2; I[b++] = a + x; I[b++] = a + (flip ? z : y); I[b++] = a + (flip ? y : z); }
+        a += pc;
+      }
+    }
+    if (ni) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); mondes = [{ bvh: new MeshBVH(g, { targetLeafSize: 8 }), objects, vObj }]; } else mondes = [];
+  }
   const start = new THREE.Vector3(), v0 = new THREE.Vector3(), prev = new THREE.Vector3(), after = new THREE.Vector3(), va = new THREE.Vector3();
+  const faire = src => ({ src, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), mat: new THREE.Matrix4(), delta: new THREE.Matrix4(), prevInv: new THREE.Matrix4(), vel: new THREE.Vector3(), yaw: 0, corners: new Float32Array(24), box: new THREE.Box3() });
   const api = {
     movers, body: createBody,
-    get triangles() { return bvh ? bvh.geometry.index.count / 3 : 0; },
+    get triangles() { return mondes.at(-1)?.b ?? 0; },
 
-    /** Fusionne les géométries statiques en un seul BVH ; chaque sommet garde l'objet d'origine (donc la surface). InstancedMesh accepté. */
+    /** Fusionne les géométries statiques en un arbre ; chaque sommet garde l'objet d'origine (donc la surface). InstancedMesh accepté. */
     build(meshes = [], movs = []) {
-      let nv = 0, ni = 0; objects = []; const items = [];
-      for (const m of meshes) {
-        const g = m.geometry; if (!g?.attributes.position) continue; m.updateWorldMatrix(true, false);
-        const pc = g.attributes.position.count, ic = g.index ? g.index.count : pc, k = m.isInstancedMesh ? m.count : 1; items.push([m, g, pc, ic, k]); nv += pc * k; ni += ic * k;
-      }
-      const P = new Float32Array(nv * 3), I = new Uint32Array(ni); vObj = new Uint32Array(nv); let a = 0, b = 0;
-      for (const [m, g, pc, ic, k] of items) {
-        const id = objects.push({ object: m, surface: m.userData.surface ?? 'concrete' }) - 1, pa = g.attributes.position, ix = g.index;
-        for (let j = 0; j < k; j++) {
-          if (m.isInstancedMesh) { m.getMatrixAt(j, m4); m4.premultiply(m.matrixWorld); } else m4.copy(m.matrixWorld);
-          for (let i = 0; i < pc; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(m4); P[(a + i) * 3] = v.x; P[(a + i) * 3 + 1] = v.y; P[(a + i) * 3 + 2] = v.z; vObj[a + i] = id; }
-          const flip = m4.determinant() < 0;
-          for (let i = 0; i < ic; i += 3) { const x = ix ? ix.getX(i) : i, y = ix ? ix.getX(i + 1) : i + 1, z = ix ? ix.getX(i + 2) : i + 2; I[b++] = a + x; I[b++] = a + (flip ? z : y); I[b++] = a + (flip ? y : z); }
-          a += pc;
-        }
-      }
-      if (ni) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); bvh = new MeshBVH(g, { targetLeafSize: 8 }); } else bvh = null;
-      movers = movs.map(src => ({ src, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), mat: new THREE.Matrix4(), delta: new THREE.Matrix4(), prevInv: new THREE.Matrix4(), vel: new THREE.Vector3(), yaw: 0, corners: new Float32Array(24), box: new THREE.Box3() }));
-      api.movers = movers; lastT = null; api.update(0); return api;
+      const pret = ctx?.level?.solide; // assemblé d'avance par solide.js
+      if (pret && pret.n === meshes.length && pret.dernier === meshes.at(-1)) mondes = pret.mondes; else fusionner(meshes); let t = 0; for (const M of mondes) { M.a = t; M.b = t += M.bvh.geometry.index.count / 3; }
+      movers = movs.map(faire); api.movers = movers; lastT = null; api.update(0); return api;
     },
+    /** Véhicules : ajoute des boîtes mobiles après build(). src.off : absente pour l'instant ; src.engin : le véhicule ; src.corps : un gros objet arraché (voir level/casse.js), que les véhicules poussent. */
+    ajouter(srcs) { for (const x of srcs) { const m = faire(x); placeMover(m, lastT ?? 0); movers.push(m); } },
+    /** Rayons aveugles aux véhicules (true) ou à un seul (le sien) ; null d'ordinaire. */
+    sans: null,
+    /** Recueille le décor et les plateformes (sans les véhicules) dans la boîte, puis contacts(x, y, z, r) y cherche les appuis. */
+    recueille(x0, y0, z0, x1, y1, z1) { box.min.set(x0, y0, z0); box.max.set(x1, y1, z1); garde = true; gather(); garde = null; return n; }, contacts: boule,
+
+    /** Boîtes mobiles d'une mission (tram, camion) : posées au départ, retirées à la fin. src : { size, surface, at(t, pos, quat) }. */
+    ajoute(src) { api.ajouter([src]); },
+    retire(src) { const i = movers.findIndex(m => m.src === src); if (i >= 0) movers.splice(i, 1); },
+
+    /** Sommets de collision [s, s + n[ de ce maillage, dans le repère du monde. */
+    sommets(mesh, s, n) { for (const M of mondes) { const o = M.objects.find(o => o.object === mesh); if (o) return M.bvh.geometry.attributes.position.array.slice((o.a + s) * 3, (o.a + s + n) * 3); } return null; },
+    /** Objet cassé : les triangles des sommets [s, s + n[ de ce maillage de collision s'annulent. Rend de quoi les remettre (restaure), ou null. */
+    efface(mesh, s, n) { for (const M of mondes) { const o = M.objects.find(o => o.object === mesh); if (!o) continue; const P = M.bvh.geometry.attributes.position.array, a = (o.a + s) * 3, garde = P.slice(a, a + n * 3); for (let i = a; i < a + n * 3; i += 3) { P[i] = P[a]; P[i + 1] = P[a + 1]; P[i + 2] = P[a + 2]; } return { P, a, garde }; } return null; },
+    restaure(x) { x.P.set(x.garde, x.a); },
 
     /** Place les movers au chrono t. À appeler une fois par image, avant player.update. */
     update(t) {
@@ -294,11 +325,11 @@ export function createPhysics() {
 
     /** Premier obstacle le long du rayon (statique et movers). out facultatif, réutilisé. dir doit être normé. */
     raycast(origin, dir, max = 500, out) {
-      let dist = max, hit = null, mover = null;
+      let dist = max, hit = null, mover = null, tag = 0;
       ray.origin.copy(origin); ray.direction.copy(dir);
-      if (bvh) { hit = bvh.raycastFirst(ray, THREE.DoubleSide, 0, max); if (hit) { dist = hit.distance; v3.copy(hit.face.normal); } }
+      for (let i = 0; i < mondes.length; i++) { const h = mondes[i].bvh.raycastFirst(ray, THREE.DoubleSide, 0, dist); if (h && h.distance < dist + 1e-9) { hit = h; dist = h.distance; tag = mondes[i].a + h.faceIndex; v3.copy(h.face.normal); } }
       for (let i = 0; i < movers.length; i++) {
-        const m = movers[i]; if (!ray.intersectsBox(m.box)) continue;
+        const m = movers[i]; if (m.src.off || api.sans && (m.src.corps && api.sans === true || m.src.engin && (api.sans === true || m.src.engin === api.sans)) || !ray.intersectsBox(m.box)) continue;
         q.copy(m.quat).invert(); v.copy(origin).sub(m.pos).applyQuaternion(q); v2.copy(dir).applyQuaternion(q); const s = m.src.size;
         let t0 = 0, t1 = dist, ax = -1, sg = 0, ok = true;
         for (let k = 0; k < 3; k++) {
@@ -310,13 +341,13 @@ export function createPhysics() {
       if (!hit && !mover) return null;
       out ??= { point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0, surface: '', object: null, mover: null };
       out.distance = dist; out.point.copy(origin).addScaledVector(dir, dist); out.normal.copy(v3); if (out.normal.dot(dir) > 0) out.normal.negate();
-      if (mover) { out.surface = mover.src.surface ?? 'metal'; out.object = mover.src.mesh; out.mover = mover.src; } else { const o = info(hit.faceIndex); out.surface = o.surface; out.object = o.object; out.mover = null; }
+      if (mover) { out.surface = mover.src.surface ?? 'metal'; out.object = mover.src.mesh; out.mover = mover.src; } else { const o = info(tag); out.surface = o.surface; out.object = o.object; out.mover = null; }
       return out;
     },
-    /** Ligne de vue entre a et b ; le verre ne la coupe pas. */
+    /** Ligne de vue entre a et b ; le verre ne la coupe pas, ni l'objet plein que l'on vise (src.dedans). */
     los(a, b) {
       losD.subVectors(b, a); let left = losD.length(); if (left < 1e-4) return true; losD.divideScalar(left); losO.copy(a);
-      for (let i = 0; i < 6; i++) { const h = api.raycast(losO, losD, left - .02, losH); if (!h) return true; if (h.surface !== 'glass') return false; losO.copy(h.point).addScaledVector(losD, .02); left -= h.distance + .02; if (left <= .02) return true; }
+      for (let i = 0; i < 6; i++) { const h = api.raycast(losO, losD, left - .02, losH); if (!h || h.mover?.dedans?.(b)) return true; if (h.surface !== 'glass') return false; losO.copy(h.point).addScaledVector(losD, .02); left -= h.distance + .02; if (left <= .02) return true; }
       return false;
     },
     /** Hauteur du premier sol sous (x, yFrom, z), ou null. Le détail reste dans physics.groundHit. */

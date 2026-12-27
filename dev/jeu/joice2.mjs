@@ -1,0 +1,19 @@
+// Écarts en direct, défaite serrée, défi du jour, écran Agent, traces condamnées ; chaque écran aux trois tailles.
+import { fige, tailles } from './lib.mjs';
+const ecran = (p, n) => p.waitForFunction(n => document.documentElement.dataset.ecran === n, n);
+export default async ({ open }) => {
+  const p = await open('#essai', () => { if (!localStorage.getItem('tuer-hier.sauvegarde')) localStorage.setItem('tuer-hier.sauvegarde', JSON.stringify({ v: 1, unlocked: [1, 1], cine: ['intro0', 'intro1'], chapters: [], endless: {}, seen: [] })); });
+  await tailles(p, 'k0-titre'); const go = async (c, l) => { await p.evaluate(([c, l]) => { TH.game.startCareer(c, l); }, [c, l]); await ecran(p, 'briefing'); await p.evaluate(() => TH.game.begin()); await p.run(4.3, 20); };
+  /** Court tout droit vers le Noyau, en l'air, à v m/s. */
+  const file = (v, jusqua, fin = 60) => p.evaluate(([v, jusqua, fin]) => { const P = TH.player, L = [], off = TH.events.on('split', e => L.push(`${e.ring} m : ${e.gap.toFixed(2)} ${e.label}`)); while (TH.game.state.phase === 'run' && TH.clock.t < fin) { const d = Math.hypot(P.pos.x, P.pos.z), k = Math.max(jusqua, d - v / 30) / d; P.pos.x *= k; P.pos.z *= k; P.pos.y = 75; P.vel.set(0, 0, 0); P.health = 100; TH.step(1 / 30, false); if (d <= jusqua + .01) break; } off(); return [TH.game.state.phase, TH.clock.t.toFixed(2), ...L]; }, [v, jusqua, fin]);
+  const tuer = () => p.evaluate(() => { const T = TH.actors.target; T.hit(300, { part: 'head', by: 'player', weapon: 'carabine', dir: T.headPos.clone().sub(TH.player.eye).normalize(), point: T.headPos.clone() }); }), fini = async () => { await p.run(2.6, 30); await ecran(p, 'result'); await p.waitForTimeout(1900); };
+  await go(0, 0); console.log('boucle 1', await file(9, 26)); await tuer(); await fini();
+  await go(0, 0); console.log('boucle 1, contre son record', await file(12, 26)); await tuer(); await fini(); await tailles(p, 'k1-record');
+  await go(0, 1); console.log('boucle 2, un peu plus lent', await file(11.4, 33.9)); await fige(p, 600); await p.snap('k2-ecart'); console.log(await file(0.001, 1)); await p.run(1.7, 30); await ecran(p, 'result'); await p.waitForTimeout(1900); await tailles(p, 'k3-perdu');
+  await p.evaluate(() => { TH.game.quit(); TH.game.startDaily(); }); await ecran(p, 'briefing'); await p.waitForTimeout(700); await tailles(p, 'k4-defi'); await p.evaluate(() => TH.game.begin()); await p.run(4.4, 20); await p.evaluate(() => { TH.game.state.daily.consigne.ok = () => true; }); console.log('défi', await file(12, 30)); await tuer(); await fini(); await tailles(p, 'k5-defi-fait');
+  await p.keyboard.press('Enter'); await p.waitForTimeout(60); console.log('défi relancé', await p.run(.8, 30), 'contre', await p.evaluate(() => TH.game.state.ghosts.map(g => g.label)));
+  await p.evaluate(() => { TH.game.quit(); TH.game.save.agent.xp += 1500; TH.ui.show('agent'); }); await p.waitForTimeout(500); await p.evaluate(() => document.querySelector('[data-id=givre]').click()); await tailles(p, 'k6-agent');
+  await go(0, 2).catch(() => 0); await go(0, 1); await p.evaluate(() => { TH.game.state.ghosts[0].doomed = true; }); await p.run(.2); await p.snap('k7-condamnee');
+  await p.evaluate(() => { TH.game.quit(); TH.game.startEndless('nuit'); }); await ecran(p, 'briefing'); await p.evaluate(() => TH.game.begin()); await p.run(4.4, 20); await file(12, 30); await tuer(); await fini(); await p.snap('k8-infini'); await p.keyboard.press('Backspace'); await p.waitForTimeout(60); console.log('infini relancé', await p.run(.8, 30), await p.evaluate(() => [TH.game.state.loop, TH.game.state.ghosts.length]));
+  await p.reload(); await ecran(p, 'title'); console.log('relu', await p.evaluate(() => [TH.game.save.agent.skin, TH.game.save.agent.medals, TH.game.save.daily.streak, TH.game.save.unlocked, TH.game.save.chapters[0].loops.length]));
+};

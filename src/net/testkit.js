@@ -2,10 +2,12 @@
 import { SPAWNS } from '../world/layout.js';
 import { Recorder, pack } from '../game/recorder.js';
 import { createNet } from './net.js';
+/** Faux trajets de violets (contrat de src/nav/index.js), sans graphe : purs, 8 à 10 s avant de tirer. */
+export const FAUXNAV = { chargeNav: async () => {}, navPrete: () => true, violet: ({ gid, t0, p }) => { const T = Math.round((t0 + 8 + [...gid].reduce((n, c) => n + c.charCodeAt(0), 0) % 20 / 10) * 1000) / 1000; return { T, pts: Float32Array.of(t0, ...p, T - 3, p[0] + 20, p[1], p[2]), tir: [0, 0, 0] }; } };
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 export async function until(f, ms = 8000, what = '') { const e = Date.now() + ms; while (Date.now() < e) { if (f()) return true; await sleep(10); } throw new Error('délai dépassé : ' + (what || f)); }
 /** Durées raccourcies : une manche dure ~2,5 s. */
-export const FAST = { load: 5000, count: 350, limit: 6000, finish: 1200, late: 300, check: 3000, result: 700, grace: 2500, minTime: 0.8, probe: 250, alone: 800 };
+export const FAST = { load: 5000, count: 350, limit: 6000, finish: 1200, late: 300, check: 3000, rendre: 2000, result: 700, grace: 2500, minTime: 0.8, probe: 250, alone: 800 };
 /** Avec pertes : un message perdu repart au bout de 0,6 s. Le temps de le répéter plusieurs fois, comme dans le vrai jeu ; ces attentes ne servent que s'il en manque un. */
 export const LOSSY = { ...FAST, finish: 4000, check: 9000 };
 export function pathAt(spawn, t, o = {}) { const s = SPAWNS[spawn].pos, k = Math.hypot(s[0], s[2]) || 1, d = Math.min(9 * t, k - 20); o.x = s[0] - s[0] / k * d; o.y = s[1]; o.z = s[2] - s[2] / k * d; return o; }
@@ -19,14 +21,15 @@ export class Bot {
   static stopAll = () => Promise.all([...Bot.all].map(b => b.stop()));
   constructor(opts, name, plan) {
     Bot.all.add(this);
-    this.net = createNet({}, { timing: FAST, ...opts }); this.name = name; this.plan = plan; this.log = []; this.states = 0; this.loads = []; const n = this.net;
-    for (const e of ['status', 'join', 'left', 'away', 'back', 'host', 'phase', 'load', 'countdown', 'go', 'finish', 'deadline', 'ghostDead', 'desync', 'rejected', 'result', 'podium', 'error']) n.on(e, d => this.log.push([e, d]));
+    this.net = createNet({}, { timing: FAST, nav: FAUXNAV, ...opts }); this.name = name; this.plan = plan; this.log = []; this.states = 0; this.loads = []; const n = this.net;
+    for (const e of ['status', 'join', 'left', 'away', 'back', 'host', 'phase', 'load', 'countdown', 'go', 'finish', 'deadline', 'ghostDead', 'desync', 'rejected', 'rendre', 'result', 'podium', 'error']) n.on(e, d => this.log.push([e, d]));
     n.on('state', () => this.states++);
-    n.on('load', d => { this.loads.push({ round: d.round, spawn: d.spawn, missing: d.missing, ghosts: d.ghosts.map(g => ({ id: g.id, data: g.rec.data, time: g.time, ownerId: g.ownerId })) }); setTimeout(() => n.loaded(), 20); });
+    n.on('load', d => { this.loads.push({ round: d.round, spawn: d.spawn, missing: d.missing, ghosts: d.ghosts.map(g => ({ id: g.id, data: g.rec.data, time: g.time, fini: g.fini, ownerId: g.ownerId })) }); setTimeout(() => n.loaded(), 20); });
     n.on('go', d => { this.goAt = performance.now() - d.late * 1000; this.late = d.late; this.done = false; });
+    if (opts.rend !== false) n.on('rendre', () => n.sendRecording(this.fin > 0 ? makeRec(n.spawn, this.fin, n.era) : null, false));
     this.t = setInterval(() => {
       if (n.phase !== 'run' && n.phase !== 'count') return; const t = n.raceTime(); if (n.me?.status !== 'run') return;
-      n.sendState({ pos: pathAt(n.spawn, Math.max(0, t)), yaw: t, pitch: 0, flags: 1 }); this.tick?.(t);
+      n.sendState({ pos: pathAt(n.spawn, Math.max(0, t)), yaw: t, pitch: 0, flags: 1 }); this.tick?.(t); this.fin = t;
       const goal = this.plan?.(n.round); if (goal && t >= goal && !this.done) this.done = n.sendRecording(this.rec?.(n.spawn, t) ?? makeRec(n.spawn, t, n.era)); // refusé tant que l'annonce du départ n'est pas arrivée : on réessaie
     }, 16);
   }

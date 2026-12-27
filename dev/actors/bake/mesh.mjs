@@ -31,12 +31,13 @@ export function surfaceNets(model, h) {
 }
 class Heap { a = []; push(c, v) { const a = this.a; let i = a.length; a.push([c, v]); while (i) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } } pop() { const a = this.a, r = a[0], l = a.pop(); if (a.length) { a[0] = l; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= a.length) break; if (c + 1 < a.length && a[c + 1][0] < a[c][0]) c++; if (a[i][0] <= a[c][0]) break; [a[c], a[i]] = [a[i], a[c]]; i = c; } } return r; } get size() { return this.a.length; } }
 /** Décimation. charts (facultatif) : îlot de chaque triangle ; alors contraction vers un sommet existant, compatible avec les coutures. */
-export function decimate({ P, T }, target, charts = null) {
+export function decimate({ P, T }, target, charts = null, limites = 0) { // limites : poids des frontières entre îlots, pour qu'un bord de matière reste une ligne nette
   const nv = P.length / 3, nt = T.length / 3; P = P.slice(); T = T.slice(); const Q = new Float64Array(nv * 10), VT = Array.from({ length: nv }, () => []), alive = new Uint8Array(nt).fill(1), ver = new Int32Array(nv), dead = new Uint8Array(nv);
   const nrm = (a, b, c, o) => { const ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], ux = P[b * 3] - ax, uy = P[b * 3 + 1] - ay, uz = P[b * 3 + 2] - az, vx = P[c * 3] - ax, vy = P[c * 3 + 1] - ay, vz = P[c * 3 + 2] - az; o[0] = uy * vz - uz * vy; o[1] = uz * vx - ux * vz; o[2] = ux * vy - uy * vx; }, n = [0, 0, 0];
   for (let t = 0; t < nt; t++) { const a = T[t * 3], b = T[t * 3 + 1], c = T[t * 3 + 2]; VT[a].push(t); VT[b].push(t); VT[c].push(t); nrm(a, b, c, n); const l = Math.hypot(...n); if (l < 1e-14) continue; const x = n[0] / l, y = n[1] / l, z = n[2] / l, d = -(x * P[a * 3] + y * P[a * 3 + 1] + z * P[a * 3 + 2]), w = l; for (const v of [a, b, c]) { const q = v * 10; Q[q] += w * x * x; Q[q + 1] += w * x * y; Q[q + 2] += w * x * z; Q[q + 3] += w * x * d; Q[q + 4] += w * y * y; Q[q + 5] += w * y * z; Q[q + 6] += w * y * d; Q[q + 7] += w * z * z; Q[q + 8] += w * z * d; Q[q + 9] += w * d * d; } }
-  { const ec = new Map(); for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const a = T[t * 3 + k], b = T[t * 3 + (k + 1) % 3], key = a < b ? a * 1e6 + b : b * 1e6 + a; ec.set(key, ec.has(key) ? -1 : t); } // bords libres
-    for (const [key, t] of ec) if (t >= 0) { const a = Math.floor(key / 1e6), b = key % 1e6, e = [P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]]; nrm(T[t * 3], T[t * 3 + 1], T[t * 3 + 2], n); const u = V.norm(V.cross(e, n)), d = -(u[0] * P[a * 3] + u[1] * P[a * 3 + 1] + u[2] * P[a * 3 + 2]), w = 8 * V.dot(e, e), c = [u[0], u[1], u[2], d]; for (const v of [a, b]) { let q = v * 10; for (let i = 0; i < 4; i++) for (let j = i; j < 4; j++) Q[q++] += w * c[i] * c[j]; } } }
+  { const ec = new Map(); for (let t = 0; t < nt; t++) for (let k = 0; k < 3; k++) { const a = T[t * 3 + k], b = T[t * 3 + (k + 1) % 3], key = a < b ? a * 1e6 + b : b * 1e6 + a; const u = ec.get(key); if (limites && u >= 0 && charts[u] !== charts[t]) { borne(key, t, limites); borne(key, u, limites); } ec.set(key, u === undefined ? t : -1); } // bords libres
+    for (const [key, t] of ec) if (t >= 0) borne(key, t, 8); }
+  function borne(key, t, poids) { const a = Math.floor(key / 1e6), b = key % 1e6, e = [P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]]; nrm(T[t * 3], T[t * 3 + 1], T[t * 3 + 2], n); const u = V.norm(V.cross(e, n)), d = -(u[0] * P[a * 3] + u[1] * P[a * 3 + 1] + u[2] * P[a * 3 + 2]), w = poids * V.dot(e, e), c = [u[0], u[1], u[2], d]; for (const v of [a, b]) { let q = v * 10; for (let i = 0; i < 4; i++) for (let j = i; j < 4; j++) Q[q++] += w * c[i] * c[j]; } }
   const err = (q, x, y, z) => q[0] * x * x + 2 * q[1] * x * y + 2 * q[2] * x * z + 2 * q[3] * x + q[4] * y * y + 2 * q[5] * y * z + 2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9], q = new Float64Array(10);
   const cs = charts && Array.from({ length: nv }, (_, v) => new Set(VT[v].map(t => charts[t]))), sub = (a, b) => { for (const x of cs[a]) if (!cs[b].has(x)) return false; return true; };
   const cost = (a, b) => {
@@ -76,7 +77,7 @@ export function chart({ P, T }, cosMin = 0.5) {
     list.push({ n: V.norm(sum), t: mine });
   }
   // petits îlots rattachés au voisin le plus parallèle
-  for (let pass = 0; pass < 3; pass++) for (let c = 0; c < list.length; c++) { const L = list[c]; if (!L.t.length || L.t.length > 10) continue; for (const t of [...L.t]) { let b = -1, bd = 0.25; for (const o of adj[t]) if (id[o] !== c) { const d = V.dot(list[id[o]].n, N[t]); if (d > bd) { bd = d; b = id[o]; } } if (b >= 0) { id[t] = b; list[b].t.push(t); L.t.splice(L.t.indexOf(t), 1); } } }
+  for (let pass = 0; pass < 5; pass++) for (let c = 0; c < list.length; c++) { const L = list[c]; if (!L.t.length || L.t.length > 26 + pass * 8) continue; for (const t of [...L.t]) { let b = -1, bd = 0.16; for (const o of adj[t]) if (id[o] !== c) { const d = V.dot(list[id[o]].n, N[t]); if (d > bd) { bd = d; b = id[o]; } } if (b >= 0) { id[t] = b; list[b].t.push(t); L.t.splice(L.t.indexOf(t), 1); } } }
   const re = new Map(), out = []; for (let c = 0; c < list.length; c++) if (list[c].t.length) { re.set(c, out.length); out.push(list[c]); } for (let t = 0; t < nt; t++) id[t] = re.get(id[t]);
   for (const c of out) { // axes : rectangle englobant minimal
     let u = V.norm(V.cross(Math.abs(c.n[1]) > .9 ? [1, 0, 0] : [0, 1, 0], c.n)), v = V.cross(c.n, u), best = null;
@@ -85,13 +86,14 @@ export function chart({ P, T }, cosMin = 0.5) {
   }
   return { id, list: out };
 }
-/** Range les rectangles (w,h en pixels, marge comprise) dans size², renvoie false si débordement. */
-export function pack(rects, size) {
-  const sky = [[0, 0, size]]; const o = [...rects].sort((a, b) => b.h - a.h || b.w - a.w);
-  for (const r of o) { let best = null;
-    for (let i = 0; i < sky.length; i++) { const x = sky[i][0]; if (x + r.w > size) break; let y = 0, w = 0, j = i; while (w < r.w) { if (j >= sky.length) { y = 1e9; break; } y = Math.max(y, sky[j][1]); w = sky[j][0] + sky[j][2] - x; j++; } if (y + r.h <= size && (!best || y + r.h < best.y + r.h)) best = { x, y }; }
-    if (!best) return false; r.x = best.x; r.y = best.y; const x0 = best.x, x1 = x0 + r.w, ns = []; let done = false;
-    for (const s of sky) { const a = s[0], b = a + s[2]; if (b <= x0 || a >= x1) { if (a >= x1 && !done) { ns.push([x0, best.y + r.h, r.w]); done = true; } ns.push(s); } else { if (a < x0) ns.push([a, s[1], x0 - a]); if (!done) { ns.push([x0, best.y + r.h, r.w]); done = true; } if (b > x1) ns.push([x1, s[1], b - x1]); } } if (!done) ns.push([x0, best.y + r.h, r.w]); sky.length = 0; sky.push(...ns); }
+/** Range les îlots par leur vraie forme sur une grille de C pixels. items : { mask: [[x0, x1] | null par ligne], w, h, area } (en cellules). Renvoie faux si débordement. */
+export function pack(items, n) {
+  const run = new Int32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) run[y * n + x] = n - x; // cases libres vers la droite
+  let yMin = 0; const o = [...items].sort((a, b) => b.area - a.area);
+  for (const r of o) { let y = r.area < 12 ? yMin : 0, ok = false;
+    for (; y + r.h <= n && !ok; y++) for (let x = 0; x + r.w <= n;) { let jump = 0; for (const [dy, a, b] of r.rows) { const k = (y + dy) * n + x + a, f = run[k]; if (f < b - a) { let q = f; while (x + a + q < n && run[k + q] === 0) q++; jump = Math.max(1, q); break; } } if (!jump) { r.x = x; r.y = y; ok = true; break; } x += jump; }
+    if (!ok) return false; if (r.area < 12) yMin = r.y;
+    for (const [dy, a, b] of r.rows) { const y0 = (r.y + dy) * n; for (let x = r.x + a; x < r.x + b; x++) run[y0 + x] = 0; for (let x = r.x + a - 1, c = 1; x >= 0 && run[y0 + x]; x--) run[y0 + x] = c++; } }
   return true;
 }
 

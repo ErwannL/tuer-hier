@@ -5,13 +5,15 @@
 // Avant cela il a vécu un an à l'Institut comme volontaire masqué (J−365 à J+0). La cible, c'est lui, cette année-là.
 // Le Noyau se nourrit d'un homme qui meurt deux fois au même endroit : chaque contrat rempli répare l'Institut.
 
+import { CHAPTERS2, TOURNANT, ENDINGS2, FINALE2, INDICES2, LORE2, REACTIONS2, ECHECS } from './acte2.js';
+export { FINALE2 };
 const V = 'Varga', N = 'Nils', L = 'Lété', Z = 'Cible Zéro';
 const d = (who, text) => ({ who, text });
 const r = (at, who, text) => ({ at, who, text });
 
 export const VOICES = {
   [V]: { role: 'Régulatrice', kind: 'radio' }, [N]: { role: 'Technicien des traces', kind: 'radio' },
-  [L]: { role: 'Directeur de l’Institut', kind: 'radio' }, [Z]: { role: 'Fréquence zéro', kind: 'target' },
+  [L]: { role: 'Directeur de l’Institut', kind: 'radio' }, [Z]: { role: 'Fréquence zéro', kind: 'target' }, 'Irène': { role: 'Météo du Site 12', kind: 'radio' },
 };
 
 export const CHAPTERS = [
@@ -20,11 +22,9 @@ export const CHAPTERS = [
     synopsis: 'Un homme masqué, une nuit d’orage, un contrat qui tient en une ligne.',
     intro: [
       d(V, 'Asseyez-vous. Non, l’autre chaise. Bon. Comme vous voulez.'),
-      d(V, 'Hier soir, à 23 h 41, le Noyau a explosé. Un homme était devant. Masque intégral, pas de nom. Nous l’appelons Cible Zéro.'),
-      d(V, 'Vous allez y retourner. Hier, 23 h 40. Vous le tuez avant qu’il touche à quoi que ce soit.'),
-      d(L, 'Votre dossier ne comporte pas de nom non plus. C’est la procédure. Elle vous protège.'),
-      d(V, 'Une phrase pour régler la radio, s’il vous plaît. N’importe laquelle.'),
-      d(V, '… Merci. C’est enregistré. Signez là. De la main droite, si la gauche vous fait encore mal.'),
+      d(V, 'Hier soir, 23 h 41, le Noyau a explosé. Un homme était devant, masqué. On l’appelle Cible Zéro.'),
+      d(V, 'Vous retournez hier, à 23 h 40. Vous le tuez avant qu’il touche à quoi que ce soit.'),
+      d(V, 'Dites quelque chose, pour la radio… Merci. Signez là. De la main droite, si la gauche vous fait encore mal.'),
     ],
     loops: [
       {
@@ -41,7 +41,7 @@ export const CHAPTERS = [
       },
       {
         spawn: 'debris', title: 'Encore',
-        brief: 'Même homme, même heure. Une mort répétée au même instant ne compte pas : il faut le tuer plus tôt. Ta trace part en même temps que toi. Elle tirera quand tu as tiré.',
+        brief: 'Même homme, même heure, mais plus tôt : ta trace part en même temps que toi et tirera quand tu as tiré. Les gardes ont une radio. Si l’un d’eux appelle, la cible s’enfuit.',
         radio: [
           r(2, N, 'La silhouette claire, là-bas, c’est toi. Tout à l’heure. Elle refait tout pareil.'),
           r(12, V, 'Si elle tire la première, la mission est nulle. Passez devant.'),
@@ -52,9 +52,9 @@ export const CHAPTERS = [
       },
       {
         spawn: 'crete', title: 'Le portillon',
-        brief: 'Insertion par la crête. Le portillon de service est verrouillé depuis l’explosion. Passe au-dessus si tu peux.',
+        brief: 'Cette fois, le Noyau s’effondre pendant que tu descends de la crête. Tu as 34 secondes. Trois vannes de purge sont sur ta route : chacune te rend 12 secondes.',
         radio: [
-          r(2, V, 'Vent fort sur la crête. Descendez par les câbles.'),
+          r(2, V, 'La tour ne tiendra pas. Purgez les vannes en descendant.'),
           r(13, N, 'Tiens. Le portillon vient de s’ouvrir pour toi. Tu as un badge ?'),
           r(17, V, 'Il n’a pas de badge.'),
           r(20, N, 'C’est bien ce que je dis.'),
@@ -64,9 +64,9 @@ export const CHAPTERS = [
       },
       {
         spawn: 'quai', title: 'Le même geste',
-        brief: 'Quai Sud, le chemin le plus court. Trois traces devant toi. Ne regarde pas la cible trop longtemps : Nils dit qu’elle marche comme quelqu’un qu’il connaît.',
+        brief: 'Quai Sud, trois traces devant toi. Un bouclier couvre la cible, nourri par trois relais. Coupes-en deux, dans l’ordre que tu veux. Tes traces l’ont déjà fait, hier.',
         radio: [
-          r(2, V, 'Dernière insertion sur cette date. Faites court.'),
+          r(2, V, 'Bouclier actif. Coupez deux relais avant de tirer.'),
           r(12, N, 'Je peux dire un truc idiot ? Il se frotte la paume gauche avant de repartir. Chaque fois.'),
           r(19, V, 'Beaucoup de gens font ça.'),
           r(23, N, 'L’agent le fait.'),
@@ -76,26 +76,25 @@ export const CHAPTERS = [
       },
     ],
     outro: [
-      d(L, 'Regardez autour de vous. Des vitres. Hier encore il n’y avait plus de vitres.'),
-      d(V, 'L’explosion n’a plus eu lieu à 23 h 41. Elle a lieu un peu plus tard. Et la cible est toujours en vie, trente jours plus tôt.'),
-      d(L, 'Un clou ne s’enfonce pas d’un coup. Vous remontez d’un mois.'),
+      d(L, 'Regardez. Des vitres. Hier encore, il n’y en avait plus une.'),
+      d(V, 'Le Noyau a quand même sauté, un peu plus tard. Et la cible est vivante. Trente jours plus tôt.'),
+      d(L, 'On n’enfonce pas un clou d’un seul coup. Remontez d’un mois.'),
     ],
   },
   {
     id: 'c2', era: 'crepuscule', number: 2, title: 'Les restes', date: 'J−30, 20 h 10',
     synopsis: 'Les traces sont trop nombreuses. Quelqu’un d’autre court ici.',
     intro: [
-      d(N, 'Trente jours avant. Le Noyau crache de la cendre tous les soirs, et tout le monde trouve ça normal.'),
-      d(V, 'Même contrat. La cible reste côté est de la terrasse. Elle attend quelque chose.'),
-      d(L, 'Vos traces précédentes vous gênent, je crois. Vous avez le droit de tirer dessus. L’Institut ne tient pas ce genre de compte.'),
-      d(N, 'Moi, si.'),
+      d(N, 'J−30. Le Noyau crache de la cendre tous les soirs, et tout le monde trouve ça normal.'),
+      d(L, 'Vos traces vous gênent ? Tirez dessus. On ne tient pas ce genre de compte.'),
+      d(N, 'Moi, si. Et lui, là, il se frotte encore la main.'),
     ],
     loops: [
       {
         spawn: 'barrage', title: 'Cendre',
-        brief: 'J−30. La cible fait l’aller-retour sur la terrasse est. Elle s’arrête toujours dos au mur, face aux issues.',
+        brief: 'J−30. La cendre est si épaisse qu’on ne voit pas la terrasse. La cible y fait l’aller-retour. Écoute son pas : à chaque battement, tu sauras où elle est.',
         radio: [
-          r(2, V, 'Vous êtes au barrage. Longez le béton, la cendre couvre le bruit.'),
+          r(2, V, 'On ne voit rien. Écoutez-le marcher.'),
           r(14, N, 'Dos au mur, face à la porte. J’ai un collègue qui s’assoit comme ça à la cantine. Enfin. J’avais.'),
           r(30, V, 'Qui ?'),
           r(33, N, 'Un volontaire. On ne voyait jamais leur tête. Il prenait deux cafés et il en laissait un.'),
@@ -104,7 +103,7 @@ export const CHAPTERS = [
       },
       {
         spawn: 'foret', title: 'Trop de monde',
-        brief: 'Forêt noire, par l’ouest. Nils recense cinq traces sur le site. Cette époque ne devrait en compter qu’une.',
+        brief: 'Nils recense cinq traces au lieu d’une, et quatre silhouettes masquées autour du Noyau. Trois sont des copies : elles scintillent. Une balle dans une copie prévient l’original.',
         radio: [
           r(2, N, 'Bon. Cinq traces. Je les ai comptées avec le doigt.'),
           r(10, V, 'Il n’a couru qu’une fois ici.'),
@@ -116,9 +115,9 @@ export const CHAPTERS = [
       },
       {
         spawn: 'ravin', title: 'Fréquence zéro',
-        brief: 'Le ravin te cache jusqu’à la dalle. Une fréquence inconnue s’est ouverte cette nuit. Si quelqu’un te parle, ne réponds pas.',
+        brief: 'La cible porte un écran qui arrête tout de face. Le ravin te cache jusqu’à la dalle : contourne, et frappe dans le dos. Si quelqu’un te parle, ne réponds pas.',
         radio: [
-          r(2, V, 'Silence radio. Quelqu’un écoute.'),
+          r(2, V, 'Son écran arrête tout de face. Et quelqu’un écoute.'),
           r(14, Z, 'Tu passes par le ravin. Moi aussi, je serais passé par le ravin.'),
           r(20, V, 'Qui a ouvert ce canal ?'),
           r(23, N, 'Personne. Il est ouvert avec le code de l’agent.'),
@@ -128,7 +127,7 @@ export const CHAPTERS = [
       },
       {
         spawn: 'labyrinthe', title: 'Même chemin',
-        brief: 'Le labyrinthe change ses murs, pas ses angles morts. La cible t’attend peut-être. Elle, au moins, sait que tu viens.',
+        brief: 'La cible saute d’un coin à l’autre de la terrasse, toutes les neuf secondes, toujours dans le même ordre. Ne va pas où elle est. Va où elle sera.',
         radio: [
           r(2, N, 'À gauche, puis… ah. Tu y es déjà. Tu as lu le plan ?'),
           r(9, V, 'Nous ne lui avons pas donné de plan.'),
@@ -140,27 +139,25 @@ export const CHAPTERS = [
       },
     ],
     outro: [
-      d(V, 'J’ai demandé le registre des volontaires. On m’a répondu qu’il n’y en avait jamais eu.'),
-      d(N, 'J’ai mangé en face d’un type qui n’existe pas pendant un an, alors.'),
-      d(L, 'Vous êtes fatigués tous les deux. L’agent, lui, ne se plaint pas. Remontez-le de cent cinquante jours.'),
+      d(V, 'J’ai demandé le registre des volontaires. On m’a dit qu’il n’y en avait jamais eu.'),
+      d(N, 'Alors j’ai mangé un an en face d’un type qui n’existe pas.'),
+      d(L, 'L’agent ne se plaint pas, lui. Remontez-le de cinq mois.'),
     ],
   },
   {
     id: 'c3', era: 'zenith', number: 3, title: 'L’empreinte', date: 'J−180, 12 h 00',
     synopsis: 'Plein soleil. Plus rien ne peut se cacher, surtout pas une voix.',
     intro: [
-      d(V, 'Midi. Pas de brume, pas d’ombre. La cible descend sur la dalle et marche au soleil.'),
-      d(N, 'J’ai passé sa voix au comparateur. Il y avait déjà un échantillon dans la base. Celui de tes réglages.'),
-      d(V, 'Et ?'),
-      d(N, 'Et je le relance. Il doit être cassé.'),
-      d(L, 'Il est cassé.'),
+      d(V, 'Midi. Pas une ombre où se cacher. Il marche sur la dalle, au soleil.'),
+      d(N, 'J’ai passé sa voix au comparateur. On l’a déjà dans la base. C’est… tes réglages radio.'),
+      d(L, 'Le comparateur est cassé.'),
     ],
     loops: [
       {
         spawn: 'hangar', title: 'Midi',
-        brief: 'J−180. La cible tourne au sud-est de la dalle, à découvert. Toi aussi, tu seras à découvert.',
+        brief: 'J−180. La cible traverse la dalle à découvert, avec trois gardes autour d’elle, et sort par la porte nord au bout d’une minute et quart. Coupe-lui la route.',
         radio: [
-          r(2, V, 'Visibilité parfaite. Pour eux aussi.'),
+          r(2, V, 'Il est sous escorte. Il sort par le nord dans une minute.'),
           r(15, Z, 'Le hangar. Il y a une veste pendue à gauche en entrant. Regarde la taille.'),
           r(23, V, 'N’entrez pas dans son jeu.'),
           r(40, N, 'Elle est à ta taille, la veste. Je la vois à la caméra. Pardon.'),
@@ -169,7 +166,7 @@ export const CHAPTERS = [
       },
       {
         spawn: 'foret', title: 'Le comparateur',
-        brief: 'Par la forêt, puis la rampe ouest. Le comparateur vocal a rendu son résultat trois fois. Varga l’a mis dans un tiroir.',
+        brief: 'Un garde lourd se tient toujours entre la cible et toi. C’est lui qui porte le bouclier. Fais-le tomber d’abord : dans le dos, dans les jambes ou à la tête.',
         radio: [
           r(2, N, 'Trois passages. Trois fois le même nom de fichier. Le tien.'),
           r(9, V, 'Nils.'),
@@ -181,7 +178,7 @@ export const CHAPTERS = [
       },
       {
         spawn: 'debris', title: 'Ce qu’il répare',
-        brief: 'Le gouffre à l’est, et des blocs qui flottent. À cette date, rien n’a encore explosé. Pourtant ils sont déjà là.',
+        brief: 'La cible court sur la passerelle haute, autour de la tour. Monte par le toit des bureaux, à l’ouest, et rattrape-la. Ou reste en bas, et vise bien.',
         radio: [
           r(2, N, 'J’ai superposé les plans. Chaque mur réparé correspond à une de tes réussites. À la seconde près.'),
           r(14, L, 'Un travail bien fait laisse des traces. C’est votre domaine, Nils.'),
@@ -193,10 +190,10 @@ export const CHAPTERS = [
       },
       {
         spawn: 'quai', title: 'À découvert',
-        brief: 'Quai Sud. Ligne droite, plein soleil. Il sait par où tu arrives. Il ne s’enfuira pas : il ne s’est jamais enfui.',
+        brief: 'Plein soleil, ligne droite, une seule balle dans le fusil à rail. Il ne s’enfuira pas. Si tu le manques, il te reste la lame, et chaque garde que tu abats avec te rend une balle.',
         radio: [
           r(2, V, 'Vous n’êtes pas obligé d’aimer ça.'),
-          r(12, Z, 'Je pourrais courir. Tu y as pensé ? Onze fois tu m’as tué, et je n’ai jamais couru.'),
+          r(12, Z, 'Je pourrais courir encore. Tu y as pensé ? Une seule balle. Cette fois, je reste là.'),
           r(22, Z, 'J’attends que tu demandes pourquoi.'),
           r(40, N, 'Le directeur a coupé mon micro ce matin. Je passe par le tien. Il marche partout, ton micro.'),
         ],
@@ -204,28 +201,26 @@ export const CHAPTERS = [
       },
     ],
     outro: [
-      d(V, 'J’étais là, en hiver. C’est moi qui accueillais les volontaires. On leur donnait un masque avant de leur donner une chambre.'),
-      d(V, 'Il y en avait un qui s’asseyait toujours sur la mauvaise chaise.'),
-      d(L, 'Vous êtes relevée de l’antenne, Varga.'),
-      d(V, 'Non.'),
+      d(L, 'C’est fini. Le Noyau est stable. Rentrez chez vous, agent. Et merci.'),
+      d(Z, 'Tu pars où ?'),
+      d(V, 'C’est moi qui leur donnais le masque, l’hiver. Il y en avait un qui prenait toujours la mauvaise chaise.'),
+      d(L, 'Vous êtes relevée, Varga. L’agent repart ce soir.'),
     ],
   },
   {
     id: 'c4', era: 'neige', number: 4, title: 'Main gauche', date: 'J−300, 08 h 20',
     synopsis: 'La neige garde les pas. Les tiens étaient là avant toi.',
     intro: [
-      d(V, 'Il a neigé toute la nuit. Une seule piste traverse la dalle. J’ai mesuré la foulée.'),
-      d(V, 'Je vous ai fait marcher ce matin dans le couloir. Vous croyiez que c’était pour votre dos.'),
-      d(N, 'Et le dossier médical du 0417 : brûlure de la paume gauche, le premier hiver. Une vanne du Noyau.'),
-      d(V, 'Agent. Retirez votre gant.'),
-      d(V, '… Remettez-le. On vous attend.'),
+      d(V, 'Il a neigé toute la nuit. Une seule piste traverse la dalle. J’ai mesuré la foulée. C’est la vôtre.'),
+      d(N, 'Le volontaire 0417 s’est brûlé la paume gauche, cet hiver-là. Sur une vanne.'),
+      d(V, 'Agent. Retirez votre gant… Remettez-le.'),
     ],
     loops: [
       {
         spawn: 'barrage', title: 'La piste',
-        brief: 'J−300. Des pas dans la neige mènent du barrage à la terrasse. Mets les tiens dedans. Ils tombent juste.',
+        brief: 'J−300. Personne ne sait où est la cible ce matin, mais elle a laissé des pas dans la neige, du barrage jusqu’à elle. Mets les tiens dedans. Ils tombent juste.',
         radio: [
-          r(2, V, 'Suivez les pas. Vous ne laisserez pas de seconde piste.'),
+          r(2, V, 'Suivez ses pas. Ils vont jusqu’à lui.'),
           r(14, N, 'Même appui, même défaut du pied droit. C’est ta semelle ou c’est la sienne ?'),
           r(29, Z, 'C’est le matin où je me suis brûlé. Tu devrais t’en souvenir. Ta main s’en souvient.'),
           r(45, V, 'Vous n’êtes pas forcé de tirer vite. Je sais. Si. Vous l’êtes.'),
@@ -234,7 +229,7 @@ export const CHAPTERS = [
       },
       {
         spawn: 'debris', title: 'La régulatrice',
-        brief: 'Le Noyau est presque neuf. Lété a déplacé les gardes pour toi. C’est la première fois qu’il t’aide.',
+        brief: 'Trois tourelles couvrent l’arrivée est. Un pupitre en hauteur ou un pupitre au bout du quai les coupe toutes. Tu peux aussi passer entre deux rafales.',
         radio: [
           r(2, L, 'Ici Lété. Je reprends l’antenne. Tout droit, je vous prie.'),
           r(12, V, 'Il ment, le tout droit est miné de tourelles. Prends par le haut.'),
@@ -246,7 +241,7 @@ export const CHAPTERS = [
       },
       {
         spawn: 'ravin', title: 'Le tiroir',
-        brief: 'Varga a ouvert le tiroir devant toi. Deux feuilles, même voix, même homme. Elle a rangé la seconde sans la retourner.',
+        brief: 'Tes chargeurs sont restés dans le tiroir de Varga. Il te reste la lame. Reste à couvert dans le ravin, et arrive vite.',
         radio: [
           r(2, V, 'Je ne vais pas te dire ce que c’est. Tu le sais depuis le portillon.'),
           r(15, Z, 'Laisse-la, Solène. Il a le droit d’être le dernier au courant.'),
@@ -258,9 +253,9 @@ export const CHAPTERS = [
       },
       {
         spawn: 'crete', title: 'Neige pleine',
-        brief: 'De la crête on voit tout : la terrasse, le lac, l’Institut intact. Et chacun de ceux que tu as été, qui descend vers le même homme.',
+        brief: 'Rien ne traverse son bouclier de près, sauf une balle de rail tirée d’assez loin. Trouve un perchoir au-dessus du barrage, à plus de 45 mètres, et vise bien.',
         radio: [
-          r(2, N, 'D’ici ils sont beaux, quand même. On dirait une cordée.'),
+          r(2, N, 'Vise de loin. D’ici ils sont beaux, quand même. On dirait une cordée.'),
           r(14, V, 'S’il en reste, laisse-les vivre. Je n’ai pas de raison scientifique.'),
           r(28, Z, 'Moi j’en ai une. Un homme entier, le Noyau ne sait pas le digérer.'),
           r(46, Z, 'On se voit demain matin. Enfin, demain. Tu m’as compris.'),
@@ -269,9 +264,9 @@ export const CHAPTERS = [
       },
     ],
     outro: [
-      d(N, 'J−365. Six heures cinq. C’est noté « arrivée d’un volontaire par la navette du lac ».'),
-      d(V, 'Il est descendu sur le quai avec un sac. Il avait froid. Je lui ai donné un masque, un numéro et un stylo.'),
-      d(L, 'Tuez-le avant qu’il signe et le Noyau tournera toujours. Vous aurez enfin rendu service à quelqu’un.'),
+      d(N, 'J−365, 6 h 05. « Arrivée d’un volontaire par la navette du lac. »'),
+      d(V, 'Il avait un sac, et froid. Je lui ai donné un masque, un numéro et un stylo.'),
+      d(L, 'Tuez-le avant qu’il signe. Et on n’en parle plus.'),
       d(Z, 'Viens. Je te garde la mauvaise chaise.'),
     ],
   },
@@ -279,17 +274,16 @@ export const CHAPTERS = [
     id: 'c5', era: 'aube', number: 5, title: 'Avant de signer', date: 'J−365, 06 h 05',
     synopsis: 'Le matin de l’inscription.',
     intro: [
-      d(V, 'Tout est neuf. Ça sent la peinture. Je suis en bas, à l’accueil, j’ai un an de moins et je crois à ce que je fais.'),
+      d(V, 'Tout est neuf. Ça sent la peinture. Je suis à l’accueil, un an plus jeune, et j’y crois.'),
       d(N, 'Je ne suis pas encore embauché. Si je disparais en pleine phrase, ne t’inqu'),
-      d(V, 'Il sera sur la terrasse sud. Il regarde le lac. Il n’a pas encore d’ennemis.'),
-      d(L, 'Quatre insertions. Ensuite vous pourrez dormir.'),
+      d(V, 'Il est sur la terrasse. Il regarde le lac. Il n’a encore rien fait à personne.'),
     ],
     loops: [
       {
         spawn: 'foret', title: 'Peinture fraîche',
-        brief: 'J−365. L’Institut ouvre ce matin. L’homme sur la terrasse a passé la nuit sans dormir. Toi non plus, si tu te rappelles bien.',
+        brief: 'J−365. Deux disjoncteurs nourrissent son bouclier, de chaque côté de l’entrée ouest. Le premier se réarme au bout de 22 secondes : coupe le second avant.',
         radio: [
-          r(2, V, 'Les gardes sont nombreux, et polis. Ils tirent quand même.'),
+          r(2, V, 'Deux disjoncteurs. Le premier se réarme vite. Courez.'),
           r(16, Z, 'Tu vois le banc, sous la rampe ? J’ai failli repartir, assis là.'),
           r(32, V, 'Personne ne m’a dit qu’il avait hésité.'),
           r(37, Z, 'Tu ne l’as pas demandé.'),
@@ -298,7 +292,7 @@ export const CHAPTERS = [
       },
       {
         spawn: 'ravin', title: 'Aucun bruit',
-        brief: 'Les traces se taisent. Certaines ralentissent en approchant de la terrasse. Tu ne leur as jamais appris ça.',
+        brief: 'Pistolet silencieux et lame, rien d’autre. Si l’alarme sonne, il s’enfuit. Les traces se taisent aussi : certaines ralentissent en approchant de la terrasse.',
         radio: [
           r(2, V, 'Tes traces ne suivent plus tout à fait ton trajet. Elles regardent.'),
           r(17, Z, 'La première fois que je t’ai vu venir, j’ai cru que c’était un miroir mal réglé.'),
@@ -309,7 +303,7 @@ export const CHAPTERS = [
       },
       {
         spawn: 'labyrinthe', title: 'Sans plan',
-        brief: 'Le labyrinthe est neuf. Il a été construit pour entraîner des volontaires. Tu y as passé l’hiver.',
+        brief: 'Son bouclier s’ouvre avec un badge 0417. Il y en a trois dans le labyrinthe : un seul suffit. Prends celui de ton chemin. Tu y as passé l’hiver.',
         radio: [
           r(2, V, 'Tu n’as plus besoin de moi, ici. Tu n’en as jamais eu besoin.'),
           r(18, L, 'L’avant-dernière. Ne ralentissez pas maintenant.'),
@@ -329,22 +323,29 @@ export const CHAPTERS = [
         after: [],
       },
     ],
-    outro: [],
+    outro: TOURNANT,
   },
+  ...CHAPTERS2,
 ];
+/** Les deux actes : rang du premier chapitre, titre, ce que dit la frise aux deux bouts. */
+export const ACTES = [
+  { de: 0, a: 4, titre: 'Acte I', nom: 'L’Institut', debut: 'La nuit de l’explosion', fin: 'Un an plus tôt' },
+  { de: 5, a: 8, titre: 'Acte II', nom: 'La première fois', debut: 'Trois ans plus tôt', fin: 'Quatorze ans plus tôt' },
+];
+export const acteDe = c => c >= ACTES[1].de ? 1 : 0;
 
 /** Paroles de la rencontre finale, dites par la cible quand on approche (actors.setFinale). */
 export const FINALE = {
   approach: [d(Z, 'Voilà. Plus près. Je ne suis pas armé, tu le sais bien.')],
   unmask: [
-    d(Z, 'Ça fait drôle, hein.'),
-    d(Z, 'Dans dix minutes je descends signer. Dans un an tout saute, tu te réveilles sans moi, et ils te tendent le même stylo.'),
-    d(Z, 'Tire, et ça continue. Pose ton arme, et ni toi ni moi n’aurons été là. Je ne te dirai pas quoi choisir. Je ne me suis jamais écouté.'),
+    d(Z, 'Approche. Plus près. Oui. C’est toi, là-dedans. Ça ne rend rien d’autre.'),
+    d(Z, 'Dans dix minutes je descends signer. Dans un an, tout saute. Tu te réveilles sans moi, et on te tend le même stylo.'),
+    d(Z, 'Tire, et ça recommence. Pose ton arme, et on n’aura jamais été là. Ne me demande pas quoi faire. Je ne m’écoute jamais.'),
   ],
   stable: [
     d(Z, 'Attends. Regarde derrière toi.'),
     d(Z, 'Ils sont tous là. Tu n’en as pas abattu un seul.'),
-    d(Z, 'Alors il y a une troisième porte. Personne ne tire. Personne ne disparaît. On descend ensemble.'),
+    d(Z, 'Alors on peut faire autrement. Pose ça. On descend ensemble.'),
   ],
 };
 
@@ -352,21 +353,19 @@ export const ENDINGS = {
   tirer: {
     id: 'tirer', title: 'Une ligne', short: 'Tu as tiré.',
     lines: [
-      d('', 'Le coup part. Il tombe comme tu serais tombé.'),
-      d(L, 'Parfait. Descendez.'),
-      d('', 'En bas, tout est propre. Un couloir sans fissure, une lumière qui ne tremble pas. Tu as mal à la main.'),
-      d('', 'Tu te réveilles. On te dit qu’il y a eu un accident, hier. On te dit que tu n’as pas de nom, et que c’est la procédure.'),
+      d(L, 'Parfait. Descendez. Et rapportez le masque, il est à nous.'),
+      d('', 'Il est encore tiède. Il te va.'),
       d(V, 'Asseyez-vous. Non, l’autre chaise.'),
+      d('', 'Un an plus tard, 23 h 40. Quelqu’un arrive par le quai. Il court bien.'),
     ],
     epitaph: 'La boucle est fermée. L’Institut Lété n’a jamais été en meilleur état.',
   },
   poser: {
     id: 'poser', title: 'Page blanche', short: 'Tu as posé ton arme.',
     lines: [
-      d('', 'Tu poses la carabine sur le béton neuf. Le bruit surprend tout le monde, même le directeur.'),
       d(L, 'Agent. Reprenez cette arme. Agent ?'),
       d(Z, 'Il y a une navette à sept heures. Je crois que je vais la prendre.'),
-      d('', 'Il descend vers le quai. À chaque marche, tu te souviens d’un peu moins de choses, et ça ne fait pas mal.'),
+      d('', 'À chaque pas, tu te souviens d’un peu moins de choses. Ça ne fait pas mal.'),
       d(V, 'Personne ne s’est présenté ce matin. Je note… rien. Je ne note rien.'),
     ],
     epitaph: 'Aucun volontaire n’a signé. Aucun agent n’a été engagé. Quelqu’un, ailleurs, boit deux cafés.',
@@ -374,20 +373,35 @@ export const ENDINGS = {
   stable: {
     id: 'stable', title: 'Dix-neuf témoins', short: 'Tu n’as tué personne de ceux que tu as été.',
     lines: [
-      d('', 'Ils arrivent un par un sur la terrasse. Celui du hangar, celui de la neige, celui qui avait peur. Aucun ne lève son arme.'),
-      d(L, 'Que font-ils ? Régulatrice, que font-ils ?'),
-      d(V, 'Ils sont au complet, monsieur. Votre Noyau ne trouve plus qui avaler.'),
-      d('', 'La machine s’arrête sans explosion, comme on oublie un mot. Tu te rappelles le banc, le mardi, la vanne, les deux cafés. L’autre était pour elle.'),
+      d(L, 'Que font-ils ? Varga, que font-ils ?'),
+      d(V, 'Ils sont au complet, monsieur. Il n’a plus personne à avaler, votre Noyau.'),
+      d('', 'La machine s’arrête sans bruit. Le banc, la vanne, les deux cafés : tout revient. Le deuxième était pour elle.'),
       d(Z, 'Alors. Tu l’as retrouvé, ce nom ?'),
       d('', 'Tu le dis à voix haute. Il répond en même temps que toi.'),
     ],
     epitaph: 'Stabilité : 100 %. Le formulaire est resté blanc. Vous êtes repartis à deux par la navette de sept heures.',
   },
+  ...ENDINGS2,
 };
-/** Fin atteinte. stable n'est ouverte que si aucun fantôme n'a été tué de toute la carrière. */
-export function pickEnding({ shot, ghostKills = 1 }) { return shot ? 'tirer' : ghostKills === 0 ? 'stable' : 'poser'; }
+/** Paroles de la rencontre du chapitre c (0 à 8). */
+export const finaleDe = c => acteDe(c) ? FINALE2 : FINALE;
+/** Fausse fin, au bout de l'époque 3 : elle a tout d'une vraie. */
+export const FAUSSE_FIN = { title: 'Contrat rempli', text: 'Le Noyau est stable. La cible ne reviendra plus. Tu peux rentrer chez toi.', credits: [['Un contrat de', 'l’Institut Lété'], ['Régulatrice', 'S. Varga'], ['Technicien des traces', 'Nils'], ['Agent', '…………………']] };
+/** Ce que la radio dit d'un indice, une seule fois par partie. Clé : indice + numéro de chapitre. {c} côté de l'esquive, {b} côté de la blessure. */
+export const INDICES = {
+  paume1: d(N, 'Il se frotte la main gauche. Regarde. Chaque fois qu’il s’arrête.'), paume2: d(N, 'La main gauche, encore. Tu fais ça aussi, tu sais.'),
+  esquive2: d(N, 'Il s’est penché à {c}. C’est ton côté, ça.'), esquive3: d(V, 'Il esquive à {c}. Comme vous.'), esquive4: d(Z, 'À {c}, toujours. On ne se refait pas.'),
+  voix2: d(N, 'Tu t’es fait mal ? Ah. Non. C’était lui.'), voix3: d(N, 'Ce cri. J’ai le même dans tes enregistrements.'), voix4: d(V, 'J’ai cru que c’était toi. Encore.'),
+  boite3: d(V, 'Il boite de la jambe {b}. C’est là que vous l’aviez touché. Mais c’était… après.'), boite4: d(N, 'Tu lui as tiré dessus dans cinq mois, et il boite déjà.'), boite5: d(Z, 'La jambe, oui. Tu ne t’en souviens pas encore.'),
+  salut4: d(V, 'Il lève la main. Il… vous salue, je crois.'),
+  ...INDICES2,
+};
+/** Dernière boucle de la carrière ? */
+export const derniere = (c, l) => c === CHAPTERS.length - 1 && l === 3;
+/** Fin atteinte. stable n'est ouverte que si aucune trace n'a été tuée dans l'acte (ghostKills : total de l'acte). */
+export function pickEnding({ shot, ghostKills = 1, acte = 0 }) { return (shot ? 'tirer' : ghostKills === 0 ? 'stable' : 'poser') + (acte ? '2' : ''); }
 
-// Enregistrements à ramasser. Deux par chapitre ; chapter : 1 à 5.
+// Enregistrements à ramasser. Deux par chapitre ; chapter : 1 à 9.
 export const LORE = [
   { id: 'lore-1', chapter: 1, kind: 'Bande 001', title: 'Réglage radio', date: 'J+1, 07 h 12', who: 'Voix non identifiée',
     text: '« Un, deux. Un, deux. Qu’est-ce que je dis ? Bon. Il y a une marche qui bouge, en bas du ravin. » [Note de l’opérateur : l’agent n’a pas encore visité le site.]' },
@@ -409,11 +423,13 @@ export const LORE = [
     text: 'Je soussigné ………………… accepte de porter un masque, un numéro, et de rester un an. J’ai compris que l’Institut pourra me rappeler ensuite, et que je n’en garderai pas le souvenir. Signature : [case vide, encre encore fraîche sur le sous-main].' },
   { id: 'lore-10', chapter: 5, kind: 'Bande 000', title: 'Avant la première bande', date: 'Sans date', who: 'Cible Zéro',
     text: '« Si tu écoutes ça, tu les as toutes ramassées. Tu ramasses toujours tout. J’en ai laissé une de plus à chaque tour, pour voir si tu finirais par ralentir. Il y a une fin où on ne tire sur personne. Pas même sur ceux qui courent devant toi. Tu y es déjà presque arrivé. »' },
+  ...LORE2,
 ];
 /** Retrouve un enregistrement par identifiant ('lore-3', 3) ; sinon null. */
 export function loreById(id) { const n = parseInt(String(id).replace(/\D/g, ''), 10); return LORE.find(l => l.id === id) || LORE[n - 1] || null; }
 
 // Répliques brèves déclenchées par l'action, choisies par l'interface quand la radio est libre. Clés 'x' ou 'x:chapitre'.
+const parActe = (a, b) => [a, a, a, a, a, b]; // une liste par chapitre, la dernière vaut pour la suite
 export const REACTIONS = {
   ghostKilled: [
     [d(N, 'Tu viens de te tirer dessus. Je note l’heure.'), d(L, 'Un reste de moins.'), d(V, 'La stabilité baisse. Vous l’avez senti ?')],
@@ -421,15 +437,17 @@ export const REACTIONS = {
     [d(Z, 'C’était un bon jour, celui que tu viens de perdre.'), d(N, 'Arrête. Enfin, si tu peux.')],
     [d(V, 'Pas eux. Tu as le choix, pour eux.'), d(Z, 'J’avais encore son odeur de neige.')],
     [d(V, 'Tu perds des morceaux.'), d(Z, 'Il en reste. Fais attention à ceux-là.')],
+    ...REACTIONS2.ghostKilled,
   ],
-  ghostKilledTarget: [d(V, 'Votre trace a tiré la première.'), d(N, 'Battu. Par toi. C’est une victoire si on ne regarde pas longtemps.')],
-  playerLow: [d(V, 'Couvrez-vous. Le Noyau n’a pas besoin de vous blessé.'), d(N, 'Tu saignes sur mes graphiques.')],
-  guardAlert: [d(V, 'Ils vous ont vu.'), d(N, 'Repéré. Bouge.')],
+  ghostKilledTarget: parActe([d(V, 'Votre trace a tiré la première.'), d(N, 'Battu. Par toi. C’est une victoire si on ne regarde pas longtemps.')], REACTIONS2.ghostKilledTarget),
+  playerLow: parActe([d(V, 'Couvrez-vous. Le Noyau n’a pas besoin de vous blessé.'), d(N, 'Tu saignes sur mes graphiques.')], REACTIONS2.playerLow),
+  guardAlert: parActe([d(V, 'Ils vous ont vu.'), d(N, 'Repéré. Bouge.')], REACTIONS2.guardAlert),
 };
 
 // Écran de résultat : phrase choisie selon l'issue. {n} secondes d'écart, {g} fantômes tués.
 export const RESULTS = {
   first: ['Première trace posée. La prochaine fois, elle courra devant toi.', 'Voilà le temps à battre. C’est le tien.'],
+  again: ['Même homme, même nuit. Pas tout à fait le même temps.', 'Tu connais le chemin. Lui aussi, peut-être.', 'Ta trace d’avant s’efface un peu.'],
   head: ['Une balle, à la hauteur du masque.', 'Il n’a pas eu le temps de se tourner vers toi.', 'Net. Il aurait fait pareil.'],
   blade: ['Assez près pour l’entendre respirer.', 'À la lame. Tu connaissais la distance.', 'Il a reconnu ton pas avant la lame.'],
   narrow: ['{n} s. Ta trace avait déjà le doigt sur la détente.', 'Un souffle d’avance sur toi-même.'],
@@ -442,6 +460,9 @@ export const RESULTS = {
   dead: ['Tes traces, elles, continuent.', 'Le béton est froid, même quand il est neuf.', 'Quelqu’un signera à ta place.', 'Tu n’as pas de nom à mettre sur la plaque.'],
   fall: ['Le vide aussi était là hier.', 'Tu as compté une plateforme de trop.'],
   ghostShot: ['Abattu par toi-même. Il avait ses raisons.'],
+  crushed: ['La route était à quelqu’un d’autre.', 'Deux phares, puis plus rien.', 'Regarde des deux côtés. Et derrière, dans le temps.'],
+  crushedByGhost: ['Écrasé par toi-même. Tu conduisais bien.', 'Hier, tu n’as pas freiné.', 'Ta trace tenait le volant. Toi, tu étais devant.'],
+  drowned: ['L’eau de l’an dernier est aussi froide.', 'Personne ne plonge deux fois dans le même lac. Toi, si.'],
   timeout: ['Le Noyau n’a pas attendu.', 'Trop tard, d’un an ou d’une seconde.'],
 };
 const RANK_NOTES = { S: 'Personne ne courra plus vite. Sauf toi, demain.', A: 'Il reste une seconde, quelque part dans un virage.', B: 'Le chemin est bon. Pas encore le rythme.', C: 'Il est mort. C’est le minimum.' };
@@ -452,9 +473,9 @@ export function resultText(data = {}) {
   const { won, reason = '', delta, ghostKills = 0, headshot, timeToBeat, time = 0 } = data;
   const has = (...w) => w.some(k => String(reason).toLowerCase().includes(k));
   let pool;
-  if (!won) pool = has('remote', 'friend', 'joueur') ? RESULTS.beatenByFriend : has('ghostshot', 'ghost-shot') ? RESULTS.ghostShot : has('ghost', 'fant', 'trace') ? RESULTS.beatenByGhost : has('fall', 'chute', 'void', 'water') ? RESULTS.fall : has('time', 'temps') ? RESULTS.timeout : RESULTS.dead;
+  if (!won) pool = ECHECS[reason] ? ECHECS[reason] : has('ecrase-trace') ? RESULTS.crushedByGhost : has('ecrase') ? RESULTS.crushed : has('noyade') ? RESULTS.drowned : has('remote', 'friend', 'joueur') ? RESULTS.beatenByFriend : has('ghostshot', 'ghost-shot') ? RESULTS.ghostShot : has('ghost', 'fant', 'trace') ? RESULTS.beatenByGhost : has('fall', 'chute', 'void', 'water') ? RESULTS.fall : has('time', 'temps') ? RESULTS.timeout : RESULTS.dead;
   else if (has('lame', 'blade')) pool = RESULTS.blade;
-  else if (timeToBeat == null) pool = RESULTS.first;
+  else if (timeToBeat == null) pool = data.best != null ? RESULTS.again : RESULTS.first;
   else if (headshot) pool = RESULTS.head;
   else if (ghostKills > 0) pool = RESULTS.ghosts;
   else if (Math.abs(delta) < 1) pool = RESULTS.narrow;

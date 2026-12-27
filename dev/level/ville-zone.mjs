@@ -1,0 +1,5 @@
+// Une zone de la ville, seule : durée, sommets, erreurs. node dev/level/ville-zone.mjs soir
+import { buildKit } from '../../src/level/index.js'; import { ville } from '../../src/sites/ville/index.js'; import { Kit } from '../../src/level/builder.js'; import { ERAS } from '../../src/world/layout.js';
+void buildKit; const era = process.argv[2] ?? 'soir', k = new Kit({ era, decay: ERAS[era].decay, seed: 1965, H: ville.site.height }), n = () => { let v = 0; for (const b of k.buckets.values()) v += b.v; return v; }; let a = 0; for (const z of [...ville.niveau.zones, ...ville.niveau.decor]) { const t = performance.now(); z(k); const b = n(); console.log(z.name.padEnd(14), String(b - a).padStart(8), 'sommets', (performance.now() - t | 0) + ' ms'); a = b; }
+console.log('total', a, 'mobiles', k.movers.length, 'lampes', k.lamps.length, 'vifs', k.vifs?.length); let bad = 0; for (const [n, b] of k.buckets) for (let i = 0; i < b.p.n; i++) if (!Number.isFinite(b.p.a[i])) { bad++; console.log('NaN', n); break; }
+console.log('ponts', k.ponts.map(p => p.map(v => +v.toFixed(1)).join(' ')).join('\n      '), '\nratés', JSON.stringify(k.pontsRates));

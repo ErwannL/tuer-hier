@@ -1,4 +1,4 @@
-TUER HIER : licences des éléments venus d'ailleurs
+TUER HIER 0.4.0 : licences des éléments venus d'ailleurs
 ========================================================
 
 Le code du jeu, le niveau, les personnages, les armes, les effets et l'histoire ont été faits pour ce jeu.
@@ -8,7 +8,6 @@ LOGICIELS
 - three.js, licence MIT (texte plus bas)
 - three-mesh-bvh, licence MIT (texte plus bas)
 - ws, licence MIT, côté serveur seulement (texte plus bas)
-- N8AO, par N8python, CC0 1.0 (domaine public)
 
 MATIÈRES ET CIELS (CC0 1.0, domaine public, réduits et retouchés)
 - Poly Haven (polyhaven.com) : rock_05, mossy_rock, aerial_grass_rock, forrest_ground_03, brown_planks_04,

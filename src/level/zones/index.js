@@ -4,4 +4,7 @@ import { debris } from './debris.js';
 import { hauteurs } from './hauteurs.js';
 import { sud } from './sud.js';
 import { ouest } from './ouest.js';
-export const ZONES = [noyau, labyrinthe, debris, hauteurs, sud, ouest];
+import { lieux } from '../secrets-lieux.js';
+import { decor } from '../props/placement.js'; import { bords } from '../bords.js';
+export const ZONES = [noyau, labyrinthe, debris, hauteurs, sud, ouest, lieux];
+export const DECOR = [decor, bords]; // après tout le reste : ne décale ni le hasard ni les mobiles des zones

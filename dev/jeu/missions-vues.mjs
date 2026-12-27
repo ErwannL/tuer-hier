@@ -1,0 +1,10 @@
+// Toutes les missions telles que le joueur les lit : au départ, puis près de ce qu'elles demandent. VUES=0.0,8.1 (chapitre et boucle depuis 0) ; images shots/m-<c>.<l>-{a,b}.png
+import { debloque, pars } from './lib.mjs';
+export default async ({ open }) => {
+  const p = await open('#essai', debloque), L = process.env.VUES?.split(',') ?? Array.from({ length: 36 }, (_, i) => (i >> 2) + '.' + i % 4); await p.evaluate(() => TH.game.applySettings({ quality: 'low' }));
+  for (const k of L) { const [c, l] = k.split('.').map(Number); try {
+    await pars(p, c, l); console.log(k, await p.evaluate(() => { const { player: P } = TH; for (let i = 0; i < 24; i++) { P.health = 100; TH.step(1 / 30, false); } TH.step(1 / 60); return [...document.querySelectorAll('.pas')].map(e => (/ici/.test(e.className) ? '>' : '') + e.innerText.trim()).join(' | ') + ' // ' + document.querySelector('.suivi-m')?.textContent; })); await p.snap(`m-${k}-a`);
+    console.log('   ', await p.evaluate(() => { const { player: P, actors: A, physics: F, game: G } = TH, T = A.target, e = G.mission.etat, b = G.mission.brut, o = (b?.p?.[0]?.pos ?? (b?.p?.[0]?.x != null ? b.p[0] : null)) ?? e?.relais?.[0]?.pos ?? e?.objets?.[0]?.position ?? T.pos, d = b?.p?.[0]?.x != null ? 3 : 9; let x, y, z; for (let n = 0; n < 60; n++) { const a = n * .5, r = d + (n > 24 ? 4 : 0); x = o.x + Math.sin(a) * r; z = o.z + Math.cos(a) * r; y = F.ground(x, z, o.y + 2.5); if (y == null || Math.abs(y - o.y) > 3) continue; if (F.fits(x, y + .05, z) && F.los(P.eye.clone().set(x, y + 1.65, z), P.eye.clone().set(o.x, o.y + 1.2, o.z))) break; }
+      P.pos.set(x, (y ?? o.y) + .05, z); P.vel.set(0, 0, 0); for (let i = 0; i < 32; i++) { P.health = 100; const E = P.eye, dx = o.x - E.x, dy = o.y + 1 - E.y, dz = o.z - E.z; P.yaw = Math.atan2(-dx, -dz); P.pitch = Math.asin(dy / Math.hypot(dx, dy, dz)); TH.step(1 / 60, false); } TH.step(1 / 60); return G.state.phase + ' ' + (document.querySelector('.info-m.la')?.innerText ?? '-') + ' > ' + document.querySelector('.pas.ici')?.innerText.trim(); })); await p.snap(`m-${k}-b`);
+  } catch (e) { console.log(k, 'ECHEC', e.message.slice(0, 200)); } }
+};

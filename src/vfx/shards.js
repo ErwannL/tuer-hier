@@ -1,18 +1,27 @@
 import * as THREE from 'three';
 import { Ring } from './ring.js';
 import { NOISE, SOFT, RESTTIME } from './glsl.js';
+import { FANTOME, VIOLET, REMANENCE } from '../world/couleurs.js';
 
 // Éclats de corps. genre 0 : fantôme (verre bleu glace : éclate, gèle en l'air, remonte le temps, s'efface).
 // genre 1 : cible (obsidienne fissurée d'orange : se fige, implose vers un point, puis souffle).
-export const GHOST_LIFE = 1.75, TARGET_LIFE = 3.4, IMPLODE = .17;
+// ECHO : une silhouette d'éclats se condense, glisse et se défait, comme une chronophotographie. BLEU (trace), CHAUD (cible), VIOLET (trace défaillante).
+// ECHO.VERT : image rémanente du lieu. Deux fois plus lente, et coupée en tranches horizontales qui sautent de côté : on la reconnaît sans la couleur.
+// genre VERRE_VIOLET : le même verre que le genre 0, pour une trace défaillante.
+export const GHOST_LIFE = 1.75, TARGET_LIFE = 3.4, IMPLODE = .17, ECHO_LIFE = 1.05, REMANENCE_LIFE = 2.1, ECHO = { BLEU: 2, CHAUD: 3, VERT: 4, VIOLET: 5 }, VERRE_VIOLET = .3;
+const glsl = c => `vec3(${new THREE.Color(c).toArray().map(v => v.toFixed(3))})`; // linéaire
 const VERT = /* glsl */`
 attribute vec4 s0,s1,s2,s3;attribute vec3 bary;uniform float uTime;
 varying vec3 vP;varying vec3 vB;varying float vZ;varying vec4 vS;${NOISE}${RESTTIME}
 void main(){
-  float t=uTime-s0.w,seed=s2.w;bool tg=s1.w>.5;float life=tg?${TARGET_LIFE.toFixed(2)}:${GHOST_LIFE.toFixed(2)};
+  float t=uTime-s0.w,seed=s2.w;bool tg=s1.w>.5,ec=s1.w>1.5,rem=s1.w>3.5&&s1.w<4.5;float life=rem?${REMANENCE_LIFE.toFixed(2)}:ec?${ECHO_LIFE.toFixed(2)}:tg?${TARGET_LIFE.toFixed(2)}:${GHOST_LIFE.toFixed(2)};
   if(t<0.||t>=life||s3.w<=0.){gl_Position=vec4(2.,2.,2.,0.);return;}
   vec3 h=h13(seed*913.),o=s0.xyz,n=s2.xyz,ce=s1.xyz,p;float sp=0.,vis=1.,heat=0.;vec3 out_=normalize(o-ce+n*.25+vec3(1e-3));
-  if(!tg){
+  if(ec){
+    if(rem)t*=${(ECHO_LIFE / REMANENCE_LIFE).toFixed(3)};
+    float k=1.-exp(-t*11.),e=smoothstep(.55,1.05,t+.18*h.z);p=mix(ce,o,.25+.75*k)+s3.xyz*(1.-exp(-3.2*t))/3.2+(h-.5)*(1.-k)*.7+(h-.5)*e*.8+vec3(0,e*e*.9,0);sp=(1.-k)*5.+e*4.;vis=smoothstep(0.,.05,t)*(1.-smoothstep(.62,1.05,t+(h.x-.5)*.25));heat=exp(-t*3.);
+    if(rem){float y=(o.y-ce.y+1.)*6.5,b=floor(y),k5=floor(uTime*5.);vis*=step(fract(y),.68);p.x+=(h11(b+k5*7.)-.5)*.5*step(.86,h11(b*3.1+k5));}
+  }else if(!tg){
     vec3 v=s3.xyz*(.5+h.x*1.1)+out_*(1.2+5.5*h.y*h.y)+(h-.5)*1.6+vec3(0,1.1*h.z,0);
     float far=(1.-exp(-min(t,.34)*7.))/7.*2.2;
     float hov=max(min(t,.8)-.2,0.);
@@ -23,7 +32,8 @@ void main(){
   }else{
     float I=${IMPLODE.toFixed(2)};
     if(t<I){float k=clamp((t-.035)/(I-.035),0.,1.);k=k*k*k;vec3 r=o-ce;float an=k*(2.5+2.*h.x);r.xz=mat2(cos(an),sin(an),-sin(an),cos(an))*r.xz;p=ce+r*(1.-.965*k)+n*.05*min(t/.035,1.);sp=k*9.;heat=.5+k*3.;}
-    else{float q=t-I;vec3 dir=normalize(h-.5+out_*.35+vec3(0,.12,0));float v0=4.+20.*h.y*h.y;float dr=(1.-exp(-3.4*q))/3.4;p=ce+dir*v0*dr*(.6+h.z*.8)+vec3(0,-.42*q*q*(.4+h.x),0);sp=9.+q*(7.+9.*h.z)*exp(-q*.7);heat=3.4*exp(-q*(1.7+4.5*h.x*h.x));vis=1.-smoothstep(.55+.3*h.z,1.,t/life);}
+    else{float q=t-I;vec3 dir=normalize(h-.5+out_*.35+vec3(0,.12,0));float v0=4.+20.*h.y*h.y;float dr=(1.-exp(-3.4*q))/3.4;p=ce+dir*v0*dr*(.6+h.z*.8)+vec3(0,-.42*q*q*(.4+h.x),0);sp=9.+q*(7.+9.*h.z)*exp(-q*.7);heat=3.4*exp(-q*(1.7+4.5*h.x*h.x));
+      float a=clamp((q-1.05-.55*h.z)/1.45,0.,1.);a=a*a*a;vec3 N0=vec3(0,33.,0),dN=N0-p;float an=a*(1.-a)*5.*(h.y-.5);dN.xz=mat2(cos(an),sin(an),-sin(an),cos(an))*dN.xz;p+=dN*a+vec3(0,sin(a*3.14)*4.*h.x,0);heat+=smoothstep(0.,.25,a)*2.2;vis=1.-smoothstep(.62,1.,a);if(q>2.95)vis=0.;} // puis le Noyau rappelle les éclats : la cible rentre dans la boucle
   }
   vec3 ref=abs(n.y)>.9?vec3(1,0,0):vec3(0,1,0),tx=normalize(cross(ref,n)),ty=cross(n,tx);
   mat3 B=rotAxis(n,h.x*6.28)*mat3(tx,ty,n);B=rotAxis(normalize(h-.5+vec3(.01)),sp)*B;
@@ -41,8 +51,11 @@ void main(){
   float nv=max(dot(N,V),0.),F=.05+.95*pow(1.-nv,4.);vec3 R=reflect(-V,N);
   float e=min(min(vB.x,vB.y),vB.z),w=fwidth(e)*1.3+.012,edge=1.-smoothstep(w*.4,w*2.4,e);
   vec3 col;float a;vec3 sunc=uSunCol;
-  if(vS.x<.5){
-    vec3 ice=vec3(.345,.69,.79);
+  if(vS.x>1.5){float g=.12+edge*(.62+vS.y*1.5)+F*.25;
+    if(vS.x>3.5&&vS.x<4.5){float jour=smoothstep(.05,.35,dot(uAmb,vec3(.33)));col=mix(${glsl(REMANENCE)},vec3(.01,.46,.12),jour)*g*mix(1.5,1.25,jour)*uEmis+uAmb*F*.12;a=mix(.24+edge*.32,.62+edge*.3,jour);} // sur la neige et le sable, l'éclat couvre le fond au lieu de s'y ajouter
+    else{vec3 cc=vS.x>4.5?${glsl(VIOLET)}:vS.x>2.5?vec3(1.,.17,.02):${glsl(FANTOME)};col=cc*g*uEmis+uAmb*F*.3;a=.16+edge*.3;}}
+  else if(vS.x<.5){
+    vec3 ice=vS.x>.2?${glsl(VIOLET)}:${glsl(FANTOME)};
     vec3 thru=envl(normalize(-V+N*.45),sunc)*ice;
     col=envl(R,sunc)*F*vec3(.85,.97,1.)*1.6+thru*.55+ice*(.10+.9*edge+vS.y*(.35+1.4*edge))*uEmis*.55;
     a=clamp(.34+F*.5+edge*.3,0.,.92);
@@ -100,10 +113,19 @@ export function createShards(U, cap) {
   const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: U, transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor });
   const mesh = new THREE.Mesh(ring.geometry, mat); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.matrixAutoUpdate = false; mesh.visible = false;
   const pt = new THREE.Vector3(), nn = new THREE.Vector3();
+  const pose = new Float32Array(420 * 6); let poseN = 0; const garde = (p, m) => { if (poseN < 420) { const o = poseN++ * 6; pose[o] = p.x; pose[o + 1] = p.y; pose[o + 2] = p.z; pose[o + 3] = m.x; pose[o + 4] = m.y; pose[o + 5] = m.z; } };
   return { ring, mesh, mat,
+    /** Relève la silhouette d'un corps (monde), réutilisée par echo(). Renvoie false s'il n'y a rien à relever. */
+    releve(root, count = 420) { poseN = 0; return sampleBody(root, count, garde) && poseN > 0; },
+    /** Pose un écho de la silhouette relevée : tournée de yaw autour de (ox,oy,oz) puis portée en (x,y,z). vx.. : glissement ; genre : ECHO. */
+    echo(ox, oy, oz, x, y, z, yaw, vx, vy, vz, wait = 0, genre = ECHO.BLEU, size = .05) {
+      const vie = genre === ECHO.VERT ? REMANENCE_LIFE : ECHO_LIFE, t = U.uTime.value + wait, c = Math.cos(yaw), s = Math.sin(yaw), d = ring.data;
+      for (let i = 0; i < poseN; i++) { const k = i * 6, dx = pose[k] - ox, dz = pose[k + 2] - oz, nx = pose[k + 3], nz = pose[k + 5]; let o = ring.next(t + vie);
+        d[o++] = x + dx * c + dz * s; d[o++] = y + pose[k + 1] - oy; d[o++] = z - dx * s + dz * c; d[o++] = t; d[o++] = x; d[o++] = y + 1; d[o++] = z; d[o++] = genre; d[o++] = nx * c + nz * s; d[o++] = pose[k + 4]; d[o++] = -nx * s + nz * c; d[o++] = (i * .61803 + .37) % 1; d[o++] = vx; d[o++] = vy; d[o++] = vz; d[o] = size * (.6 + (i * .37 % 1) * .9); }
+    },
     /** Remplit count éclats depuis l'acteur (ou une capsule). center : point de convergence ; push : élan. */
     burst(actor, kind, count, center, push, size) {
-      const t = U.uTime.value, end = t + (kind ? TARGET_LIFE : GHOST_LIFE);
+      const t = U.uTime.value, end = t + (kind > .5 ? TARGET_LIFE : GHOST_LIFE);
       const put = (p, m) => {
         const d = ring.data; let o = ring.next(end);
         d[o++] = p.x; d[o++] = p.y; d[o++] = p.z; d[o++] = t; d[o++] = center.x; d[o++] = center.y; d[o++] = center.z; d[o++] = kind;

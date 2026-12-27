@@ -1,4 +1,4 @@
-// Généré par tools/tex/decals.py : rectangles [x, y, l, h] en pixels dans assets/tex/decals_c.webp.
+// Généré par tools/tex/decals.py : rectangles [x, y, l, h] en cotes de 2048 dans assets/tex/decals_c.webp (4096).
 export const DECAL_SIZE = 2048;
 export const DECALS = {
   n0: [0, 0, 160, 224],

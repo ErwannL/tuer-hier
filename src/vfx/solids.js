@@ -6,11 +6,14 @@ import { NOISE, BALLISTIC, RESTTIME } from './glsl.js';
 export function createSolids(U, geometry, material, cap, { lie = false } = {}) {
   const ring = new Ring(geometry, { a0: 4, a1: 4, a2: 4, a3: 3 }, cap);
   material.onBeforeCompile = s => {
-    s.uniforms.uTime = U.uTime;
+    s.uniforms.uTime = U.uTime; s.uniforms.uLev = U.uLev;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-attribute vec4 a0,a1,a2;attribute vec3 a3;uniform float uTime;varying vec3 vTint;${NOISE}${BALLISTIC}${RESTTIME}
+attribute vec4 a0,a1,a2;attribute vec3 a3;uniform float uTime,uLev;varying vec3 vTint;${NOISE}${BALLISTIC}${RESTTIME}
 mat3 gR;vec3 gP;float gS;
 void solve(){float t=uTime-a0.w;vTint=a3;if(t<0.||t>=a1.w||a1.w<=0.){gR=mat3(1.);gP=vec3(0,-999,0);gS=0.;return;}
+ if(a1.w>1e3){ // débris du Noyau : tremble, monte, reste suspendu, retombe d'un coup. a1 = hauteur, période, phase
+  vec3 h=h13(a2.y);float c=fract(uTime/a1.y+a1.z),up=smoothstep(.06,.60,c),fa=clamp((c-.86)/.09,0.,1.),y=(up+.05*sin(c*40.)*up)*(1.-fa*fa)*a1.x*uLev,tr=smoothstep(0.,.05,c)*(1.-up);
+  gP=a0.xyz+vec3(sin(uTime*61.+h.x*9.)*.012*tr,y+a2.x*.4,cos(uTime*53.+h.y*9.)*.012*tr);gR=rotAxis(normalize(h-.5+vec3(.001)),a2.z*up*(1.-fa)*min(uLev,1.))*rotAxis(vec3(0,1,0),h.x*6.283);gS=a2.x;return;}
  vec3 v;ballistic(a0.xyz,a1.xyz,9.81,0.,a2.w,.36,t,gP,v);float tr=a2.w<-9e4?1e3:restTime(a0.y-a2.w,a1.y,9.81,.36);
  vec3 h=h13(a2.y);vec3 ax=normalize(h-.5+vec3(.001));float an=a2.z*max(tr-t,0.);if(a2.w<-9e4)an=a2.z*t;
  gR=rotAxis(ax,an)*rotAxis(vec3(0,1,0),h.x*6.283);${lie ? 'gR=gR*rotAxis(vec3(0,0,1),1.5708);' : ''}
@@ -21,7 +24,9 @@ void solve(){float t=uTime-a0.w;vTint=a3;if(t<0.||t>=a1.w||a1.w<=0.){gR=mat3(1.)
   };
   material.customProgramCacheKey = () => 'vfx-solide' + lie;
   const mesh = new THREE.Mesh(ring.geometry, material); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.receiveShadow = true;
-  return { ring, mesh, emit(x, y, z, vx, vy, vz, life, size, spin, floor, r, g, b) {
+  return { ring, mesh, /** Caillou soulevé en boucle par le Noyau. */
+    leve(x, y, z, haut, periode, phase, size, spin, r, g, b, seed) { const d = ring.data; let o = ring.next(1e9); d[o++] = x; d[o++] = y; d[o++] = z; d[o++] = -1; d[o++] = haut; d[o++] = periode; d[o++] = phase; d[o++] = 1e9; d[o++] = size; d[o++] = seed; d[o++] = spin; d[o++] = y; d[o++] = r; d[o++] = g; d[o] = b; },
+    emit(x, y, z, vx, vy, vz, life, size, spin, floor, r, g, b) {
     const d = ring.data; let o = ring.next(U.uTime.value + life);
     d[o++] = x; d[o++] = y; d[o++] = z; d[o++] = U.uTime.value; d[o++] = vx; d[o++] = vy; d[o++] = vz; d[o++] = life; d[o++] = size; d[o++] = Math.random() * 500; d[o++] = spin; d[o++] = floor; d[o++] = r; d[o++] = g; d[o] = b;
   } };

@@ -1,7 +1,8 @@
 // Trousse de construction : empile la géométrie par (zone, matière) et les collisions par surface, puis fusionne.
 // Repère : x est, y haut, z sud. Les hauteurs « y0 » désignent la base. Azimut az (degrés) : 0 nord, 90 est.
 import * as THREE from 'three';
-import { DECALS, DECAL_SIZE } from './decals.js';
+import { marque, peau } from './peau.js';
+import { DECALS, DECAL_SIZE } from './decals.js'; import { IMPRIMES, TAILLE_IMPRIMES } from './imprimes.js';
 
 export const TAU = Math.PI * 2, RAD = Math.PI / 180;
 export const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
@@ -11,7 +12,7 @@ export const pol = (r, az) => [Math.sin(az * RAD) * r, -Math.cos(az * RAD) * r];
 export function rng(seed) { let a = seed | 0; const f = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; f.r = (a, b) => a + (b - a) * f(); f.i = (a, b) => Math.floor(a + (b - a) * f()); f.s = a => (f() * 2 - 1) * a; f.p = l => l[Math.floor(f() * l.length)]; return f; }
 
 // Mètres couverts par une répétition de texture
-export const TILE = { concrete: 4, floor: 4, panel: 4, corrug: 2, grating: 1, asphalt: 4, wood: 1.6, steel: 1, rust: 1.4, rubble: 1.6, dark: 1, bark: 1.5 };
+export const TILE = { concrete: 4, marche: 4, floor: 4, panel: 4, corrug: 2, grating: 1, asphalt: 4, wood: 1.6, steel: 1, rust: 1.4, rubble: 1.6, dark: 1, bark: 1.5 };
 
 // Sous-zones regroupées : elles se voient toujours ensemble, autant les dessiner d'un coup.
 const GROUPS = { esplanade: 'institut', enceinte: 'institut', terrasse: 'institut', passerelle: 'tour', 'barrage-voute': 'barrage', conduites: 'barrage', aqueduc: 'foret', 'sentier-ouest': 'foret', galerie: 'ravin', 'montee-ouest': 'ravin', 'montee-sud': 'quai', 'montee-est': 'hangar', 'descente-nord': 'crete', 'liaison-nord-ouest': 'labyrinthe', eclats: 'debris' };
@@ -46,30 +47,66 @@ const BV = [], BF = [], BE = []; // sommet : [axe, sx, sy, sz]
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(1, 1, 1), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
+/** Zone à part pour les objets cassables : leurs sommets restent modifiables. */
+export const CASSABLE = 'cassable';
+/** Fabrique d'objets cassables : banc = cassant('banc', (k, x, y, z) => {…}). o : réglages, ou fonction des arguments. */
+export const cassant = (genre, f, o) => (k, ...a) => { let r; k.casse(genre, typeof o === 'function' ? o(...a) : o ?? {}, () => { r = f(k, ...a); }); return r; };
+/** Plus petite boîte posée au sol autour de l'objet : { x, z, y0, y1, hx, hz, yaw }, d'après ses collisions (à défaut, ses sommets). */
+function boiteDe(k, B) {
+  const P = [], prend = (a, s, n) => { for (let i = s; i < s + n; i++) P.push(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]); }; if (B.cols.length) for (const c of B.cols) prend(k.collC.get(c.surf).a, c.s, c.n); else for (const l of B.lots) prend(k.buckets.get(CASSABLE + '|' + l.mat).p.a, l.s, l.n);
+  if (!P.length) for (const v of B.vifs) { const l = v.r ?? v.w / 2, e = v.r ?? .03, c = v.r ? 0 : -v.h / 2; for (const [x, y, z] of [[-l, c, -e], [l, c, -e], [l, c + v.h, e], [-l, c + v.h, e]]) if (l) { _v.set(x, y, z).applyMatrix4(v.m); P.push(_v.x, _v.y, _v.z); } }
+  const angles = [0]; for (let i = 0; i + 5 < P.length && angles.length < 13; i += 9) { const dx = P[i + 3] - P[i], dz = P[i + 5] - P[i + 2]; if (Math.abs(dx) + Math.abs(dz) < .02) continue; const a = Math.atan2(-dz, dx); if (!angles.some(b => Math.abs(Math.sin(2 * (a - b))) < .02)) angles.push(a); }
+  let best = null, y0 = 1e9, y1 = -1e9; for (let i = 1; i < P.length; i += 3) { if (P[i] < y0) y0 = P[i]; if (P[i] > y1) y1 = P[i]; }
+  for (const a of angles) { const c = Math.cos(a), s = Math.sin(a); let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (let i = 0; i < P.length; i += 3) { const u = P[i] * c - P[i + 2] * s, v = P[i] * s + P[i + 2] * c; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; } const A = (u1 - u0 + .01) * (v1 - v0 + .01); if (!best || A < best.A - 1e-4) { const u = (u0 + u1) / 2, v = (v0 + v1) / 2; best = { A, x: u * c + v * s, z: -u * s + v * c, y0, y1, hx: (u1 - u0) / 2, hz: (v1 - v0) / 2, yaw: a }; } }
+  return best;
+}
+
+/** Matières posées sur des formes bombées : déroulées depuis l'objet, sinon la normale qui tourne tire la trame en étoile loin du centre du monde. */
+const SOUPLE = new Set(['sack', 'papier', 'gomme', 'laque', 'plastique', 'verni', 'chrome']);
+/** Teinte bornée à un octet. */
+const plafond = v => v < 0 ? 0 : v > 255 ? 255 : v;
+/** Genres dont les boîtes suivent déjà la forme : pas de peau. */
+const PLEINS = new Set(['gardecorps', 'grillage', 'voiture', 'glissiere', 'lampadaire', 'velo']);
 export class Kit {
   constructor({ era, decay, seed = 7, H }) {
     this.era = era; this.decay = decay; this.H = H; this.r = rng(seed); this.buckets = new Map(); this.coll = new Map(); this.stack = []; this.M = new THREE.Matrix4(); this.id = true;
-    this.lamps = []; this.cover = []; this.movers = []; this.dyn = []; this.roofs = []; this.glows = []; this.z = 'x'; this.exposure = 1;
+    this.lamps = []; this.cover = []; this.movers = []; this.dyn = []; this.roofs = []; this.glows = []; this.z = 'x'; this.exposure = 1; this.collC = new Map(); this.cassables = []; this.brisable = null; this.boites = [];
   }
   zone(z) { this.z = GROUPS[z] || z; return this; }
   /** Repère local pour la fonction f. */
   at(x, y, z, ry, f, rx = 0, rz = 0) { this.stack.push(this.M); this.M = this.M.clone().multiply(new THREE.Matrix4().compose(_v.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')), _s)); f(this); this.M = this.stack.pop(); return this; }
   inside(f) { const e = this.exposure; this.exposure = 0; f(this); this.exposure = e; return this; }
   world(x, y, z) { const v = new THREE.Vector3(x, y, z).applyMatrix4(this.M); return [v.x, v.y, v.z]; }
-  bucket(mat) { const k = this.z + '|' + mat; let b = this.buckets.get(k); if (!b) this.buckets.set(k, b = new Bucket(this.z, mat)); return b; }
+  bucket(mat) { const z = this.brisable ? CASSABLE : this.z, k = z + '|' + mat; let b = this.buckets.get(k); if (!b) this.buckets.set(k, b = new Bucket(z, mat)); return b; }
+  /**
+   * Tout ce que f construit forme un objet qui cède sous un véhicule ou une explosion (voir src/level/casse.js et casse-genres.js).
+   * genre : clé de GENRES ; o : réglages qui remplacent ceux du genre. Un appel par objet indépendant : une clôture se découpe en travées. Un appel imbriqué ne compte pas.
+   */
+  casse(genre, o, f) {
+    if (typeof o === 'function') { f = o; o = {}; } if (this.brisable) { f(this); return this; }
+    const B = this.brisable = { genre, o, lots: [], cols: [], lamps: [], vifs: [], feux: [], mobiles: [] }, av = new Map(), cv = new Map(), m0 = marque(this), n0 = [this.lamps.length, this.vifs?.length ?? 0, this.feux?.length ?? 0, this.movers.length];
+    for (const b of this.buckets.values()) if (b.zone === CASSABLE) av.set(b.mat, [b.v, b.i.n]); for (const [k, b] of this.collC) cv.set(k, b.n); try { f(this); } finally { this.brisable = null; }
+    for (const b of this.buckets.values()) if (b.zone === CASSABLE) { const [s, i] = av.get(b.mat) ?? [0, 0]; if (b.v > s) B.lots.push({ mat: b.mat, s, n: b.v - s, i, ni: b.i.n - i }); }
+    for (const [k, b] of this.collC) { const s = cv.get(k) ?? 0; if (b.n > s) B.cols.push({ surf: k, s: s / 3, n: (b.n - s) / 3 }); }
+    B.lamps = this.lamps.slice(n0[0]); B.vifs = (this.vifs ?? []).slice(n0[1]); B.feux = (this.feux ?? []).slice(n0[2]); B.mobiles = this.movers.slice(n0[3]); for (const v of B.vifs) v.cas = B;
+    if (B.lots.length || B.cols.length || B.vifs.some(v => v.r || v.w)) { B.boite = boiteDe(this, B); this.cassables.push(B); if (o.peau !== false && !PLEINS.has(genre)) this.finition(B, m0); } return this;
+  }
+  /** La peau d'un objet cassable cède avec lui ; ses boîtes n'agrandissent ni l'objet ni ses morceaux. */
+  finition(B, m0) { const cv = new Map(); for (const [s, b] of this.collC) cv.set(s, b.n); this.brisable = B; try { peau(this, m0, B.o.peau); } finally { this.brisable = null; } for (const [s, b] of this.collC) { const n = cv.get(s) ?? 0; if (b.n > n) B.cols.push({ surf: s, s: n / 3, n: (b.n - n) / 3, peau: true }); } }
+  /** Tout ce que f construit et qu'aucune boîte ne couvre devient solide (voir peau.js). Dans un objet cassable, c'est déjà fait. */
+  dur(f, o) { if (this.brisable) { f(this); return this; } const m = marque(this); f(this); peau(this, m, o); return this; }
   /** Sommet (repère local). uv calculées par projection monde si absentes. */
   vert(b, x, y, z, nx, ny, nz, col, shade = 1, u, v) {
     const e = this.M.elements, X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14];
-    let NX = e[0] * nx + e[4] * ny + e[8] * nz, NY = e[1] * nx + e[5] * ny + e[9] * nz, NZ = e[2] * nx + e[6] * ny + e[10] * nz; const l = 127 / (Math.hypot(NX, NY, NZ) || 1); NX *= l; NY *= l; NZ *= l;
-    b.p.grow(3); b.p.a[b.p.n++] = X; b.p.a[b.p.n++] = Y; b.p.a[b.p.n++] = Z; b.n.grow(3); b.n.a[b.n.n++] = NX; b.n.a[b.n.n++] = NY; b.n.a[b.n.n++] = NZ;
-    if (u === undefined) { const t = TILE[b.mat] || 1; if (Math.abs(NY) > 90) { u = X / t; v = -Z / t; } else { const h = 1 / Math.hypot(NX, NZ); u = (X * NZ - Z * NX) * h / t; v = Y / t; } u += this.uo || 0; v += this.vo || 0; }
-    b.u.grow(2); b.u.a[b.u.n++] = u; b.u.a[b.u.n++] = v;
-    b.c.grow(4); for (let i = 0; i < 3; i++) b.c.a[b.c.n++] = clamp((col ? col[i] : 1) * shade) * 255; b.c.a[b.c.n++] = clamp(col && col.length > 3 ? col[3] : this.exposure) * 255;
+    let NX = e[0] * nx + e[4] * ny + e[8] * nz, NY = e[1] * nx + e[5] * ny + e[9] * nz, NZ = e[2] * nx + e[6] * ny + e[10] * nz; const l = 127 / (Math.sqrt(NX * NX + NY * NY + NZ * NZ) || 1); NX *= l; NY *= l; NZ *= l;
+    const p = b.p, q = b.n, w = b.u, c = b.c; p.grow(3); q.grow(3); let i = p.n, P = p.a, N = q.a; P[i] = X; P[i + 1] = Y; P[i + 2] = Z; N[i] = NX; N[i + 1] = NY; N[i + 2] = NZ; p.n = q.n = i + 3;
+    if (u === undefined) { const t = TILE[b.mat] || 1; if (Math.abs(NY) > 90) { u = X / t; v = -Z / t; } else { const h = 1 / Math.sqrt(NX * NX + NZ * NZ), l = SOUPLE.has(b.mat); u = (l ? (X - e[12]) * NZ - (Z - e[14]) * NX : X * NZ - Z * NX) * h / t; v = Y / t; } u += this.uo || 0; v += this.vo || 0; }
+    w.grow(2); w.a[w.n++] = u; w.a[w.n++] = v; c.grow(4); i = c.n; P = c.a; const C = col, S = shade * 255; if (C) { P[i] = plafond(C[0] * S); P[i + 1] = plafond(C[1] * S); P[i + 2] = plafond(C[2] * S); } else P[i] = P[i + 1] = P[i + 2] = plafond(S); P[i + 3] = plafond((C && C.length > 3 ? C[3] : this.exposure) * 255); c.n = i + 4;
     return b.v++;
   }
-  tri(b, i, j, k) { b.i.grow(3); b.i.a[b.i.n++] = i; b.i.a[b.i.n++] = j; b.i.a[b.i.n++] = k; }
+  tri(b, i, j, k) { const I = b.i, n = I.n; I.grow(3); const A = I.a; A[n] = i; A[n + 1] = j; A[n + 2] = k; I.n = n + 3; }
   /** Triangle de collision (repère local), points [x,y,z]. */
-  ctri(surf, a, b, c) { let B = this.coll.get(surf); if (!B) this.coll.set(surf, B = new Buf(Float32Array, 4096)); B.grow(9); for (const p of [a, b, c]) { _v.set(p[0], p[1], p[2]).applyMatrix4(this.M); B.a[B.n++] = _v.x; B.a[B.n++] = _v.y; B.a[B.n++] = _v.z; } }
+  ctri(surf, a, b, c) { const L = this.brisable ? this.collC : this.coll; let B = L.get(surf); if (!B) L.set(surf, B = new Buf(Float32Array, 4096)); B.grow(9); for (const p of [a, b, c]) { _v.set(p[0], p[1], p[2]).applyMatrix4(this.M); B.a[B.n++] = _v.x; B.a[B.n++] = _v.y; B.a[B.n++] = _v.z; } }
   cquad(s, a, b, c, d) { this.ctri(s, a, b, c); this.ctri(s, a, c, d); }
   /** Quadrilatère a b c d (sens direct vu de face). o : { col, uv:[[u,v]x4], shade:[4], surf } */
   quad(mat, a, b, c, d, o = {}) {
@@ -88,7 +125,7 @@ export class Kit {
         for (const f of BF) { if (o.no === 'b' && f.a === 1 && f.s < 0) continue; for (let i = 0; i < 6; i += 3) this.tri(B, base + f.f[i], base + f.f[i + 1], base + f.f[i + 2]); }
         if (c > 0) for (let i = 0; i < BE.length; i += 3) this.tri(B, base + BE[i], base + BE[i + 1], base + BE[i + 2]);
       }
-      if (o.surf) { const p = (a, b, c) => [X + a * h[0], Y + b * h[1], Z + c * h[2]]; for (const f of BF) for (let i = 0; i < 6; i += 3) this.ctri(o.surf, ...[0, 1, 2].map(q => { const v = BV[f.f[i + q]]; return p(v[1], v[2], v[3]); })); }
+      if (o.surf) { this.boites.push({ m: this.M, c: [X, Y, Z], h }); const p = (a, b, c) => [X + a * h[0], Y + b * h[1], Z + c * h[2]]; for (const f of BF) for (let i = 0; i < 6; i += 3) this.ctri(o.surf, ...[0, 1, 2].map(q => { const v = BV[f.f[i + q]]; return p(v[1], v[2], v[3]); })); }
     };
     if (o.ry || o.rx || o.rz) this.at(x, y0 + sy / 2, z, o.ry || 0, go, o.rx || 0, o.rz || 0); else go();
     return this;
@@ -158,20 +195,20 @@ export class Kit {
   }
   /** Volée droite : départ (x,y0,z) au pied, monte de `rise` sur `run` dans la direction ry (0 = vers -z). Marches visibles, rampe lisse en collision. */
   stairs(mat, x, y0, z, ry, width, rise, run, o = {}) {
-    const n = Math.max(2, Math.round(rise / (o.step || .18))), w = width / 2, h = rise / n, d = run / n, th = o.solid === false ? .28 : null, S = o.surf || 'concrete';
+    const n = Math.max(2, Math.round(rise / (o.step || .18))), w = width / 2, h = rise / n, d = run / n, th = o.solid === false ? .28 : null, S = o.surf || 'concrete', nez = mat === 'concrete' ? 'marche' : mat; // marches en béton lissé : le veinage des banches s'y étirait
     return this.at(x, y0, z, ry, () => {
       const bot = zz => th === null ? -(o.sink || .4) : Math.max(-(o.sink || 0), zz * rise / run - th - h);
       for (let i = 0; i < n; i++) {
         const z0 = -i * d, z1 = z0 - d, y = i * h, Y = y + h, c = o.col;
-        this.quad(mat, [-w, y, z0], [w, y, z0], [w, Y, z0], [-w, Y, z0], { col: c, shade: [.62, .62, 1, 1] });
-        this.quad(mat, [-w, Y, z0], [w, Y, z0], [w, Y, z1], [-w, Y, z1], { col: c, shade: [1, 1, .72, .72] });
+        this.quad(nez, [-w, y, z0], [w, y, z0], [w, Y, z0], [-w, Y, z0], { col: c, shade: [.58, .58, .92, .92] });
+        this.quad(nez, [-w, Y, z0], [w, Y, z0], [w, Y, z1], [-w, Y, z1], { col: c, shade: [1, 1, .7, .7] });
         const b0 = bot(-z0), b1 = bot(-z1);
         if (!o.noSide) { this.quad(mat, [-w, b1, z1], [-w, b0, z0], [-w, Y, z0], [-w, Y, z1], { col: c }); this.quad(mat, [w, b0, z0], [w, b1, z1], [w, Y, z1], [w, Y, z0], { col: c }); }
         if (th !== null) this.quad(mat, [-w, b1, z1], [w, b1, z1], [w, b0, z0], [-w, b0, z0], { col: c });
       }
-      if (th === null) this.quad(mat, [w, bot(0), -run], [-w, bot(0), -run], [-w, rise, -run], [w, rise, -run], { col: o.col });
-      const lo = th === null ? -(o.sink || .4) : -th, e = .12, A = [-w, 0, e], B = [w, 0, e], C = [w, rise, -run], D = [-w, rise, -run], A2 = [-w, lo, e], B2 = [w, lo, e], C2 = [w, th === null ? lo : rise - th - .2, -run], D2 = [-w, C2[1], -run];
-      this.cquad(S, A, B, C, D); this.cquad(S, A2, D2, C2, B2); this.cquad(S, A2, A, D, D2); this.cquad(S, B2, C2, C, B); this.cquad(S, D2, D, C, C2); this.cquad(S, A2, B2, B, A);
+      const br = th === null ? bot(0) : bot(run); this.quad(mat, [w, br, -run], [-w, br, -run], [-w, rise, -run], [w, rise, -run], { col: o.col }); // dos : sans lui, une volée suspendue montrait ses marches par l'envers
+      const lo = th === null ? -(o.sink || .4) : -th, e = d / 2, A = [-w, 0, e], B = [w, 0, e], C = [w, rise, -run + e], D = [-w, rise, -run + e], C1 = [w, rise, -run], D1 = [-w, rise, -run], A2 = [-w, lo, e], B2 = [w, lo, e], C2 = [w, th === null ? lo : rise - th - .2, -run], D2 = [-w, C2[1], -run];
+      this.cquad(S, A, B, C, D); this.cquad(S, D, C, C1, D1); this.cquad(S, A2, D2, C2, B2); this.cquad(S, A2, A, D, D2); this.ctri(S, D2, D, D1); this.cquad(S, B2, C2, C, B); this.ctri(S, C2, C1, C); this.cquad(S, D2, D1, C1, C2); this.cquad(S, A2, B2, B, A);
     });
   }
   /** Autocollant posé contre une face : centre, normale (azimut az en degrés, ou 'up'), taille en mètres. */
@@ -180,6 +217,21 @@ export class Kit {
     const uv = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], col = [...(o.col || [1, 1, 1]), o.a ?? 1];
     this.at(x, y, z, az === 'up' ? -(o.rot || 0) * RAD : -az * RAD + Math.PI, () => { az === 'up' ? this.quad('decal', [-w / 2, e, h / 2], [w / 2, e, h / 2], [w / 2, e, -h / 2], [-w / 2, e, -h / 2], { uv, col }) : this.quad('decal', [-w / 2, -h / 2, e], [w / 2, -h / 2, e], [w / 2, h / 2, e], [-w / 2, h / 2, e], { uv, col }); });
     return this;
+  }
+  /**
+   * Imprimé net de près (planche de src/level/imprimes.js, liste dans IMPRIMES.md) : photo, feuille, étiquette, cadran, affiche…
+   * À plat : (x, y, z) centre de la feuille, y hauteur du support, haut de l'image vers -z. debout : face vers +z, (x, y, z) reste le centre. larg, prof en mètres (défaut : taille réelle, proportions de l'image).
+   * o : { ry, rx, rz (radians), debout, rayon : enroulé autour d'un cylindre vertical d'axe (x, z) (rayon2 : rayon au bord haut, pour un cône), leve : coins relevés (m), bombe : milieu soulevé (m), dos : image ou teinte du verso, col, off : décollement (m), ep : épaisseur visible (tranche), relief : (u, v) => m en plus, n : finesse, mat : autre matière }. Les ronds se découpent seuls.
+   */
+  imprime(nom, x, y, z, larg, prof, o = {}) {
+    const q = IMPRIMES[nom]; if (!q) { console.warn('imprimé inconnu :', nom); return this; } const [px, py, pw, ph, m, forme] = q, T = TAILLE_IMPRIMES; larg ??= m; prof ??= larg * ph / pw; const e = o.off ?? .0007, R = o.rayon, rond = forme === 'c' && !R, lev = o.leve ?? 0, bom = o.bombe ?? 0, nu = o.n ?? (o.relief ? 28 : R ? Math.max(3, Math.ceil(larg / R / .2)) : lev || bom ? 12 : 1), nv = o.n ?? (o.relief ? 20 : R ? 1 : lev || bom ? 10 : 1);
+    const rel = (u, v) => { const a = Math.abs(u - .5) * 2, b = Math.abs(v - .5) * 2, s = (a * b) ** 2; return lev * s * s * (.55 + .45 * Math.sin(3 * u + 5 * v + pw)) + lev * .3 * a ** 6 * (u > .5 ? 1 : .4) + bom * (1 - a * a) * (1 - b * b) + (o.relief?.(u, v) ?? 0); };
+    const P = (u, v, d) => { if (R) { const t = (u - .5) * larg / R; const Q = R + d + ((o.rayon2 ?? R) - R) * (.5 - v) * 2; return [Math.sin(t) * Q, (.5 - v) * prof, Math.cos(t) * Q]; } const h = d + rel(u, v), X = (u - .5) * larg, V = (v - .5) * prof; return o.debout ? [X, -V, h] : [X, h, V]; };
+    const ep = o.ep ?? 0, face = (uv0, s, col) => { const e1 = s > 0 ? e : e - ep, B = this.bucket(o.mat || 'imprime'), [ax, ay, aw, ah] = uv0, pose = (u, v) => { const p = P(u, v, e1), a = P(u + .01, v, e1), b = P(u, v + .01, e1), g = [a[0] - p[0], a[1] - p[1], a[2] - p[2]], h = [b[0] - p[0], b[1] - p[1], b[2] - p[2]], U = s > 0 ? u : 1 - u; return this.vert(B, ...p, (h[1] * g[2] - h[2] * g[1]) * s, (h[2] * g[0] - h[0] * g[2]) * s, (h[0] * g[1] - h[1] * g[0]) * s, col, 1, (ax + .5 + U * (aw - 1)) / T, 1 - (ay + .5 + v * (ah - 1)) / T); };
+      if (rond) { const c = pose(.5, .5), n = 40; let a = pose(1, .5); for (let i = 1; i <= n; i++) { const t = i / n * TAU, b = pose(.5 + Math.cos(t) / 2, .5 - Math.sin(t) / 2); s > 0 ? this.tri(B, c, a, b) : this.tri(B, c, b, a); a = b; } return; }
+      let L = null; for (let j = 0; j <= nv; j++) { const l = []; for (let i = 0; i <= nu; i++) l.push(pose(i / nu, j / nv)); if (L) for (let i = 0; i < nu; i++) if (s > 0) { this.tri(B, L[i], l[i], l[i + 1]); this.tri(B, L[i], l[i + 1], L[i + 1]); } else { this.tri(B, L[i], l[i + 1], l[i]); this.tri(B, L[i], L[i + 1], l[i + 1]); } L = l; } };
+    return this.at(x, y, z, o.ry || 0, () => { face(q, 1, o.col); if (o.dos) typeof o.dos === 'string' ? face(IMPRIMES[o.dos], -1, o.col) : face([px + 3, py + 3, 1, 1], -1, o.dos);
+      if (ep && !rond) { const B = this.bucket(o.mat || 'imprime'), U = (px + 3) / T, V = 1 - (py + 3) / T, c = (o.col ?? [1, 1, 1]).map(v => v * .82), n = Math.max(nu, nv), bord = [[t => [t, 1], [0, 1]], [t => [1, 1 - t], [1, 0]], [t => [1 - t, 0], [0, -1]], [t => [0, t], [-1, 0]]]; for (const [f, [nx, nz]] of bord) { let a = null; for (let i = 0; i <= n; i++) { const q = f(i / n), N = o.debout ? [nx, -nz, 0] : [nx, 0, nz], h = this.vert(B, ...P(q[0], q[1], e), ...N, c, 1, U, V), l = this.vert(B, ...P(q[0], q[1], e - ep), ...N, c, 1, U, V); if (a) { this.tri(B, a[1], l, h); this.tri(B, a[1], h, a[0]); } a = [h, l]; } } } }, o.rx || 0, o.rz || 0);
   }
   /** Source lumineuse candidate pour la réserve de vraies lumières. */
   lamp(x, y, z, o = {}) { const p = this.world(x, y, z); this.lamps.push({ x: p[0], y: p[1], z: p[2], color: o.color ?? 0xffd9a8, power: o.power ?? 1, range: o.range ?? 16, flick: o.flick ? this.r() * 100 + 1 : 0 }); return this; }

@@ -1,11 +1,11 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import http from 'node:http'; import net from 'node:net'; import { spawn } from 'node:child_process'; import { mkdtempSync, mkdirSync, readdirSync, writeFileSync, symlinkSync, rmSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path'; import { fileURLToPath } from 'node:url';
 import { WebSocket as WS } from 'ws';
 import { group, startServer } from './server.mjs'; import { VERSION, chunk, hash } from '../src/net/protocol.js';
-import { Bot, FAST, bigRec, makeRec, nodeEnv, sleep, until } from '../src/net/testkit.js';
+import { Bot, FAST, FAUXNAV, bigRec, makeRec, nodeEnv, sleep, until } from '../src/net/testkit.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'th-')), dist = join(dir, 'dist'); mkdirSync(join(dist, 'assets'), { recursive: true });
 writeFileSync(join(dist, 'index.html'), '<!doctype html><script type="module" src="main.js"></script>'); writeFileSync(join(dist, 'main.js'), 'export {};' + ' '.repeat(5000)); writeFileSync(join(dist, 'assets/a b.webp'), 'x'); writeFileSync(join(dir, 'secret.txt'), 'SECRET'); writeFileSync(join(dist, '.env'), 'SECRET'); symlinkSync(join(dir, 'secret.txt'), join(dist, 'lien.txt'));
-let open = []; const up = async o => { const s = await startServer({ dist, timing: FAST, ...o }); open.push(s); return s; };
+let open = []; const up = async o => { const s = await startServer({ dist, timing: FAST, nav: FAUXNAV, ...o }); open.push(s); return s; };
 test.afterEach(async () => { await Bot.stopAll(); for (const s of open) await s.close(); open = []; }); test.after(() => rmSync(dir, { recursive: true }));
 /** Proxy qui garde ou retire /tuer-hier (HTTP, SSE et WebSocket). */
 async function proxy(port, strip, ws = true) {
