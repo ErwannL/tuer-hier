@@ -1,5 +1,6 @@
 // Matières du site. Une même matière porte toutes les époques : l'usure, la neige, la pluie et la cendre sont des uniformes
 // partagés (setWeather), mélangés en espace monde pour casser la répétition des textures.
+import { matiereLot } from '../world/lots-ph.js';
 import * as THREE from 'three';
 import { rng } from './builder.js';
 import { MAZE, COVERED } from './zones/labyrinthe.js';
@@ -395,6 +396,7 @@ void main(){ float f = max(0., dot(normalize(vN), normalize(vV))); float n = n3(
 #include <colorspace_fragment>
 }` });
   for (const [k, m] of Object.entries(M)) m.name = 'niveau:' + k;
+  for (const lot of ['objets', 'rue', 'pots']) { let m = null; Object.defineProperty(M, 'ph_' + lot, { enumerable: false, get: () => m ??= Object.assign(matiereLot({ map: tx.load(`assets/world/ph-${lot}.webp`, { srgb: true, repeat: false }), rel: tx.load(`assets/world/ph-${lot}_n.webp`, { repeat: false }) }, lot === 'pots' ? 'feuille' : 'objet', { decor: true }), { name: 'niveau:ph_' + lot }) }); } // demandées seulement par les sites qui s'en servent
   brancherVille(M, { site, std, pbr, tx, U, MONDE });
   return { M, U, setWeather(weather, decay, time) {
     const w = WEATHER[weather] || WEATHER.clear; U.uDecay.value = decay; U.uSnow.value = w.snow; U.uWet.value = w.wet; U.uAsh.value = w.ash;

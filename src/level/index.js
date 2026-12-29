@@ -11,7 +11,7 @@ import { createVivant } from './props/vivant.js';
 import { guardPosts } from './posts.js';
 import { LORE_SPOTS, loreGeometry } from './lore.js';
 import { createSecrets } from './secrets.js'; import { bandesDe } from './caches.js';
-import { fondreNiveau, fondreCassables, piedsDeMursLent } from '../world/lots.js'; import { assembler } from '../player/solide.js'; import { souffle } from '../core/souffle.js'; import { pourSite } from '../vehicles/moules.js';
+import { fondreNiveau, fondreCassables, piedsDeMursLent } from '../world/lots.js'; import { assembler } from '../player/solide.js'; import { souffle } from '../core/souffle.js'; import { objetsDe } from './objets-ph.js'; import { pourSite } from '../vehicles/moules.js';
 
 /** Le chantier de chaque site : zones et décor (fonctions de la trousse), postes de garde, enregistreurs, secrets. */
 const CHANTIERS = { institut: { site: INSTITUT, zones: ZONES, decor: DECOR, postes: guardPosts, lore: LORE_SPOTS } };
@@ -57,7 +57,7 @@ export async function createLevel(ctx) {
     return enCours.get(id);
   }
   async function fabriquer(id) {
-    const lieu = siteDe(id).id; avancer(lieu).catch(() => {}); await Promise.all([charger(lieu), pourSite(lieu)]); const C = chantierDe(id), nature = ctx.env?.paquet ? await ctx.env.paquet(C.site.id) : null, E = ERAS[id], k = await buildKitLent(id), dyn = new THREE.Group(), x = { id, k, dyn, machine: null, colliders: [], movers: [], cover: k.cover, lamps: k.lamps }; dyn.name = 'epoque:' + id;
+    const lieu = siteDe(id).id; avancer(lieu).catch(() => {}); await Promise.all([charger(lieu), pourSite(lieu), objetsDe(lieu)]); const C = chantierDe(id), nature = ctx.env?.paquet ? await ctx.env.paquet(C.site.id) : null, E = ERAS[id], k = await buildKitLent(id), dyn = new THREE.Group(), x = { id, k, dyn, machine: null, colliders: [], movers: [], cover: k.cover, lamps: k.lamps }; dyn.name = 'epoque:' + id;
     const B = [...k.buckets.values()], { lots, ombres } = await fondreNiveau(B.filter(b => b.zone !== CASSABLE), M, noir), cas = await fondreCassables(B.filter(b => b.zone === CASSABLE), M, noir), murs = [ombres.at(-1), cas.ombres.at(-1)].filter(o => o?.name.startsWith('lot:ombre')); lots.push(...cas.lots); ombres.unshift(...cas.ombres); x.cas = cas; for (const l of new Set([...lots, ...ombres])) dyn.add(l); x.fondu = { lots, ombres, hote: dyn, pieds: null };
     if (nature && murs.length) x.fondu.pieds = x.pieds = await piedsDeMursLent(murs, nature.solPied, null, C.site.size); await souffle(true);
     for (const s of k.dyn) {

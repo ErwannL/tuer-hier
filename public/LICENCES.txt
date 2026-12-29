@@ -1,8 +1,8 @@
-TUER HIER 0.4.0 : licences des éléments venus d'ailleurs
+TUER HIER : licences des éléments venus d'ailleurs
 ========================================================
 
 Le code du jeu, le niveau, les personnages, les armes, les effets et l'histoire ont été faits pour ce jeu.
-Béton, asphalte, tôle, panneaux, caillebotis, fumées, étincelles, sapins et montagnes : images fabriquées par programme.
+Béton, asphalte, tôle, panneaux, caillebotis, fumées, étincelles et montagnes : images fabriquées par programme.
 
 LOGICIELS
 - three.js, licence MIT (texte plus bas)
@@ -11,7 +11,43 @@ LOGICIELS
 
 MATIÈRES ET CIELS (CC0 1.0, domaine public, réduits et retouchés)
 - Poly Haven (polyhaven.com) : rock_05, mossy_rock, aerial_grass_rock, forrest_ground_03, brown_planks_04,
-  sandstone_cracks, bark_brown_02, et les ciels the_sky_is_on_fire et winter_lake_01
+  sandstone_cracks, bark_brown_02, et les ciels the_sky_is_on_fire, winter_lake_01 et overcast_soil_puresky
+- Poly Haven (polyhaven.com), objets, plantes, rochers et matières scannés, réduits et réunis en planches :
+    Amal Kumar : concrete_road_barrier, rocky_trail
+    Benny Weimer : trashbag
+    DanKit : ammo_box
+    Dario Barresi, Dimitrios Savva : mud_cracked_dry_03
+    Dario Barresi, Rico Cilliers : quiver_tree_02
+    Dimitrios Savva : clean_asphalt
+    Dimitrios Savva, Rico Cilliers : concrete_floor_worn_001
+    Elijah Cragg : portable_searchlight
+    Gonçalo Felício : fire_hydrant
+    Greg Zaal, Jenelle van Heerden : namaqualand_boulder_06, namaqualand_boulders_01, namaqualand_rocks_01
+    GurJas Studios : metal_trash_can
+    Jack Mavar : old_military_crate
+    James Ray Cock : planter_box_01, planter_box_02, portable_generator, utility_box_01, utility_box_02,
+      wooden_barrels_01
+    James Ray Cock, Dario Barresi, Rico Cilliers : dead_quiver_trunk, quiver_tree_01
+    James Ray Cock, Jenelle van Heerden : othonna_cerarioides, searsia_burchellii, searsia_lucida,
+      wild_rooibos_bush
+    Jenelle van Heerden : namaqualand_boulder_04
+    Jenelle van Heerden, Dario Barresi : namaqualand_boulder_03, namaqualand_boulder_05
+    Jenelle van Heerden, Rico Cilliers : dead_tree_trunk_02
+    Jorge Camacho : Barrel_02
+    Kless Gyzen : rock_moss_set_01, rock_moss_set_02
+    Kuutti Siitonen : plastic_monobloc_chair_01
+    MP : covered_car, old_tyre
+    Monsta3D : exterior_aircon_unit
+    Pacific Penguin : plastic_crate_03
+    ParzivalCG : standing_chalkboard_01
+    Prabhjinder Singh : wooden_military_crate
+    Rahul Chaudhary : cardboard_box_01
+    Rico Cilliers : boulder_01, dry_branches_medium_01, potted_plant_02, shrub_02, shrub_04
+    Rob Tuytel : dead_tree_trunk, tree_stump_01, tree_stump_02
+    Rob Tuytel, Rico Cilliers : fern_02, fir_sapling_medium, fir_tree_01
+    Serhii Khromov : barrel_03
+    Ulan Cabanilla : metal_jerrycan_green
+    Yann Kervran, John Hutcheson : metal_tool_chest
 - ambientCG (ambientcg.com) : Snow, Fabric026, Metal009, Metal035
 
 SONS (CC0 1.0, domaine public)

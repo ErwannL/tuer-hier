@@ -8,7 +8,7 @@ import { pathDistance, terrainNormal, terrainHeight } from './heightmap.js';
 import { packLayers, groundMaterial } from './groundmat.js';
 import { buildTerrainLent } from './terrain.js';
 import { Vue, TroncOmbre, COUCHE_OMBRE, regrouperNiveau, piedsDeMurs } from './lots.js';
-import { buildRocks } from './rocks.js';
+import { buildRocks } from './rocks.js'; import { chargeRoches } from './roches.js'; import { chargeSapins } from './sapins.js'; import { chargeLot, matiereLot } from './lots-ph.js';
 import { buildForest } from './trees.js';
 import { buildGrass } from './grass.js';
 import { buildSky } from './sky.js';
@@ -53,11 +53,11 @@ export async function createEnvironment(ctx) {
   /** Parois invisibles au bord d'un site. */
   function bord(size, bas = -40, haut = 160) { const S = size / 2 - 2, wall = new THREE.BufferGeometry(); wall.setAttribute('position', new THREE.Float32BufferAttribute([-S, bas, -S, S, bas, -S, S, bas, S, -S, bas, S, -S, haut, -S, S, haut, -S, S, haut, S, -S, haut, S], 3)); wall.setIndex([0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]); const b = new THREE.Mesh(wall, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); b.visible = false; b.name = 'col-bord'; b.userData = { surface: 'rock', noShadow: true, invisible: true }; return b; }
   async function institut() {
-  const g = new THREE.Group(); g.name = 'nature:institut'; const T = {}, fir = textures.load('assets/world/fir.webp', { srgb: true, repeat: false }); textures.load('assets/world/fir_n.webp', { repeat: false }); await textures.ready(); fir.needsUpdate = true; const terrain = await buildTerrainLent(ctx, ground, far, T0(T), INSTITUT); await pause();
-  const rocks = buildRocks(ctx, rockMat, terrain); await pause();
-  const forest = buildForest(ctx, terrain, fir, textures); terrain.stampTrees(forest.items); await pause();
+  const g = new THREE.Group(); g.name = 'nature:institut'; const T = {}, fir = textures.load('assets/world/sapins.webp', { srgb: true, repeat: false }); textures.load('assets/world/sapins_n.webp', { repeat: false }); await textures.ready(); fir.needsUpdate = true; const terrain = await buildTerrainLent(ctx, ground, far, T0(T), INSTITUT); await pause();
+  const [scans, bois] = await Promise.all([chargeRoches(ctx, textures, 'foret'), chargeLot(ctx, textures, 'sousbois')]), rocks = buildRocks(ctx, groundMaterial(layers, 'rock', settings.quality, scans), terrain, scans, bois, matiereLot(bois, 'feuille', { vent: .8 })); await pause();
+  const forest = buildForest(ctx, terrain, fir, textures, await chargeSapins(ctx)); terrain.stampTrees(forest.items); await pause();
   U.uHeight.value ??= T.uHeight.value; U.uMask.value ??= T.uMask.value; const grass = buildGrass(ctx, terrain.mask, T); await pause(); const water = buildWater(); g.add(terrain.group, rocks.group, forest.group, grass.mesh, water.mesh); forest.bake(renderer);
-  return { site: INSTITUT, group: g, terrain, rocks, forest, grass, water, sol: terrain.sol, cassables: forest.cassables, colliders: [terrain.collider, rocks.collider, forest.collider, bord(INSTITUT.size, -20)], hauteur: T.uHeight.value, masque: T.uMask.value, capture: [6, 46, 10], reflet: [0, 3, 214], reserve: forest.cibles, cache: [grass.mesh, rocks.group], cacheReflet: [grass.mesh, water.mesh],
+  return { site: INSTITUT, group: g, terrain, rocks, forest, grass, water, sol: terrain.sol, cassables: forest.cassables, colliders: [terrain.collider, rocks.collider, forest.collider, bord(INSTITUT.size, -20)], hauteur: T.uHeight.value, masque: T.uMask.value, capture: [6, 46, 10], reflet: [0, 3, 214], reserve: [...forest.cibles, scans.uScan.value, scans.uScanN.value, bois.map, bois.rel], cache: [grass.mesh, rocks.group], cacheReflet: [grass.mesh, water.mesh],
     solPied: (x, z) => Math.hypot(x, z) < 46 ? CORE.plazaY : terrain.meshY(x, z),
     update(c) { rocks.update(c); forest.update(c); }, couper(v) { forest.couper(v); rocks.couper(v); grass.couper(v); }, couperTout(v) { rocks.couper(v); forest.couper(v); }, couperOmbre(i, v) { forest.couperOmbre(i, v); rocks.couperOmbre(i, v); }, qualite(q, R) { grass.setQuality(q); forest.setQuality(R.arbres); rocks.setScale(R.pierres); },
     epoque(L) { water.set(L); terrain.collider.userData.surface = L.snow ? 'snow' : 'grass'; terrain.collider.userData.surfaceAt = (x, z) => this.surfaceAt(x, z, L); },

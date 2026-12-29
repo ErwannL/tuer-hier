@@ -1,0 +1,24 @@
+// Vrais rochers scannés (Poly Haven, CC0) : fabrique public/assets/world/roches-<lot>.bin et ses deux images (couleur ; relief + rugosité).
+// SRC=<dossier des modèles> node dev/polyhaven/roches.mjs     Format : longueur du JSON (u32), JSON { V: [{ v: [début, nombre], h, l: [[début, nombre] …] }] }, puis positions i16 x4, normales i8 x4, uv u16 x2, indices u16.
+import { writeFileSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; import { MeshoptDecoder } from 'meshoptimizer/decoder'; import { MeshoptSimplifier } from 'meshoptimizer/simplifier'; import { MeshoptEncoder } from 'meshoptimizer/encoder'; import { lire } from './gltf.mjs';
+const SRC = process.env.SRC, OUT = 'public/assets/world/', CIBLES = [9000, 2600, 800, 240, 80];
+const LOTS = { // [dossier, variante, case x, case y, taille] dans une image de 4 x 2 cases
+  foret: [['rock_moss_set_01', 'rock01', 0, 0, 2], ['rock_moss_set_01', 'rock04', 0, 0, 2], ['rock_moss_set_01', 'rock05', 0, 0, 2], ['rock_moss_set_01', 'rock06', 0, 0, 2], ['rock_moss_set_02', 'rock13', 2, 0, 2], ['rock_moss_set_02', 'rock11', 2, 0, 2], ['rock_moss_set_02', 'rock07', 2, 0, 2], ['rock_moss_set_02', 'rock12', 2, 0, 2]],
+  desert: [['namaqualand_boulder_03', '', 0, 0, 1], ['namaqualand_boulder_04', '', 1, 0, 1], ['namaqualand_boulder_06', '', 2, 0, 1], ['namaqualand_boulder_05', '', 3, 0, 1], ['boulder_01', '', 0, 1, 1], ['namaqualand_rocks_01', '_c', 1, 1, 1], ['namaqualand_boulders_01', '_a', 2, 1, 1], ['namaqualand_boulders_01', '_b', 2, 1, 1]] };
+await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready]);
+for (const [lot, L] of Object.entries(LOTS)) {
+  const V = [], P = [], N = [], U = [], I = []; let nv = 0, ni = 0; const lus = {};
+  for (const [dos, nom, cx, cy, t] of L) {
+    const f = `${SRC}/${dos}/${dos}_2k.gltf`, M = (lus[dos] ??= await lire(f, MeshoptDecoder)).filter(m => m.nom.endsWith(nom)); if (M.length !== 1) throw new Error(dos + ' ' + nom + ' ' + M.map(m => m.nom)); const m = M[0], lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < m.P.length; i++) { lo[i % 3] = Math.min(lo[i % 3], m.P[i]); hi[i % 3] = Math.max(hi[i % 3], m.P[i]); }
+    const c = lo.map((a, i) => (a + hi[i]) / 2), h = lo.map((a, i) => (hi[i] - a) / 2), k = .88 / Math.sqrt(h[0] * h[2]), ky = k * Math.max(1, .6 / (h[1] * k)), n = m.P.length / 3, p = new Float32Array(n * 3), q = new Float32Array(n * 5);
+    for (let i = 0; i < n; i++) { const a = i * 3; p[a] = (m.P[a] - c[0]) * k; p[a + 1] = (m.P[a + 1] - c[1]) * ky; p[a + 2] = (m.P[a + 2] - c[2]) * k; let x = m.N[a], y = m.N[a + 1] * k / ky, z = m.N[a + 2]; const l = Math.hypot(x, y, z) || 1; q[i * 5] = x / l; q[i * 5 + 1] = y / l; q[i * 5 + 2] = z / l; q[i * 5 + 3] = m.uv[i * 2]; q[i * 5 + 4] = m.uv[i * 2 + 1]; }
+    // paliers : les indices changent, les sommets restent communs ; au loin les coutures d'image ont le droit de sauter
+    let I0 = m.I; const niveaux = CIBLES.map((T, j) => { const but = Math.min(T * 3, I0.length); let [r, e] = MeshoptSimplifier.simplifyWithAttributes(I0, p, 3, q, 5, [.4, .4, .4, .6, .6], null, but, 1, ['LockBorder'].slice(1)); if (r.length > but * 1.25) [r, e] = MeshoptSimplifier.simplifySloppy(I0, p, 3, null, but, 1); return { r, e }; });
+    // on garde les sommets du premier palier, dans l'ordre de lecture
+    const sert = new Map(), l = []; for (const { r } of niveaux) { const o = ni; for (const i of r) { if (!sert.has(i)) sert.set(i, sert.size); I.push(sert.get(i)); } ni += r.length; l.push([o, r.length]); }
+    if (sert.size > 65535) throw new Error('trop de sommets'); const v0 = nv; for (const i of sert.keys()) { for (let a = 0; a < 3; a++) P.push(Math.round(p[i * 3 + a] / 2 * 32767)); P.push(0); for (let a = 0; a < 3; a++) N.push(Math.round(q[i * 5 + a] * 127)); N.push(0); U.push(Math.round((cx + Math.min(1, Math.max(0, q[i * 5 + 3])) * t) / 4 * 65535), Math.round((1 - (cy + Math.min(1, Math.max(0, q[i * 5 + 4])) * t) / 2) * 65535)); nv++; }
+    V.push({ v: [v0, sert.size], h: +(h[1] * ky).toFixed(3), l }); console.log(lot, dos, nom, sert.size, niveaux.map(x => x.r.length / 3 + ':' + x.e.toFixed(3)).join(' '), 'uv', Math.min(...m.uv.slice(0, 9999)).toFixed(2), Math.max(...m.uv.slice(0, 9999)).toFixed(2));
+  }
+  const js = JSON.stringify({ n: nv, i: ni, V }), J = Buffer.from(js.padEnd(Math.ceil((js.length + 4) / 8) * 8 - 4)), t = Buffer.alloc(4); t.writeUInt32LE(J.length); const o = T => Buffer.from(T.buffer), sortie = Buffer.concat([t, J, o(Int16Array.from(P)), o(Int8Array.from(N)), o(Uint16Array.from(U)), o(Uint16Array.from(I))]); writeFileSync(OUT + `roches-${lot}.bin`, sortie); console.log(lot, sortie.length);
+  execFileSync('python3', ['dev/polyhaven/planche.py', SRC, OUT + `roches-${lot}`, JSON.stringify([...new Map(L.map(l => [l[0], l])).values()])], { stdio: 'inherit' });
+}

@@ -1,11 +1,12 @@
 // Monde de calcul (niveau, terrain, rochers, troncs ; sans les mobiles) et recherche de trajets A* au mètre, partagés par verify, robot et pieges.
+import { roches, rochesDesert, bois, sapins, formeBloc } from './nature-ph.mjs';
 import * as THREE from 'three'; import { MeshBVH } from 'three-mesh-bvh';
 import { buildKit, collidersOf } from '../../src/level/index.js'; import { buildTerrain } from '../../src/world/terrain.js'; import { buildRocks } from '../../src/world/rocks.js'; import { buildForest } from '../../src/world/trees.js'; import { U } from '../../src/world/shared.js'; import { siteDe } from '../../src/world/layout.js'; import { ATELIERS } from '../../src/sites/index.js';
 export const V = (x, y, z) => new THREE.Vector3(x, y, z); const side = THREE.DoubleSide;
 let decorTris; /** Triangles du décor naturel : les mêmes maillages de collision que le jeu, identiques à toutes les époques. */
 function decor() {
   if (decorTris) return decorTris; const warn = console.warn; console.warn = () => {}; // matières absentes ici
-  const ctx = { settings: { quality: 'low' } }, mat = new THREE.MeshBasicMaterial(), t = buildTerrain(ctx, mat, new ArrayBuffer(512 * 512 * 2), U), L = [t.collider, buildRocks(ctx, mat, t).collider, buildForest(ctx, t, new THREE.Texture(), { pbr: () => ({}) }, { far: false }).collider]; console.warn = warn;
+  const ctx = { settings: { quality: 'low' } }, mat = new THREE.MeshBasicMaterial(), t = buildTerrain(ctx, mat, new ArrayBuffer(512 * 512 * 2), U), L = [t.collider, buildRocks(ctx, mat, t, roches, bois).collider, buildForest(ctx, t, new THREE.Texture(), { pbr: () => ({}) }, sapins, { far: false }).collider]; console.warn = warn;
   return decorTris = L.map(m => { const p = m.geometry.attributes.position.array, ix = m.geometry.index.array, o = new Float32Array(ix.length * 3); for (let i = 0; i < ix.length; i++) for (let k = 0; k < 3; k++) o[i * 3 + k] = p[ix[i] * 3 + k]; return o; });
 }
 /** Autres sites que l'Institut : le relief seul. */

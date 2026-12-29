@@ -1,7 +1,7 @@
 // Chef de partie : phases, boucle temporelle, fantômes, carrière, boucle infinie. Le multijoueur est dans multi.js.
 import * as THREE from 'three';
 import { SPAWNS, CORE, TARGET_ROUTES, PAR, SITES, siteDe, spawnsDe } from '../world/layout.js';
-import { CHAPTERS, finaleDe, acteDe, derniere, loreById, pickEnding } from '../story/story.js';
+import { ACTES, CHAPTERS, ENDINGS, finaleDe, acteDe, derniere, loreById, pickEnding } from '../story/story.js';
 import { Recorder } from './recorder.js'; import { createParadoxe } from './paradoxe.js';
 import { loadSave, storeSave, emptySave, saveSettings, mergeLoop } from './save.js';
 import { FANTOME } from '../world/couleurs.js'; import { createMulti } from './multi.js'; import { doux, surVol, traceVol } from './vol.js';
@@ -130,6 +130,8 @@ export function createGame(ctx) {
       if (l === 0 && !game.save.cine.includes('intro' + c)) { await ui.cutscene('intro:c' + (c + 1) + (court ? ':court' : '')); if (id !== run) return; game.save.cine.push('intro' + c); if (court) game.save.cine.push('suite0'); storeSave(game.save); }
       if (id === run) court ? go(1.5) : ui.show('briefing');
     }),
+    /** Revoir une fin depuis la frise : on va d'abord sur les lieux. */
+    revoir: id => begin(async () => { const E = ENDINGS[id]; if (!E || !game.save.fins.includes(id)) return; const k = ++run; phase('menu'); await game.loadEra(CHAPTERS[ACTES[E.acte === 2 ? 1 : 0].a].era); if (k !== run) return; game.orbit(); if (E.acte) { ui.loading(.9, 'On remonte le film'); await film2.prepare(); if (k !== run) return; ui.hide(); film2.epilogue(id).then(ok => { if (k === run) ui.show('ending', { id, skip: ok }); }); } else ui.show('ending', { id }); }),
     begin() { go(); },
     /** Toute première partie : deux phrases, un survol, et on court. La fin de la scène d'ouverture vient après la première cible. */
     firstRun() { return game.startCareer(0, 0, true); },
