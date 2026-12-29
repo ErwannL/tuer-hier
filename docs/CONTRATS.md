@@ -328,3 +328,8 @@ Tout objet qu'on peut approcher se bâtit avec ces trousses : pas de boîte nue 
 - Voir un objet seul : `node tools/shot.mjs dev/level/musee.js shots/ph/obj "aube@ph.<nom>:35:18:1"`, tous d'un coup : `ph.etal`, `ph.etal2`. Nature : `dev/world/main.js`.
 - Après tout changement de rocher ou d'objet : `dev/level/severe.mjs <époque>`, puis `dev/level/bake-nav.mjs`.
 - Fûts : la planche est grise là où la peinture était bleue ; la teinte vient de `col`. Rouge reste réservé à ce qui explose.
+
+## Souris et pause (0.8.2)
+- Après Échap, Chrome refuse la souris environ 1,3 s, puis exige un geste (Échap n'en est pas un). Le jeu n'attend pas et ne rouvre jamais la pause pour ça : `src/ui/souris.js` redemande la souris, puis affiche « Clique pour capturer la souris ».
+- Un appui sur Échap n'agit qu'une fois : `nav.js` le sert d'abord et le marque (`preventDefault`), `souris.js` et `input.js` l'ignorent alors, répétitions comprises.
+- Essai : `PAUSE=fenetre|plein|refus node tools/essai.mjs dev/jeu/pause.mjs 960 540` (faux navigateur aux règles de Chrome).

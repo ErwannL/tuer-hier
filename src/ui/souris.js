@@ -1,23 +1,17 @@
-// Perte de la souris : si le navigateur refuse ou reprend le pointeur en course, on met en pause et on dit quoi faire, sans jamais laisser courir un joueur aveugle.
+// Capture de la souris. Après Échap, Chrome la refuse un peu plus d'une seconde, puis exige un geste (Échap n'en est pas un). Le jeu n'attend pas et ne rouvre jamais la pause pour ça : on joue tout de suite, la souris tourne déjà la tête, et la capture revient dès que le navigateur l'accorde ou au premier clic, à la première touche.
 import { ecran } from '../core/ecran.js';
-export function createSouris(ctx, ui) {
-  pleinAuto(ctx); let t = 0; const live = () => !ui.current && ['intro', 'countdown', 'run'].includes(ctx.game?.state.phase), pad = () => ctx.player?.input?.usingPad || ui.nav.manette;
-  // plein écran avec Échap gardé par le jeu : la pause s'ouvre sans quitter le plein écran
-  addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat && live() && ctx.game.state.phase !== 'intro') { e.stopPropagation(); ctx.game.pause(); } }, true);
+import { h } from './dom.js';
+export function createSouris(ctx, ui, root) {
+  pleinAuto(ctx); let t = 0, essai = 0, dit = false; const live = () => !ui.current && ['intro', 'countdown', 'run'].includes(ctx.game?.state.phase), pad = () => ctx.player?.input?.usingPad || ui.nav.manette;
+  const bulle = h('p.capture', { role: 'status', hidden: true }, 'Clique pour capturer la souris'); root?.append(bulle); const montre = v => { if (v !== dit) { dit = v; bulle.hidden = !v; } };
+  // plein écran avec Échap gardé par le jeu : la pause s'ouvre sans quitter le plein écran. Un Échap déjà servi à fermer un écran (nav.js) ne rouvre rien.
+  addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat && !e.defaultPrevented && live() && ctx.game.state.phase !== 'intro') { e.stopPropagation(); ctx.game.pause(); } }, true);
   addEventListener('pointerdown', () => { if (live() && !ctx.player?.input?.locked) ctx.player?.lock?.(); });
+  addEventListener('blur', () => { if (live() && !pad() && !ctx.player?.input?.locked && !(ctx.essai && !ctx.essaiSouris)) ctx.game.pause(); }); // on est parti dans une autre fenêtre pendant que la souris était libre
   return {
     update() {
-      const I = ctx.player?.input; if (!live() || !I || I.locked || pad() || ctx.essai && !ctx.essaiSouris) { t = 0; return; }
-      if ((t += ctx.clock.realDt) < .5) return; t = 0; ctx.game.pause(); if (ui.current === 'pause') ui.show('pause', { souris: true });
-    },
-    /** Redemande la souris, puis relance. dire(texte) informe ; rend false s'il faut un clic du joueur. */
-    async reprendre(dire, encore) {
-      const g = ctx.game; if (pad() || ctx.essai && !ctx.essaiSouris) { g.resume(); return true; } const t0 = performance.now();
-      for (;;) {
-        if (await ctx.player.lock() !== false) { if (encore()) g.resume(); else ctx.player.unlock(); return true; }
-        if (!encore()) return true; if (navigator.userActivation && !navigator.userActivation.isActive || performance.now() - t0 > 1900) return false;
-        dire('Une seconde, le navigateur rend la souris…'); await new Promise(r => setTimeout(r, 140)); // Chrome refuse pendant un peu plus d'une seconde après Échap
-      }
+      const I = ctx.player?.input; if (!live() || !I || I.locked || pad() || ctx.essai && !ctx.essaiSouris) { t = essai = 0; montre(false); return; }
+      t += ctx.clock.realDt; if (t < 6 && (essai += ctx.clock.realDt) > .2) { essai = 0; I.lock(); } montre(t > 1.8);
     },
   };
 }

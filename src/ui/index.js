@@ -18,7 +18,7 @@ export function createUI(ctx) {
   const juice = createJuice(ctx, over, () => ui.current), coach = createCoach(ctx, over), hudUpdate = hud.update; const manche = createManche(ctx, hudRoot); hud.update = dt => { hudUpdate(dt); juice.update(dt); coach.update(dt); manche.update(); souris.update(); tactile.update(); };
   let boot = true, floor = 0; const look = createLook(ctx, root);
   const kit = {
-    ctx, nav, get souris() { return souris; }, pleinEcran, get calm() { return calm(); }, show: (n, d) => ui.show(n, d), hide: () => ui.hide(), back: () => ui.show('title'),
+    ctx, nav, pleinEcran, get calm() { return calm(); }, show: (n, d) => ui.show(n, d), hide: () => ui.hide(), back: () => ui.show('title'),
     backBtn: (fn = kit.back, t = 'Retour') => h('button.retour', { 'data-retour': true, on: { click: () => fn() } }, h('span', { 'aria-hidden': 'true' }, '←'), t),
     apply(patch) { if (ctx.game?.applySettings) ctx.game.applySettings(patch); else { Object.assign(ctx.settings ??= {}, patch); ctx.events?.emit('settings', { settings: ctx.settings }); } },
   };
@@ -50,7 +50,7 @@ export function createUI(ctx) {
       mount('cutscene', o); await playLines(host, c.lines, ctl); if (live === o) ui.hide();
     },
   };
-  const doigts = h('div'); root.insertBefore(doigts, stage); if (ecran.mobile) root.append(h('p.tourne', { 'aria-hidden': 'true' }, 'Tourne ton téléphone')); const tactile = createTactile(ctx, ui, doigts), souris = createSouris(ctx, ui); look.apply();
+  const doigts = h('div'); root.insertBefore(doigts, stage); if (ecran.mobile) root.append(h('p.tourne', { 'aria-hidden': 'true' }, 'Tourne ton téléphone')); const tactile = createTactile(ctx, ui, doigts), souris = createSouris(ctx, ui, over); look.apply();
   function resolve(id) {
     if (Array.isArray(id)) return { lines: id }; if (id?.lines) return id; const s = String(id ?? '').toLowerCase();
     if (/finale/.test(s)) { const F = finaleDe(chapterIndex(ctx.game?.state?.chapter)); return { lines: F[Object.keys(F).find(k => s.includes(k)) ?? 'unmask'] }; }

@@ -27,7 +27,7 @@ export function createInput(ctx) {
   const el = ctx.renderer?.domElement ?? document.body, down = new Set(), hit = new Set(), tenues = new Set() /* toutes les touches enfoncées, même devant un menu */;
   const latch = { aim: false, crouch: false }; let padMap = PAD, padPied = PAD, lastPoll = 0, backT = 0;
   const doigts = new Set(); let tx = 0, ty = 0, tFond = false; // boutons tactiles tenus, manche
-  let map = {}, wasLocked = false, want = false, asked = 0, silent = false, padPrev = [], padSprint = false;
+  let demande = null, map = {}, wasLocked = false, want = false, asked = 0, silent = false, padPrev = [], padSprint = false;
   const api = {
     /** Le joueur se sert de l'écran : pas de souris à capturer. */ tactile: ecran.mobile,
     /** Bouton tactile enfoncé, relâché, tenu ? */ appuie(a) { hit.add('tact:' + a); doigts.add(a); api.usingPad = false; }, relache(a) { doigts.delete(a); }, relacheTout() { doigts.clear(); tx = ty = 0; tFond = false; }, touche: a => doigts.has(a),
@@ -42,7 +42,9 @@ export function createInput(ctx) {
     /** Action pressée depuis la dernière image ; consommée par la lecture. */
     pressed(a) { let r = false; for (const c of map[a]) if (hit.delete(c)) r = true; if (hit.delete('pad:' + a)) r = true; if (hit.delete('tact:' + a)) r = true; return r; },
     /** Demande la souris. Rend false si le navigateur refuse : pas de geste du joueur, ou moins d'une seconde après Échap ; le geste suivant la redemande. */
-    async lock() { if (!want) { want = true; api.clear(); } asked = performance.now(); if (api.tactile) { api.locked = wasLocked = true; return true; } el.tabIndex = -1; if (document.pointerLockElement === el) return true; try { await el.requestPointerLock({ unadjustedMovement: true }); return true; } catch { try { await el.requestPointerLock(); return true; } catch { return false; } } },
+    async lock() { if (!want) { want = true; api.clear(); } asked = performance.now(); if (api.tactile) { api.locked = wasLocked = true; return true; } el.tabIndex = -1; if (document.pointerLockElement === el && !silent) return true; if (tenues.has('Escape')) return false; /* Échap encore tenu : sa répétition rendrait la souris aussitôt */
+      return demande ??= (async () => { try { await el.requestPointerLock({ unadjustedMovement: true }); return true; } catch (e) { if (e?.name !== 'NotSupportedError') return false; try { await el.requestPointerLock(); return true; } catch { return false; } } finally { demande = null; } })(); },
+    /** Touche enfoncée, vue d'abord par un menu. */ enfonce(c) { tenues.add(c); },
     unlock() { want = false; if (api.tactile) { api.locked = wasLocked = false; api.clear(); return; } silent = true; if (document.pointerLockElement) document.exitPointerLock(); else silent = false; },
     clear() { api.relacheTout(); latch.aim = latch.crouch = false; lastPoll = 0; down.clear(); api.flush(); if (want) for (const a of MARCHE) for (const c of map[a]) if (tenues.has(c)) down.add(c); }, // on tenait déjà « avancer » en fermant le menu : on part en courant
     /** Oublie les pressions en attente, garde les touches tenues : on repart en courant après une relance. */
@@ -87,7 +89,7 @@ export function createInput(ctx) {
   const live = () => api.active && (api.locked || want); // capture refusée (Chrome la refuse une seconde après Échap) : on joue quand même, et le prochain geste la redemande
   const again = () => { if (want && !api.locked && api.active && performance.now() - asked > 250) api.lock(); };
   on(window, 'keydown', e => { if (!typing(e)) tenues.add(e.code); }, true);
-  on(window, 'keydown', e => { if (api.tactile && e.isTrusted && map.forward.concat(map.back, map.left, map.right).includes(e.code) && live()) { api.tactile = false; api.locked = false; } if (!live() || typing(e)) return; if (!api.locked && e.code === 'Escape') { want = false; api.clear(); ctx.events?.emit('pointerlost', { by: 'key' }); return; } if (!e.repeat) again(); let used = false; for (const a in map) if (map[a].includes(e.code)) used = true; if (used) { e.preventDefault(); if (!e.repeat) press(e.code); } });
+  on(window, 'keydown', e => { if (api.tactile && e.isTrusted && map.forward.concat(map.back, map.left, map.right).includes(e.code) && live()) { api.tactile = false; api.locked = false; } if (!live() || typing(e)) return; if (!api.locked && e.code === 'Escape') { if (e.repeat) return; /* celui qui vient de fermer la pause, encore tenu */ want = false; api.clear(); ctx.events?.emit('pointerlost', { by: 'key' }); return; } if (!e.repeat) again(); let used = false; for (const a in map) if (map[a].includes(e.code)) used = true; if (used) { e.preventDefault(); if (!e.repeat) press(e.code); } });
   on(window, 'keyup', e => { down.delete(e.code); tenues.delete(e.code); }, true);
   on(window, 'mousedown', e => { if (api.tactile) return; if (live()) { e.preventDefault(); again(); press('Mouse' + e.button); } });
   on(window, 'mouseup', e => { down.delete('Mouse' + e.button); if (live() && e.button > 2) e.preventDefault(); });
