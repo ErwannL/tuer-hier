@@ -5,7 +5,10 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { dirname, join, posix } from 'node:path';
 
-const D = process.argv[2] ?? 'livraison/tuer-hier', MO = 60;
+// Garde-fou de taille, en millions d'octets. MO : tout le dossier (le serveur en garde plusieurs versions, et un joueur finit par en
+// recevoir l'essentiel). MO_FICHIER : un seul fichier, car un paquet n'est utilisable qu'une fois arrivé (25 Mo : environ 12 s
+// à 2 Mo/s, le débit mesuré du serveur) ; de toute façon GitHub refuse au-delà de 100.
+const D = process.argv[2] ?? 'livraison/tuer-hier', MO = 150, MO_FICHIER = 25;
 const rate = m => { console.error('REFUSÉ : ' + m); process.exit(1); };
 const lire = f => readFileSync(join(D, f), 'utf8');
 /** Le passage trouvé et un peu de ce qui l'entoure : main.js tient sur une ligne, un numéro de ligne ne dirait rien. */
@@ -27,7 +30,9 @@ for (const f of ['dist/index.html', 'dist/main.js', 'dist/style.css', 'dist/LICE
   if (!fichiers.get(f)) rate(`${f} est vide.`);
 }
 const mo = [...fichiers.values()].reduce((a, b) => a + b, 0) / 1e6;
-if (mo > MO) rate(`le dossier pèse ${mo.toFixed(1)} Mo, la limite est de ${MO} Mo.`);
+const gros = [...fichiers].sort((x, y) => y[1] - x[1]), poids = ([f, t]) => `${f} (${(t / 1e6).toFixed(1)} Mo)`;
+if (mo > MO) rate(`le dossier pèse ${mo.toFixed(1)} Mo, la limite est de ${MO} Mo. Les plus lourds : ${gros.slice(0, 5).map(poids).join(', ')}.`);
+if (gros[0][1] > MO_FICHIER * 1e6) rate(`${poids(gros[0])} dépasse ${MO_FICHIER} Mo, la limite pour un seul fichier : allège-le ou coupe-le en plusieurs paquets.`);
 
 // ---------- adresses ----------
 /** Une adresse écrite dans la page ou la feuille de style : relative, et le fichier existe. */
@@ -69,7 +74,7 @@ for (const f of scripts) {
 // ---------- secrets (le journal est public : on dit où, jamais quoi) ----------
 const SECRETS = { 'une clé privée': /-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'un jeton GitHub': /\bgh[pousr]_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}/, "une clé d'API (sk-…)": /\bsk-[A-Za-z0-9_-]{20,}/, 'une clé AWS': /\bAKIA[0-9A-Z]{16}\b/, 'une clé Google': /\bAIza[0-9A-Za-z_-]{35}/, 'une clé Tailscale': /\btskey-[a-z]+-[A-Za-z0-9]{8,}/, 'un jeton Slack': /\bxox[abeprs]-[A-Za-z0-9-]{10,}/, 'un webhook Discord': /discord(?:app)?\.com\/api\/webhooks\/\d+/ };
 for (const f of fichiers.keys()) { const s = readFileSync(join(D, f), 'latin1'); for (const [quoi, r] of Object.entries(SECRETS)) if (r.test(s)) rate(`${f} contient ${quoi}. À retirer, puis à remplacer chez son fournisseur : un secret écrit dans le code n’est plus secret.`); }
-console.log(`Dossier : ${fichiers.size} fichiers, ${mo.toFixed(1)} Mo, rien à redire.`);
+console.log(`Dossier : ${fichiers.size} fichiers, ${mo.toFixed(1)} Mo sur ${MO}, le plus lourd ${poids(gros[0])} sur ${MO_FICHIER}, rien à redire.`);
 
 // ---------- le serveur livré répond ----------
 const port = await new Promise(ok => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });

@@ -144,7 +144,7 @@ Tout objet qu'on peut approcher se bâtit avec ces trousses : pas de boîte nue 
 - Voir une pièce : `node tools/shot.mjs dev/level/musee.js <dossier> "<époque>@<module>.<fonction>[:azimut:élévation:zoom]"`.
 - Peser : `dev/level/poids-objets.mjs <époque>`, `dev/level/poids.mjs` (rues), `dev/level/pesee.mjs` (engins), `dev/jeu/poids-image.mjs` (une image du vrai jeu, ombres comprises).
 - De loin, un morceau plus petit que `REGL.angle` (`src/world/environment.js`) n'est plus dessiné ; son ombre disparaît à 5 fois cet angle.
-- Images : une nouvelle texture passe par `tools/alleger.py`. Tout le dossier `dist/` doit rester sous 50 Mo.
+- Images : une nouvelle texture passe par `tools/alleger.py`. Taille : le dossier livré (`livraison/tuer-hier/`) doit rester sous 150 Mo et chaque fichier sous 25 Mo, sinon `tools/controle.mjs` refuse la mise en ligne. Ce qu'il faut recevoir avant de jouer (environ 14 Mo en 0.6.10) compte plus que le total : le lourd arrive ensuite.
 
 ## Audit des cartes (0.6.1)
 - `node dev/level/severe.mjs <époque> [lignes]` : ce qui flotte, ce qui clignote (surfaces confondues), ce qu'on voit sans le toucher, faces à l'envers, trous. `SONDE="x,z;…"` : surfaces sous un point ; `DET=<regex>` : triangles en cause ; `REGARDS=n` : points de vue pour `dev/jeu/realisme-vite.mjs`.
@@ -195,7 +195,7 @@ Tout objet qu'on peut approcher se bâtit avec ces trousses : pas de boîte nue 
 - Toute main libre passe par `atteint` (aucun bras à fond) ; assis, `surCuisse` pose la main sur la vraie cuisse. Les deux sont dans `anim.js`, et servent au jeu, aux scènes et au film.
 - Conduite (`src/vehicles/assis.js`) : le bassin avance et le buste se penche juste assez pour tenir le volant, coudes pliés.
 - Juges, sans navigateur : `dev/actors/gestes.mjs` (jeu), `dev/actors/conduite.mjs` (engins), `dev/actors/coutures.mjs` (pièces qui se décollent), `dev/jeu/scenes-node.mjs` (carrière) ; film : images `juge-<bobine>` de `dev/cinema/main.js`. Vues du pilote : `dev/vehicules/main.js`, `<engin>-pilote.pilote`.
-- Tenues cuites : `node dev/actors/bake/bake.mjs <agent|guard|kit_…>`. `Model.fin` : largeur mini d'une ligne gravée. Les kits sont ensuite ramenés à 1024, sinon le dossier dépasse 50 Mo.
+- Tenues cuites : `node dev/actors/bake/bake.mjs <agent|guard|kit_…>`. `Model.fin` : largeur mini d'une ligne gravée. Les kits sont ensuite ramenés à 1024 pour alléger le dossier.
 
 ## Téléphone (0.6.9)
 - `src/core/ecran.js` : `ecran.mobile` (doigt = pointeur principal), `ecran.couche` (téléphone debout : toute la page est tournée d'un quart de tour), `ecran.L/H` à la place d'`innerWidth/innerHeight` partout, `point(e)` à la place de `clientX/clientY`. Il fait aussi défiler les listes et bouger les curseurs quand la page est couchée.
