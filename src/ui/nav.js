@@ -1,7 +1,7 @@
 // Navigation commune : clavier, souris et manette déplacent le même focus. Un seul élément en évidence à la fois.
 const SEL = 'a[href],button:not([disabled]),input:not([disabled]),[tabindex="0"]';
 export function createNav(ctx, root) {
-  let scr = null, back = null, extra = null, enter = null, raf = 0, prev = {}, rep = 0, dir = '', blockUntil = 0, capture = null, padCapture = null, lastT = 0; const manette = b => root.classList.toggle('manette', !!b);
+  let scr = null, ouvert = 0, back = null, extra = null, enter = null, raf = 0, prev = {}, rep = 0, dir = '', blockUntil = 0, capture = null, padCapture = null, lastT = 0; const manette = b => root.classList.toggle('manette', !!b);
   const emit = action => ctx.events?.emit('ui', { action });
   const list = () => scr ? [...scr.querySelectorAll(SEL)].filter(e => e.offsetParent !== null && !e.closest('[hidden]')) : [];
   const cur = () => scr?.contains(document.activeElement) ? document.activeElement : null;
@@ -28,7 +28,7 @@ export function createNav(ctx, root) {
       if (e.code === 'Enter' && enter && (!cur() || cur().hasAttribute('data-first'))) { e.preventDefault(); e.stopPropagation(); enter(); return; } // relance : seulement si le joueur n'a pas choisi un autre bouton
       if (cur()?.tagName === 'BUTTON') return; // clic natif du bouton
     }
-    if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) goBack(); return; }
+    if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); ctx.player?.input?.enfonce?.(e.code); /* su avant de redemander la souris */ if (!e.repeat && e.timeStamp > ouvert + 220) goBack(); return; } // l'heure de l'appui, pas celle du traitement : l'Échap qui a ouvert la pause ne la referme pas, même sur une machine lente
     const d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
     if (d && !(inp && (d === 'left' || d === 'right'))) { e.preventDefault(); move(d); return; }
     if (extra && !inp && !e.repeat && !e.ctrlKey && !e.metaKey && performance.now() > blockUntil) { const s = scr; extra(e.code, e); if (scr !== s) e.stopPropagation(); } // la touche qui ferme un écran ne sert pas deux fois (P rouvrait la pause aussitôt)
@@ -55,7 +55,7 @@ export function createNav(ctx, root) {
   addEventListener('pointerdown', () => manette(false), true); let capPrev = {};
   return {
     /** open(écran, { back, keys, wait }) : keys(code) reçoit les touches libres, dont 'PadStart' 'PadL' 'PadR' 'PadX' 'PadY'. */
-    open(el, o = {}) { scr = el; back = o.back; extra = o.keys; enter = o.enter; blockUntil = performance.now() + (o.wait ?? 220); prev = Array(16).fill(true); if (ctx.player?.input?.usingPad) manette(true); dir = 'x'; focus(el.querySelector('[data-first]') || list()[0], true); if (!raf) raf = requestAnimationFrame(pads); },
+    open(el, o = {}) { scr = el; ouvert = performance.now(); back = o.back; extra = o.keys; enter = o.enter; blockUntil = performance.now() + (o.wait ?? 220); prev = Array(16).fill(true); if (ctx.player?.input?.usingPad) manette(true); dir = 'x'; focus(el.querySelector('[data-first]') || list()[0], true); if (!raf) raf = requestAnimationFrame(pads); },
     close() { scr = back = extra = enter = capture = padCapture = null; cancelAnimationFrame(raf); raf = 0; if (root.contains(document.activeElement)) document.activeElement.blur(); },
     focus, emit, capture(fn) { capture = fn; },
     /** Attend un bouton de manette ; fn(null) si une touche du clavier annule. */

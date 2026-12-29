@@ -117,13 +117,11 @@ export const screens = {
   },
 
   pause(ui, d = {}) {
-    const g = ui.ctx.game, S = g?.state ?? {}, L = S.mode === 'career' ? loopOf(chapterIndex(S.chapter), S.loop ?? 0) : null, multi = S.mode === 'multi', note = h('p.reprise', { role: 'status' }); let busy = false, arme = false;
-    const armer = () => { arme = true; el.classList.add('attente'); note.textContent = d.souris ? 'Clique dans l’image pour prendre la visée.' : 'Clique dans l’image pour reprendre.'; };
-    async function resume() { if (busy) return; busy = true; const ok = await ui.souris.reprendre(t => { note.textContent = t; }, () => el.isConnected); busy = false; if (!ok && el.isConnected) armer(); }
+    const g = ui.ctx.game, S = g?.state ?? {}, L = S.mode === 'career' ? loopOf(chapterIndex(S.chapter), S.loop ?? 0) : null, multi = S.mode === 'multi';
+    const resume = () => g?.resume?.();
     const K = ui.ctx.settings?.keys ?? {}, k = a => keyName(K[a] ?? DEFAULT_KEYS[a]), rappel = h('dl.touches-r', ...[['Élan', 'dash'], ['Glisser', 'crouch'], ['Focus', 'focus'], ['Lame', 'melee'], ['Stase', 'grenade'], ['Recharger', 'reload']].map(([t, a]) => { const p = ui.ctx.player?.input?.padMap?.[a]; return h('div', h('dt', t), h('dd', h('kbd.cl', k(a)), p && h('kbd.pa', padName(p)))); }));
     const el = h('section.ecran.pause', h('div.colonne', h('p.fige', cut(time(Math.max(0, ui.ctx.clock?.t ?? 0)), '.09em', '55%')), h('nav.menu', { 'aria-label': 'Pause' },
-      btn('Reprendre', resume, { 'data-first': true }), !multi && btn('Recommencer', () => g?.retry?.(), { sub: ui.nav.manette ? `${padName(2)}, ou ${padName(8)} maintenu en course` : ecran.mobile ? 'Depuis le début de la boucle' : 'R, ou Retour arrière en course' }), btn('Réglages', () => ui.show('settings', { back: () => ui.show('pause') })), btn('Quitter', () => multi ? g?.multi?.leave?.() ?? g?.quit?.() : g?.quit?.(), { sub: multi ? 'Tu quittes aussi le salon' : 'La boucle en cours sera perdue' })), note, L && h('p.rappel', L.brief), rappel, legende()), !multi && h('aside', contrats(contratsDe(save(ui))), L && sceaux(saved(ui, chapterIndex(S.chapter), S.loop ?? 0)?.sceaux, MISSIONS[chapterIndex(S.chapter)]?.[S.loop ?? 0]?.type)));
-    el.addEventListener('click', e => { if (arme && !e.target.closest('button')) resume(); }); if (d.souris) armer();
+      btn('Reprendre', resume, { 'data-first': true }), !multi && btn('Recommencer', () => g?.retry?.(), { sub: ui.nav.manette ? `${padName(2)}, ou ${padName(8)} maintenu en course` : ecran.mobile ? 'Depuis le début de la boucle' : 'R, ou Retour arrière en course' }), btn('Réglages', () => ui.show('settings', { back: () => ui.show('pause') })), btn('Quitter', () => multi ? g?.multi?.leave?.() ?? g?.quit?.() : g?.quit?.(), { sub: multi ? 'Tu quittes aussi le salon' : 'La boucle en cours sera perdue' })), L && h('p.rappel', L.brief), rappel, legende()), !multi && h('aside', contrats(contratsDe(save(ui))), L && sceaux(saved(ui, chapterIndex(S.chapter), S.loop ?? 0)?.sceaux, MISSIONS[chapterIndex(S.chapter)]?.[S.loop ?? 0]?.type)));
     return { el, back: resume, keys: c => { if (c === 'PadStart' || c === 'KeyP') resume(); else if (!multi && (c === 'PadX' || c === 'KeyR')) g?.retry?.(); } };
   },
 
