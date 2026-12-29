@@ -106,9 +106,10 @@ function fenetre() { return new THREE.ShaderMaterial({ toneMapped: false, unifor
   void main(){vec2 p=vU*vec2(1.26,1.);float l=exp(-dot(p-vec2(.28,.52),p-vec2(.28,.52))*5.);vec3 k=vec3(1.,.55,.22)*(.55+2.6*l);k*=mix(1.,.45,smoothstep(.01,.0,abs(p.y-.74)-.02)*step(.62,p.x));for(int i=0;i<6;i++){float x=.68+float(i)*.085,h=.07+.05*fract(sin(float(i)*37.)*91.);k*=mix(1.,.5,smoothstep(.006,-.006,max(abs(p.x-x)-.028,abs(p.y-.76-h*.5)-h*.5)));}
    vec2 q=(p-vec2(uQui.x,uQui.y));float pen=uQui.w,f=-clamp(pen*4.,-1.,1.),ap=abs(pen),br=sin(uT*1.3)*.5+sin(uT*2.9)*.25;vec2 F=vec2(f,1.),T=vec2(-pen*.10,.530-ap*.040),N=vec2(-pen*.045,.40-ap*.01);
    float s=length((q-T)/vec2(.052,.068))*.058-.058;s=sm(s,c(q,T+F*vec2(.018,-.030),T+F*vec2(.026,-.050),.022),.022);s=sm(s,length(q-T-F*vec2(.055,-.012))-.006,.018);s=sm(s,length(q-T-vec2(-f*.052+.012*(1.-abs(f)),.046))-.028,.012);
-   s=sm(s,c(q,T-vec2(0.,.05),N,.023),.034);s=sm(s,min(c(q,N,N+vec2(-.070,-.046),.024),c(q,N,N+vec2(.070,-.046),.024)),.05);float g=c(q,N-vec2(0.,.08),vec2(-pen*.02,.18),.062);g=sm(g,c(q,vec2(0.,.10),vec2(0.,-.1),.088),.10);s=sm(s,g,.045);
-   vec2 E1=N+vec2(f*.105-.02*(1.-abs(f)),-.185),H1=E1+vec2(f*.105,.050+.018*br),E2=N+vec2(f*.045+.105*(1.-abs(f)),-.195),H2=E2+vec2(f*.125,.020-.012*br);
-   s=sm(s,min(c(q,N+vec2(f*.050-.072*(1.-abs(f)),-.050),E1,.024),c(q,E1,H1,.017)),.018);s=sm(s,min(c(q,N+vec2(.070*(1.-abs(f)),-.050),E2,.024),c(q,E2,H2,.017)),.018);
+   s=sm(s,c(q,T-vec2(0.,.05),N,.023),.034);float z=1.-abs(f),w=.036+.040*z;s=sm(s,min(c(q,N,N+vec2(-w,-.050),.026),c(q,N,N+vec2(w,-.050),.026)),.045); /* épaules : étroites de profil */
+   float g=min(c(q,N+vec2(-w*.5,-.085),vec2(-pen*.02-w*.35,.17),.046),c(q,N+vec2(w*.5,-.085),vec2(-pen*.02+w*.35,.17),.046));g=sm(g,c(q,vec2(0.,.10),vec2(0.,-.12),.066+.012*z),.10);s=sm(s,g,.05);
+   vec2 E1=N+vec2(f*.070-.118*z,-.178),H1=E1+vec2(f*.108+.085*z,.040+.018*br),E2=N+vec2(f*.018+.118*z,-.182),H2=E2+vec2(f*.120-.080*z,.030-.012*br);
+   s=sm(s,min(c(q,N+vec2(f*.016-w*z,-.055),E1,.025),c(q,E1,H1,.017)),.028);s=sm(s,min(c(q,N+vec2(-f*.010+w*z,-.055),E2,.025),c(q,E2,H2,.017)),.028);
    k*=mix(1.,.07,smoothstep(.02,-.012,s)*uQui.z);float ri=smoothstep(.20,.10,p.x+.02*sin(p.y*9.))+smoothstep(1.08,1.17,p.x);k*=1.-.62*ri*(.75+.25*sin(p.x*150.));gl_FragColor=vec4(k*uF,1.);}` }); }
 
 export function createDecor(ctx) {

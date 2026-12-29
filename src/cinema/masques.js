@@ -6,11 +6,11 @@ import { B } from '../actors/rig.js';
 const V3 = THREE.Vector3, BASE = 'assets/masques/'; export const NOMS = ['platre', 'visiere', 'gaz', 'neige', 'soudeur', 'cheche', 'miroir'];
 let sd = 5; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;
 /** Fichier -> géométrie sans index : chaque triangle appartient à un éclat (centre, tirage) et connaît la distance au bord de l'éclat. */
-async function lire(nom, loader, eclats) {
+export async function lire(nom, loader, eclats) {
   const f = new THREE.FileLoader(loader); f.setResponseType('arraybuffer'); const z = await f.loadAsync(BASE + nom + '.bin'), buf = await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), D = new Uint8Array(buf), hl = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(D.subarray(4, 4 + hl))), n = h.nv, N = h.ni; let o = 4 + hl;
   const voie = l => { const a = D.subarray(o, o + l); o += l; return a; }, u8 = () => { const a = voie(n), r = new Uint8Array(n); let q = 0; for (let i = 0; i < n; i++) r[i] = q = (q + a[i]) & 255; return r; }, P = new Float32Array(n * 3);
   for (let k = 0; k < 3; k++) { const a = voie(n), b = voie(n); let q = 0; for (let i = 0; i < n; i++) { const v = a[i] | b[i] << 8; q = (q + (v & 1 ? -(v >> 1) - 1 : v >> 1)) & 65535; P[i * 3 + k] = h.o[k] + q / 4095 * h.e; } }
-  const nx = u8(), ny = u8(), mat = u8(), ao = u8(), cav = u8(), os = h.os ? Array.from({ length: 8 }, () => voie(n)) : null, ia = voie(N), ib = voie(N), I = new Uint32Array(N); { let haut = 0; for (let i = 0; i < N; i++) { const v = haut - (ia[i] | ib[i] << 8); I[i] = v; if (v === haut) haut++; } }
+  const nx = u8(), ny = u8(), mat = u8(), ao = u8(), cav = u8(), os = h.os ? Array.from({ length: 8 }, () => voie(n)) : null, ia = voie(N), ib = voie(N), I = new Uint32Array(N); { let haut = 0; for (let i = 0; i < N; i++) { const v = haut - (ia[i] | ib[i] << 8) & 65535; /* le rangement du paquet peut nommer un sommet avant son tour : l'écart fait alors le tour des 16 bits */ I[i] = v; if (v === haut) haut++; } }
   const pos = new Float32Array(N * 3), nor = new Int8Array(N * 4), inf = new Uint8Array(N * 4), G = [];
   if (eclats) { sd = 5 + nom.length * 77; for (let i = 0; i < eclats; i++) { const k = Math.floor(rnd() * N / 3) * 3, v = I[k] * 3; G.push([P[v], P[v + 1], P[v + 2], rnd()]); } }
   const cen = eclats ? new Float32Array(N * 4) : null, d2 = (g, x, y, z) => { const a = g[0] - x, b = g[1] - y, c = g[2] - z; return a * a + b * b * .8 + c * c * .5; }; // un éclat prend toute l'épaisseur de la coque
