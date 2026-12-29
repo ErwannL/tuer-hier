@@ -1,4 +1,5 @@
 // Immeubles : une boîte de collision, quatre façades percées et ornées, un toit praticable. Trois familles : haussmann, alpin, sept (années 70).
+import { poser as vrai, taille } from '../../level/objets-ph.js';
 import { C } from '../../level/parts.js';
 import { rng, cassant } from '../../level/builder.js';
 import { graine, interieur, drapeau } from './vitrines.js';
@@ -58,6 +59,14 @@ function vantail(k, a, b, y0, y1, z, col, s) {
   k.quad('glass', [a + m, ys, z - .028], [b - m, ys, z - .028], [b - m, y1 - .1, z - .028], [a + m, y1 - .1, z - .028]); const u = s > 0 ? b - m / 2 : a + m / 2, y = y0 + 1.02; boite(k, 'steel', u - .022, u + .022, y - .16, y + .16, z, z + .006, LA); k.tube('steel', [[u, y - .1, z], [u, y - .1, z + .05], [u - s * .015, y + .1, z + .06], [u, y + .13, z]], .011, 6, { col: LA });
   const g = s > 0 ? a : b; for (const h of [y0 + .22, (y0 + y1) / 2, y1 - .3]) k.lathe('steel', g, z + .008, [[0, h - .055], [.011, h - .05], [.011, h + .05], [0, h + .055]], 4, { col: LA }); boite(k, 'steel', a + m * .4, b - m * .4, y0 + .015, y0 + .115, z, z + .003, [.62, .5, .3]);
 }
+/** Ce que les commerçants sortent sur le trottoir, contre la vitrine : ardoise, pots, bacs, cageots sur un tonneau. a, b : la vitrine ; ga : porte à gauche. */
+function abords(k, nom, a, b, gy, ga, eco) {
+  const q = graine(k, a, gy(a), 0, 29), pres = ga ? a : b, s = ga ? 1 : -1, met = (genre, n, u, z, ry, o, l, h, p = l) => taille(n) && k.casse(genre, () => { vrai(k, n, u, gy(u), z, ry, { niv: eco ? 1 : 0, ...o }); k.cbox('wood', u, gy(u), z, l, h, p); }), t = q(); if (t > (eco ? .45 : .85)) return;
+  if (/cafe|brasserie|resto|vins/.test(nom)) { met('panneau', 'ardoise', pres + s * .55, .62, (q() - .5) * .5, {}, .8, 1.4, .5); if (!eco) met('bac', 'pot2', ga ? b - .1 : a + .1, .48, q() * 6, {}, .42, .5); if (/vins|brasserie/.test(nom)) met('baril', 'tonneau1', ga ? b - .85 : a + .85, .52, q() * 6, { s: .8 }, .5, .74); return; }
+  if (/fleur/.test(nom)) { for (let u = a + .3; u < b - .2; u += .62) met('bac', 'pot2', u, .45 + q() * .2, q() * 6, { s: .8 + q() * .3 }, .38, .5); return; }
+  if (/epic|primeur|bouch|boulang|fromag|poisson/.test(nom)) { const u = pres + s * 1.1; met('baril', 'tonneau1', u, .5, q() * 6, { s: .85 }, .54, .78); k.casse('caisse', { masse: 8, tenue: 90, mode: 'vole', mat: 'wood' }, () => { const n = 1 + (q() * 3 | 0); for (let i = 0; i < n; i++) vrai(k, 'cageot', u + .62, gy(u + .62) + i * .262, .46, (q() - .5) * .25, { niv: eco ? 1 : 0, col: [[1, 1, 1], [.55, .8, .6], [.6, .7, .9]][q() * 3 | 0] }); k.cbox('wood', u + .62, gy(u + .62), .46, .48, n * .262, .26); }); return; }
+  if (t < .5) for (const u of b - a > 3 ? [a + .5, b - .5] : [ga ? b - .45 : a + .45]) met('bac', q() < .6 ? 'bac2' : 'bac1', u, .42, 0, {}, 1.15, .45, .42); else if (!eco) met('bac', 'pot2', pres + s * .25, .46, q() * 6, {}, .42, .5);
+}
 /** Devanture de boutique entre u0 et u1, du trottoir gy(u) au bandeau : menuiserie moulurée, glace, et un vrai magasin derrière. o.W : largeur de la façade. */
 export function boutique(k, u0, u1, gy, yF, nom, o = {}) {
   const r = k.r, col = o.col ?? r.p(DEVANTURES), yb = Math.min(gy(u0), gy(u1)), ys = Math.max(gy(u0), gy(u1)), yh = yF - 1.05, w = u1 - u0, pil = .22; if (yh - ys < 1.9) return mur(k, 'pierre', u0, u1, gy, yF, [.8, .78, .72]);
@@ -82,12 +91,13 @@ export function boutique(k, u0, u1, gy, yF, nom, o = {}) {
   if (nuit) { for (const [x0, x1, y0, z] of [[a, b, ya + .06, -.03], [pd - pw / 2, pd + pw / 2, yp + .06, -.34]]) { const h = yh - y0, u = (x1 - x0) * .5, v = h / 1.7; k.quad('corrug', [x0, y0, z], [x1, y0, z], [x1, yh, z], [x0, yh, z], { col: [.62, .63, .62], uv: [[0, 0], [0, u], [v, u], [v, 0]] }); boite(k, 'steel', x0, x1, y0 - .01, y0 + .06, z - .01, z + .025, C.grey); boite(k, 'steel', (x0 + x1) / 2 - .06, (x0 + x1) / 2 + .06, y0 + .07, y0 + .1, z, z + .03, C.dark); } const q = semis(k, u0, ys, 0, 17); if (q() < .6 && b - a > 1.6) { const n = q.i(1, 4), w = Math.min(b - a - .3, n * .72), x0 = q.r(a + .15, b - .15 - w); affiches(k, x0, x0 + w, ya + .35, -.012, n, { h: q.r(.85, 1.05) }); } } // rideau de fer baissé, affiches collées dessus
   else interieur(k, sorte, { u0: u0 + .1, u1: u1 - .1, ya: ya + .05, ys, yh, a: a + .05, b: b - .05, W: o.W ?? 1e3, pd, pw, ga, tire, allume: feu > .5 ? 1 : .16 });
   });
+  if (b - a > 1.7) abords(k, nom, a, b, gy, ga, eco);
   (k.portes ??= []).push(k.world(pd, 0, 0)); if (o.store) store(k, u0 + .1, u1 - .1, yh - .04, o.store); lueur(k, (u0 + u1) / 2, yh - .5, 1.1, froid ? BLANC : CHAUD, .75, 2.6, { vraie: .42, portee: 12 });
 }
 const PL = () => 510 / 94;
 /** Porte d'immeuble à deux vantaux : pierre moulurée, panneaux à plate-bande, grille de fonte, quincaillerie de laiton, interphone. */
 export function porte(k, u, gy, yF, col, cadre = [.9, .86, .78], o = {}) {
-  const w = o.w ?? 1.5, y = gy(u) + .08, h = Math.min(2.55, yF - .75 - y), t = Math.min(.5, yF - .35 - y - h), LA = [.80, .56, .20], fin = o.fin ?? 1, g = graine(k, u, y, 0, 2); (k.portes ??= []).push(k.world(u, 0, 0)); creux(k, 'pierre', u - w / 2, u + w / 2, y, y + h + t, .32, cadre); boite(k, 'pierre', u - w / 2 - .1, u + w / 2 + .1, y - .5, y, -.32, .22, [.76, .74, .68], { surf: 'concrete' }); if (fin) moulure(k, 'pierre', u - w / 2 - .12, u + w / 2 + .12, [[.22, y - .045], [.24, y - .035], [.245, y - .015], [.235, y], [.2, y + .004]], [.8, .78, .72], .2);
+  const w = o.w ?? 1.5, y = gy(u) + .08, h = Math.min(2.55, yF - .75 - y), t = Math.min(.5, yF - .35 - y - h), LA = [.80, .56, .20], fin = o.fin ?? 1, g = graine(k, u, y, 0, 2); (k.portes ??= []).push(k.world(u, 0, 0)); if (w >= 1.5 && !o.nu) { const q = graine(k, u, y, 0, 31), n = q(); if (n < .3) for (let i = 0; i < (n < .12 ? 2 : 1); i++) { const p = u + w / 2 + .72 + i * .72; k.casse('poubelle', {}, () => { if (vrai(k, q() < .5 ? 'poubelle1' : 'poubelle2', p, gy(p), .52, q() * 1.2 - .6, { niv: loin(k, u) ? 1 : 0, col: [1.7, 1.7, 1.7] })) k.cbox('metal', p, gy(p), .52, .5, .9, .5); }); } } creux(k, 'pierre', u - w / 2, u + w / 2, y, y + h + t, .32, cadre); boite(k, 'pierre', u - w / 2 - .1, u + w / 2 + .1, y - .5, y, -.32, .22, [.76, .74, .68], { surf: 'concrete' }); if (fin) moulure(k, 'pierre', u - w / 2 - .12, u + w / 2 + .12, [[.22, y - .045], [.24, y - .035], [.245, y - .015], [.235, y], [.2, y + .004]], [.8, .78, .72], .2);
   const pos = k.world(u, 0, 0), plein = fin && g() < (Math.max(Math.abs(pos[0]), Math.abs(pos[2])) > RICHE ? .85 : .4);
   for (const s of [-1, 1]) {
     if (fin) { const x = u + s * (w / 2 + .12); boite(k, 'pierre', x - .12, x + .12, y, y + h + t + .05, 0, .07, cadre); boite(k, 'pierre', x - .135, x + .135, y - .03, y + .26, 0, .1, cadre); if (!loin(k, u)) moulure(k, 'pierre', x - .135, x + .135, [[.1, y + .26], [.09, y + .29], [.07, y + .3]], cadre); if (!loin(k, u)) boite(k, 'pierre', u + s * (w / 2 + .035) - .035, u + s * (w / 2 + .035) + .035, y + .26, y + h + t, .07, .095, cadre, { v: 1 }); } else boite(k, 'pierre', u + s * (w / 2 + .12) - .12, u + s * (w / 2 + .12) + .12, y, y + h + t + .05, 0, .09, cadre);

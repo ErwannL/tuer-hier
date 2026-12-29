@@ -2,7 +2,7 @@
 // roche en projection triplanaire, anti-répétition à deux échelles. Sert au terrain (plaine et lointain) et aux rochers instanciés.
 import * as THREE from 'three';
 import { pixels } from '../core/ressources.js'; import { souffle } from '../core/souffle.js';
-import { U, GLSL_MICRO } from './shared.js';
+import { U, GLSL_MICRO } from './shared.js'; import { GLSL_SCAN } from './roches.js';
 
 const LAYERS = ['rock', 'mossrock', 'grassrock', 'forest', 'snow', 'sandstone'];
 
@@ -36,12 +36,22 @@ export const GLSL_GRAIN = /* glsl */`
       col *= max( 0.2, 1.0 + a.z * GRAIN_T ); a.xy *= GRAIN_N; dn += pl ? vec3( a.x, 0.0, a.y ) : ax ? vec3( 0.0, a.y, a.x ) : vec3( a.x, a.y, 0.0 ); }`;
 const PARS = /* glsl */`
   ${GLSL_MICRO}
+  #ifdef SCAN
+    #define SCAN_PLAT 0.0
+  #else
+    #define SCAN_PLAT 0.5
+  #endif
+  #define SCAN_CLAIR 1.15
   #define GRAIN_T 0.85
   #define GRAIN_N 1.5
   precision highp sampler2DArray;
   uniform sampler2DArray uAlb, uDet; uniform sampler2D uNoise, uNear, uFar, uMask, uPied; uniform vec2 uMonde;
   uniform float uSnow, uWet, uTime, uMirror, uHaut; float sMir = 0.0; uniform vec3 uGrassTint, uGroundTint, uRockTint;
   varying vec3 vWp;
+  #ifdef SCAN
+    varying vec2 vScan; uniform sampler2D uScan, uScanN;
+    ${GLSL_SCAN}
+  #endif
   float sRough, sAO; vec3 sN;
   vec3 gx, gy;
   struct S { vec4 c; vec4 d; };
@@ -67,7 +77,7 @@ const PARS = /* glsl */`
       if ( inN > 0.0 ) { vec4 m = texture2D( uMask, ( p.xz / uMonde.x + 0.5 ) * 320.0 / 321.0 + 0.5 / 321.0 ); path = m.r * inN; pad = m.g * inN; trees = m.b * inN; field = m.a; }
       else trees = smoothstep( 0.45, 0.6, n1.g ) * ( 1.0 - smoothstep( 150.0, 230.0, p.y ) ) * 0.8;
     #else
-      { vec3 fl = normalize( cross( gx, gy ) ), vn = normalize( ( vec4( vNormal, 0.0 ) * viewMatrix ).xyz ); fl *= sign( dot( fl, vn ) + 1e-5 ); N = normalize( mix( vn, fl, 0.5 * ( 1.0 - smoothstep( 20.0, 60.0, dist ) ) ) ); } sAO = mix( 0.45, 1.0, smoothstep( -0.75, 0.5, N.y ) ) ;
+      { vec3 fl = normalize( cross( gx, gy ) ), vn = normalize( ( vec4( vNormal, 0.0 ) * viewMatrix ).xyz ); fl *= sign( dot( fl, vn ) + 1e-5 ); N = normalize( mix( vn, fl, SCAN_PLAT * ( 1.0 - smoothstep( 20.0, 60.0, dist ) ) ) ); } sAO = mix( 0.45, 1.0, smoothstep( -0.75, 0.5, N.y ) ) ;
     #endif
     // --- roche (triplanaire)
     float wob = ( n2.r - 0.5 ) * 0.5 + ( n1.a - 0.5 ) * 0.2;
@@ -85,6 +95,7 @@ const PARS = /* glsl */`
     float strat = texture2D( uNoise, vec2( p.y * 0.035 + n1.r * 0.35, n3.r + p.y * 0.002 ) ).r;
     vec3 rock = mix( vec3( lum ), r.c.rgb, 0.28 ) * ( 0.62 + 0.62 * mix( strat, 0.5, far01 * 0.45 ) ) * mix( vec3( 0.86, 0.93, 1.02 ), vec3( 1.08, 1.0, 0.9 ), n1.g ) * uRockTint;
     rock *= 0.72 + 0.6 * n2.r;
+    #ifndef SCAN
     { // fissures et blocs : cellules étirées, projetées selon la face dominante, à deux tailles
       vec2 q = abs( N.x ) > abs( N.z ) ? p.zy : p.xy; if ( N.y > 0.72 ) q = p.xz; q += ( n2.rg - 0.5 ) * 5.0; q.x += q.y * 0.22;
       vec2 e = vec2( 0.0045, 0.0 ), u1 = q * vec2( 0.034, 0.019 ), u2 = q * vec2( 0.0072, 0.0043 );
@@ -92,6 +103,11 @@ const PARS = /* glsl */`
       vec2 g1 = vec2( texture2D( uNoise, u1 + e.xy ).b - a1, texture2D( uNoise, u1 + e.yx ).b - a1 ) * 5.0 * w1 + vec2( texture2D( uNoise, u2 + e.xy ).b - a2, texture2D( uNoise, u2 + e.yx ).b - a2 ) * 5.0 * w2;
       dn += N.y > 0.72 ? vec3( - g1.x, 0.0, - g1.y ) : abs( N.x ) > abs( N.z ) ? vec3( 0.0, - g1.y, - g1.x ) : vec3( - g1.x, - g1.y, 0.0 );
       rock *= mix( 1.12, 0.42, smoothstep( 0.42, 0.95, a1 ) * w1 ) * mix( 1.1, 0.6, smoothstep( 0.4, 0.95, a2 ) * w2 ); }
+    #else // vrai scan : sa photo et son relief portent la forme, la matière triplanaire ne garde que le grain rapproché
+      vec4 pc = texture2D( uScan, vScan, -0.4 ), sr = texture2D( uScanN, vScan, -0.4 ); float sl = dot( pc.rgb, vec3( 0.3, 0.59, 0.11 ) ), pres = 1.0 - smoothstep( 6.0, 22.0, dist );
+      rock = mix( vec3( sl ), pc.rgb, 0.5 ) * SCAN_CLAIR * mix( vec3( 0.9, 0.96, 1.02 ), vec3( 1.06, 1.0, 0.94 ), n1.g ) * uRockTint * ( 0.82 + 0.36 * n2.r ) * mix( 1.0, 0.62 + 1.1 * lum / 0.32, 0.45 * pres );
+      dn = dn * 0.4 * pres + reliefScan( N, ( sr.xy * 2.0 - 1.0 ) * 1.25, vScan, gx, gy ); r.c.a = sr.b; r.d.b = 0.55 + 0.45 * smoothstep( 0.02, 0.16, sl ); r.d.a = sl * 2.0;
+    #endif
     #ifdef TERRAIN
     float fh = 0.5, cou = 0.5, vire = 0.0, w4 = uHaut * smoothstep( 110.0, 280.0, dist ); // lointains : la même roche relue à l'échelle d'une paroi, sinon la montagne paraît peinte
     if ( w4 > 0.0 ) {
@@ -179,17 +195,17 @@ const PARS = /* glsl */`
   }`;
 
 /** kind : 'terrain' (normales du relief lues dans une texture) ou 'rock' (normales du maillage, instances). */
-export function groundMaterial(layers, kind, quality) {
+export function groundMaterial(layers, kind, quality, scan = null) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, vertexColors: false });
-  m.defines = { STANDARD: '', ...(kind === 'terrain' ? { TERRAIN: '' } : {}), ...(quality === 'low' ? { LOWQ: '' } : {}) };
+  m.defines = { STANDARD: '', ...(kind === 'terrain' ? { TERRAIN: '' } : {}), ...(quality === 'low' ? { LOWQ: '' } : {}), ...(scan ? { SCAN: '' } : {}) };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uAlb: layers.uA, uDet: layers.uB, uNoise: U.uNoise, uNear: U.uNear, uFar: U.uFar, uMask: U.uMask, uPied: U.uPied, uMonde: U.uMonde, uSnow: U.uSnow, uWet: U.uWet, uTime: U.uTime, uMirror: U.uMirror, uHaut: U.uHaut, tMic: U.tMic, uNet: U.uNet, uGrassTint: U.uGrassTint, uGroundTint: U.uGroundTint, uRockTint: U.uRockTint });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <project_vertex>', `#include <project_vertex>
+    Object.assign(s.uniforms, { uAlb: layers.uA, uDet: layers.uB, uNoise: U.uNoise, uNear: U.uNear, uFar: U.uFar, uMask: U.uMask, uPied: U.uPied, uMonde: U.uMonde, uSnow: U.uSnow, uWet: U.uWet, uTime: U.uTime, uMirror: U.uMirror, uHaut: U.uHaut, tMic: U.tMic, uNet: U.uNet, uGrassTint: U.uGrassTint, uGroundTint: U.uGroundTint, uRockTint: U.uRockTint, ...(scan && { uScan: scan.uScan, uScanN: scan.uScanN }) });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;' + (scan ? '\nvarying vec2 vScan;' : '')).replace('#include <project_vertex>', `#include <project_vertex>
       vec4 wpT = vec4( transformed, 1.0 );
       #ifdef USE_INSTANCING
         wpT = instanceMatrix * wpT;
       #endif
-      vWp = ( modelMatrix * wpT ).xyz;`);
+      vWp = ( modelMatrix * wpT ).xyz;${scan ? ' vScan = uv;' : ''}`);
     s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>\n' + PARS)
       .replace('#include <map_fragment>', '')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 1.0;')
@@ -197,6 +213,6 @@ export function groundMaterial(layers, kind, quality) {
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= sAO; reflectedLight.indirectSpecular *= sAO * sAO;')
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a = 1.0 - uMirror * sMir;');
   };
-  m.customProgramCacheKey = () => 'th-sol-' + kind + quality;
+  m.customProgramCacheKey = () => 'th-sol-' + kind + quality + (scan ? 'S' : '');
   return m;
 }

@@ -309,3 +309,22 @@ Tout objet qu'on peut approcher se bâtit avec ces trousses : pas de boîte nue 
 - `game.choix` : vrai quand le joueur peut tirer ou poser son arme ; au doigt, un bouton « Poser » apparaît alors (action `poser`).
 - Sauvegarde : tout enregistrement relu, défi du jour compris, passe par `cleanKills` et `cleanActs`.
 - `telephone.mjs` : `DESSIN=0` essaie écrans et commandes sans rien dessiner. Les essais de `src/net` ont de vraies attentes : sur une machine très chargée, « inachevés rendus » peut échouer pour rien.
+
+## Frise de la carrière (0.8)
+- Demande d'Erwann (29/12), d'après la frise de Detroit : dès la première fin, « Carrière » ouvre la frise (`ui.show('frise')`) ; l'ancien écran reste derrière « Boucles et temps » et avant la première fin.
+- `src/game/frise.js` lit la sauvegarde sans rien y ajouter : chapitres, traces abattues, enregistrements, fins. `src/ui/frise.js` dessine. Une fin ou une voie pas vue n'écrit ni son titre ni son image dans la page.
+- Au milieu d'un chapitre au suivant : « Traces épargnées » ou « traces abattues ». C'est ce qui ouvre ou ferme la fin du haut.
+- `game.revoir(id)` : va sur les lieux, rejoue la fin, puis l'écran de fin. « Voir la frise » y ramène, `{ neuve: id }` allume son chemin.
+- Images : `public/assets/frise/<époque ou fin>.webp`, chargées seulement à l'ouverture de la frise.
+- Essais : `src/game/frise.test.js` ; `dev/envie/banc.mjs frise-1,frise-2` puis `dev/envie/frise.mjs` (clavier, souris, doigt, téléphone debout) ; `dev/jeu/frise.mjs` (vrai jeu, sans dessin).
+- Vidéos des fins : `dev/jeu/filmer.mjs` puis `dev/jeu/montage.sh`. À refaire et à regarder à chaque version.
+
+## Vrais décors Poly Haven (0.8)
+- Demande d'Erwann (29/12) : servir au maximum des modèles et matières scannés (CC0). Sources : dossier partagé `polyhaven/`, liste et auteurs dans LISTE.json ; elles restent hors du dépôt. Tout ce qui sert est nommé dans `public/LICENCES.txt`.
+- Fabrication, `dev/polyhaven/` (`SRC=` dossier des modèles) : `roches.mjs` (rochers, cinq paliers), `sapins.mjs`, `lots.mjs` + `lots-plus.mjs` (plantes et objets à leur vraie taille, une planche par lot), `matieres.py` (sols en 2048).
+- Nature : `world/roches.js`, `sapins.js`, `lots-ph.js`. `buildRocks(ctx, mat, terrain, scans, bois)` et `buildForest(…, sapins, …)` ont besoin des formes ; sans navigateur, les prendre dans `dev/level/nature-ph.mjs`.
+- Décor bâti : `level/objets-ph.js`. `poser(k, nom, x, y, z, ry, { s, col, niv, surf })` verse l'objet dans la trousse, matière `ph_<lot>` : il cède, fait son ombre et entre dans les lots comme le reste. Rend false si le lot manque : l'appelant dessine alors l'ancienne pièce. Toujours l'entourer d'une boîte solide.
+- Ne jamais ajouter ni retirer un tirage `k.r()` en posant un objet : tout le reste du lieu bougerait. Prendre `graine(k, n)`.
+- Voir un objet seul : `node tools/shot.mjs dev/level/musee.js shots/ph/obj "aube@ph.<nom>:35:18:1"`, tous d'un coup : `ph.etal`, `ph.etal2`. Nature : `dev/world/main.js`.
+- Après tout changement de rocher ou d'objet : `dev/level/severe.mjs <époque>`, puis `dev/level/bake-nav.mjs`.
+- Fûts : la planche est grise là où la peinture était bleue ; la teinte vient de `col`. Rouge reste réservé à ce qui explose.

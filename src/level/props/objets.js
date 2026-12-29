@@ -1,4 +1,5 @@
 // Matériel de la station : énergie, réseaux, chantier, laboratoire, vestiaire. Face vers +z, sol à y = 0.
+import { poser as vrai, futVrai } from '../objets-ph.js';
 import { TAU, RAD, lerp, clamp, cassant } from '../builder.js';
 import { C, WARM, COLD, ICE, RED, GREEN, cable, lattice, rebar } from '../parts.js';
 import { roue, vif, ecran, vitre, led, futRouge, ORANGE, JAUNE, CREME, GRIS, ROUGE, BLEU, VERT, KAKI } from './outils.js';
@@ -117,11 +118,11 @@ function malleNu(k, x, y, z, w, h, d, ry = 0, col = [.14, .15, .16]) {
     ecaille(k, 0, .004, 0, w - .008, h - .01, d - .008, 10, { r: q, s: .8 }); k.cbox('metal', 0, 0, 0, w, h, d); });
 }
 /** Pile de caisses techniques et sangles. ~2 × 1,6 m. */
-export function malles(k) { const r = k.r; malle(k, -.55, 0, 0, 1, .62, .7, .05); malle(k, .55, 0, -.1, .8, .8, .8, -.12, [.20, .22, .17]); malle(k, -.5, .62, .02, .8, .5, .6, r.s(.2), [.32, .10, .04]); malle(k, .1, 0, .85, .6, .4, .45, .5); }
+export function malles(k) { const r = k.r; malle(k, -.55, 0, 0, 1, .62, .7, .05); malle(k, .55, 0, -.1, .8, .8, .8, -.12, [.20, .22, .17]); malle(k, -.5, .62, .02, .8, .5, .6, r.s(.2), [.32, .10, .04]); malle(k, .1, 0, .85, .6, .4, .45, .5); vrai(k, 'munitions1', -.52, 1.12, .02, .1, { s: .92 }); vrai(k, 'boitemun', .38, .8, -.2, .5); vrai(k, 'boitemun', .55, .8, -.18, .35); vrai(k, 'torche', .78, .8, .06, .6); }
 /** Fût ordinaire, cerclé, bouchon et étiquette. */
 export const fut = cassant('baril', futNu);
 function futNu(k, x, y, z, col, o = {}) {
-  k.at(x, y, z, k.r() * 6, () => { const q = graine(k, 9), g = [q() * TAU, .2 + q() * .5, (.006 + .02 * q()) * (.3 + k.decay)], b = [q() * TAU, .15 + q() * .6, .012 * q() * k.decay], creux = (a, yy) => { let e = 0; for (const [A, Y, P] of [g, b]) { const da = Math.atan2(Math.sin(a - A), Math.cos(a - A)); e -= P * Math.exp(-((da * .29) ** 2 + (yy - Y) ** 2) / .008); } return e; };
+  k.at(x, y, z, k.r() * 6, () => { if (futVrai(k, col, graine(k, 31))) return; const q = graine(k, 9), g = [q() * TAU, .2 + q() * .5, (.006 + .02 * q()) * (.3 + k.decay)], b = [q() * TAU, .15 + q() * .6, .012 * q() * k.decay], creux = (a, yy) => { let e = 0; for (const [A, Y, P] of [g, b]) { const da = Math.atan2(Math.sin(a - A), Math.cos(a - A)); e -= P * Math.exp(-((da * .29) ** 2 + (yy - Y) ** 2) / .008); } return e; };
     const J = (yy, e) => [[.285, yy - .018, e], [.298, yy - .009], [.304, yy], [.298, yy + .009], [.285, yy + .018, e]];
     tour(k, 'laque', [[.285, .012, .5], [.296, .001, .6], [.298, .012, .8], [.288, .024, .7], [.285, .1], [.285, .19], ...J(.29, .8), [.285, .44], ...J(.59, .8), [.285, .68], [.285, .78], [.286, .855, .75], [.297, .865], [.299, .876], [.294, .885], [.283, .884], [.279, .862, .6], [.27, .857, .7], [0, .861]], 36, { col, bosse: creux });
     for (const [bx, r] of [[.17, .036], [-.19, .02]]) k.at(bx, .861, 0, 0, () => { tour(k, 'steel', [[r * 1.35, 0, .6], [r * 1.3, .006], [r * 1.05, .008]], 18, { col: C.light }); tour(k, 'steel', [[r, .006], [r, .016], [r * .92, .02], [r * .62, .02], [r * .6, .012, .5], [0, .012, .6]], 18, { col: [.7, .68, .6] }); k.box('steel', 0, .012, 0, r * 1.15, .007, r * .25, { col: C.grey }); });
@@ -137,7 +138,7 @@ function paletteNu(k, x, y, z, ry = 0) {
     k.cbox('wood', 0, 0, 0, 1.2, .125, 1); });
 }
 /** Fûts sur palette. o.rouges : combien explosent (ceux du devant). 1,3 × 1,2 m */
-export function futs(k, o = {}) { palette(k, 0, 0, 0); const col = [BLEU, KAKI, GRIS, BLEU]; let i = 0; for (const [x, z] of [[-.3, .24], [.32, .22], [-.3, -.26], [.32, -.26]]) { if (i < (o.rouges ?? 1)) futRouge(k, x, z, .125); else fut(k, x, .125, z, col[i]); i++; } }
+export function futs(k, o = {}) { palette(k, 0, 0, 0); const col = [BLEU, KAKI, GRIS, BLEU]; let i = 0; for (const [x, z] of [[-.3, .24], [.32, .22], [-.3, -.26], [.32, -.26]]) { if (i < (o.rouges ?? 1)) futRouge(k, x, z, .125); else fut(k, x, .125, z, col[i]); i++; } if ((o.rouges ?? 1) < 4) { k.casse('caisse', { masse: 18, tenue: 120, mode: 'vole', mat: 'metal' }, () => { if (vrai(k, 'jerrican', .32, 1.01, -.26, .5)) k.cbox('metal', .32, 1.01, -.26, .3, .46, .22); }); } }
 /** Bonbonnes dans leur rack. 1,4 × 0,5 m ; toutes explosent. */
 export const bonbonnes = cassant('coffret', bonbonnesNu, { tenue: 400, masse: 120 });
 function bonbonnesNu(k, n = 3) {

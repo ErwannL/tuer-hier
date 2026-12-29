@@ -6,7 +6,7 @@ import { U } from './shared.js';
 export function buildSky(ctx) {
   const loader = new HDRLoader(ctx.loader), hdr = {}, black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true;
   const v3 = () => ({ value: new THREE.Vector3() }), f = v => ({ value: v });
-  const u = { uTime: U.uTime, uNoise: U.uNoise, uSun: U.uSunDir, uFlash: U.uFlash, uFlashDir: { value: new THREE.Vector3(0, 0.4, -1) }, uZ: v3(), uH: v3(), uLit: v3(), uDark: v3(), uDisc: v3(), uFogC: v3(), uGlow: v3(), uGain: v3(), uHdr: { value: black }, uHdrOn: f(0), uOff: f(0), uCover: f(0.5), uSoft: f(0.2), uScale: f(0.5), uSpeed: f(0.01), uStars: f(0), uSize: f(0.9998), uHalo: f(1), uHaze: f(1), uVoile: f(10), uPas: f(0) /* tranches de nuage traversées ; 0 : nappe plate, en basse et moyenne */ };
+  const u = { uTime: U.uTime, uNoise: U.uNoise, uSun: U.uSunDir, uFlash: U.uFlash, uFlashDir: { value: new THREE.Vector3(0, 0.4, -1) }, uZ: v3(), uH: v3(), uLit: v3(), uDark: v3(), uDisc: v3(), uFogC: v3(), uGlow: v3(), uGain: v3(), uHdr: { value: black }, uHdrOn: f(0), uContr: f(1), uDerive: f(0), uOff: f(0), uCover: f(0.5), uSoft: f(0.2), uScale: f(0.5), uSpeed: f(0.01), uStars: f(0), uSize: f(0.9998), uHalo: f(1), uHaze: f(1), uVoile: f(10), uPas: f(0) /* tranches de nuage traversées ; 0 : nappe plate, en basse et moyenne */ };
   const mat = new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: true,
     vertexShader: `varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4( mat3( viewMatrix ) * position, 1.0 );
       #ifdef USE_REVERSED_DEPTH_BUFFER
@@ -16,14 +16,14 @@ export function buildSky(ctx) {
       #endif
     }`,
     fragmentShader: /* glsl */`
-      varying vec3 vD; uniform sampler2D uNoise, uHdr; uniform vec3 uSun, uZ, uH, uLit, uDark, uDisc, uFogC, uGlow, uGain, uFlashDir; uniform float uTime, uHdrOn, uOff, uCover, uSoft, uScale, uSpeed, uStars, uSize, uHalo, uHaze, uVoile, uFlash, uPas;
+      varying vec3 vD; uniform sampler2D uNoise, uHdr; uniform vec3 uSun, uZ, uH, uLit, uDark, uDisc, uFogC, uGlow, uGain, uFlashDir; uniform float uTime, uHdrOn, uContr, uDerive, uOff, uCover, uSoft, uScale, uSpeed, uStars, uSize, uHalo, uHaze, uVoile, uFlash, uPas;
       float gros( vec2 p, float t ) { return texture2D( uNoise, p * 0.16 + t * 0.1 ).r * 0.56 + texture2D( uNoise, p * 0.43 - t * 0.07 ).g * 0.27; }
       float cl( vec2 p ) { vec2 w = texture2D( uNoise, p * 0.11 + uTime * uSpeed * 0.05 ).rg - 0.5; p += w * 0.55; float t = uTime * uSpeed;
         return texture2D( uNoise, p * 0.16 + t * 0.1 ).r * 0.56 + texture2D( uNoise, p * 0.43 - t * 0.07 ).g * 0.27 + texture2D( uNoise, p * 1.17 + t * 0.05 ).r * 0.13 + texture2D( uNoise, p * 3.1 ).g * 0.04; }
       void main() {
         vec3 d = normalize( vD ); float y = max( d.y, 0.0 ), sd = max( dot( d, uSun ), 0.0 );
         vec3 c = mix( uH, uZ, 1.0 - pow( 1.0 - y, 2.6 ) );
-        if ( uHdrOn > 0.0 ) { vec2 uv = vec2( atan( d.z, d.x ) * 0.15915494 + 0.5 + uOff, clamp( asin( y ) * 0.63661977, 0.004, 0.996 ) ); c = mix( c, texture2D( uHdr, uv ).rgb * uGain, uHdrOn ); }
+        if ( uHdrOn > 0.0 ) { vec2 uv = vec2( atan( d.z, d.x ) * 0.15915494 + 0.5 + uOff + uTime * uDerive, clamp( asin( y ) * 0.63661977, 0.004, 0.996 ) ); vec3 ph = pow( texture2D( uHdr, uv ).rgb, vec3( uContr ) ) * uGain; ph *= 1.0 + uFlash * 1.6 * ( 0.35 + 2.6 * pow( max( dot( d, normalize( uFlashDir ) ), 0.0 ), 7.0 ) ); /* l'éclair allume les nuages de la photo */ c = mix( c, ph, uHdrOn ); }
         if ( uStars > 0.0 && d.y > 0.0 ) { vec3 q = d * 190.0, i = floor( q ); float h = fract( sin( dot( i, vec3( 12.989, 78.233, 37.719 ) ) ) * 43758.545 ); vec3 o = fract( q ) - 0.5; c += uStars * step( 0.9955, h ) * smoothstep( 0.32, 0.0, length( o ) ) * vec3( 0.7, 0.82, 1.0 ) * ( h - 0.9955 ) * 260.0; }
         // halo et disque
         vec3 disc = uDisc * smoothstep( uSize, uSize + ( 1.0 - uSize ) * 0.45, dot( d, uSun ) );
@@ -66,7 +66,7 @@ export function buildSky(ctx) {
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mat); mesh.frustumCulled = false; mesh.renderOrder = 1000; /* après tout l'opaque : on ne calcule que le ciel visible */ mesh.matrixAutoUpdate = false; mesh.name = 'ciel';
   async function load(name) { if (!hdr[name]) { const t = hdr[name] = await loader.loadAsync(`assets/hdr/${name}.hdr`); t.wrapS = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; } return hdr[name]; }
   async function set(L) {
-    const s = L.sky; if (s.hdr) { u.uHdr.value = await load(s.hdr); u.uHdrOn.value = 1; u.uOff.value = s.sunU - (Math.atan2(Math.sin(L.sun.az), Math.cos(L.sun.az)) / (2 * Math.PI) + 0.5); u.uGain.value.fromArray(s.gain); } else { u.uHdrOn.value = 0; u.uHdr.value = black; }
+    const s = L.sky; if (s.hdr) { u.uHdr.value = await load(s.hdr); u.uHdrOn.value = 1; u.uOff.value = s.sunU - (Math.atan2(Math.sin(L.sun.az), Math.cos(L.sun.az)) / (2 * Math.PI) + 0.5); u.uGain.value.fromArray(s.gain); u.uContr.value = s.contraste ?? 1; u.uDerive.value = s.derive ?? 0; } else { u.uHdrOn.value = 0; u.uHdr.value = black; }
     u.uZ.value.fromArray(s.zenith); u.uH.value.fromArray(s.horizon); u.uLit.value.fromArray(s.lit); u.uDark.value.fromArray(s.dark); u.uDisc.value.fromArray(s.disc); u.uFogC.value.fromArray(L.fog.color); u.uGlow.value.fromArray(L.fog.glowColor);
     u.uCover.value = s.cover; u.uSoft.value = s.soft; u.uScale.value = s.scale; u.uSpeed.value = s.speed * 10; u.uStars.value = s.stars; u.uSize.value = s.discSize; u.uHalo.value = s.halo; u.uHaze.value = L.fog.glow; u.uVoile.value = s.voile ?? 13 - 6.5 * L.fog.glow; // voile : plus petit, l'horizon monte plus haut
   }

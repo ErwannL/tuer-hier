@@ -1,8 +1,8 @@
-// Rochers : sphères taillées par des plans puis érodées par bruit (5 formes), blocs, dalles de falaise et cailloux.
+// Rochers : vrais scans (src/world/roches.js), blocs, dalles de falaise et cailloux.
 import { occupied } from '../level/footprint.js';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Scatter } from './scatter.js';
+import { Scatter } from './scatter.js'; import { compacte } from './roches.js';
 import { rng, smooth } from './shared.js';
 import { noise2, pathDistance, anyPadDistance, padDistance } from './heightmap.js';
 import { PADS, SPAWNS } from './layout.js';
@@ -21,8 +21,9 @@ export function shape(seed, detail, fin = detail > 3) {
   g.computeVertexNormals(); return g;
 }
 
-export function buildRocks(ctx, material, terrain) {
-  const r = rng(4242), items = [], pebbles = [], V = 5, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s3 = new THREE.Vector3(), p3 = new THREE.Vector3();
+/** scans : { formes } de roches.js ; bois : lot « sousbois » de lots-ph.js (formes), sa matière est dans matBois (absente hors du navigateur). */
+export function buildRocks(ctx, material, terrain, scans, bois, matBois = material) {
+  const r = rng(4242), items = [], pebbles = [], F = scans.formes, V = F.length, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s3 = new THREE.Vector3(), p3 = new THREE.Vector3();
   const noyau = PADS[0], debris = PADS.find(p => p.id === 'debris');
   const free = (x, z, rad) => !occupied(x, z, rad + 1) && anyPadDistance(x, z) > rad + 3 && pathDistance(x, z) > rad + 3.4 && Object.values(SPAWNS).filter(s => s.site === 'institut').every(s => Math.hypot(s.pos[0] - x, s.pos[2] - z) > rad + 6);
   const add = (list, x, z, sx, sy, sz, sink) => { const y = terrain.meshY(x, z) - sink; e.set((r() - 0.5) * 0.7, r() * 6.283, (r() - 0.5) * 0.7); m4.compose(p3.set(x, y, z), q.setFromEuler(e), s3.set(sx, sy, sz)); list.push({ x, y, z, v: r() * V | 0, m: m4.clone(), ref: Math.max(0.6, Math.min(3, sx / 1.6)), size: Math.max(sx, sy, sz), r: Math.max(sx, sy, sz) * 1.15 }); };
@@ -44,20 +45,27 @@ export function buildRocks(ctx, material, terrain) {
   const np = { low: 1500, medium: 3500, high: 6500, ultra: 9000 }[ctx.settings.quality] || 6500;
   for (let i = 0; i < np * 3 && pebbles.length < np; i++) { const x = r() * 420 - 210, z = r() * 420 - 210, y = terrain.meshY(x, z); if (occupied(x, z, .5) || anyPadDistance(x, z) < 0.8 || y < -1 || r() > 0.25 + smooth(-0.1, 0.4, noise2(x * 0.05, z * 0.05 + 9))) continue; const s = 0.05 + r() ** 3 * 0.26; add(pebbles, x, z, s * 1.2, s * 0.8, s, s * 0.25); pebbles.at(-1).ref = Math.max(0.35, s * 5); }
 
-  const forme = d => Array.from({ length: V }, (_, v) => shape(v * 17 + 5, d)), gg = forme(24), gm = forme(11), g0 = forme(6), g1 = forme(3), g2 = forme(1), gp = g2, go = forme(2);
-  // ombre : formes simplifiées, une série par cascade ; bascule nette, les niveaux ne doivent pas se superposer
-  const big = new Scatter(items, g0.map((g, v) => [{ meshes: [{ geo: gg[v], mat: material }], from: 0, to: 6 }, { meshes: [{ geo: gm[v], mat: material }], from: 6, to: 16 }, { meshes: [{ geo: g, mat: material }], from: 16, to: 42 }, { meshes: [{ geo: g1[v], mat: material }], from: 42, to: 100 }, { meshes: [{ geo: go[v], mat: material }], from: 100, to: 160 }, { meshes: [{ geo: g2[v], mat: material }], from: 160, to: 400 },
-    { meshes: [{ geo: g1[v], mat: material }], from: 0, to: 40, ombre: 0 }, { meshes: [{ geo: go[v], mat: material }], from: 0, to: 110, ombre: 1 }]), { step: 3 });
-  big.sets.forEach(L => L.forEach(s => { s.hard = true; }));
-  const small = new Scatter(pebbles, gp.map((g, v) => [{ meshes: [{ geo: g1[v], mat: material }], from: 0, to: 9, cap: 90 }, { meshes: [{ geo: g, mat: material }], from: 9, to: 46, cap: 1400 }]), { step: 4 }); small.sets.forEach(L => L.forEach(s => { s.hard = true; }));
-  const group = new THREE.Group(); group.name = 'rochers'; group.add(big.group, small.group);
+  // sous-bois : souches, troncs couchés, branches et fougères, serrés sous les arbres
+  const r3 = rng(818), BOIS = ['souche1', 'souche2', 'tronc1', 'tronc2'], MENU = ['branche1', 'branche2', 'branche3', 'fougere1', 'fougere2', 'fougere3', 'arbuste'], durs = [], menus = [], foret = PADS.find(p => p.id === 'foret'), nT = [0, 1, 0], haut = new THREE.Vector3(0, 1, 0), pen = new THREE.Quaternion();
+  const couvert = (x, z) => smooth(-0.12, 0.3, noise2(x * 0.017 + 21, z * 0.017 + 4)) * 0.6 * smooth(52, 120, Math.hypot(x, z)) + (1 - smooth(20, 75, padDistance(foret, x, z))) * 0.5;
+  const pose = (L, x, z, v, s, creux, rr) => { const y = terrain.meshY(x, z), k = .6; nT[0] = terrain.meshY(x - k, z) - terrain.meshY(x + k, z); nT[2] = terrain.meshY(x, z - k) - terrain.meshY(x, z + k); nT[1] = 2 * k; pen.setFromUnitVectors(haut, p3.fromArray(nT).normalize()); q.setFromAxisAngle(haut, r3() * 6.283).premultiply(pen); m4.compose(p3.set(x, y - creux * s, z), q, s3.set(s, s, s)); L.push({ x, y, z, v, m: m4.clone(), ref: Math.max(.45, rr * s), size: rr * s, h: .3 * s, r: rr * s + .3 }); };
+  for (let i = 0; i < 6000 && durs.length < 110; i++) { const x = r3() * 440 - 220, z = r3() * 440 - 220, v = r3() < .55 ? r3() * 2 | 0 : 2 + (r3() * 2 | 0), g = [.8, .75, 1.55, 2.05][v], s = .8 + r3() * .45; if (r3() > couvert(x, z) || terrain.slopeAt(x, z) < .86 || terrain.meshY(x, z) < 1 || !free(x, z, g * s + .3) || durs.some(o => Math.hypot(o.x - x, o.z - z) < 5) || items.some(o => Math.hypot(o.x - x, o.z - z) < o.size + g)) continue; pose(durs, x, z, v, s, [.24, .22, .04, .16][v], g); }
+  const nm = { low: 500, medium: 1100, high: 2200, ultra: 3000 }[ctx.settings.quality] || 2200;
+  for (let i = 0; i < nm * 12 && menus.length < nm; i++) { const x = r3() * 440 - 220, z = r3() * 440 - 220, c = couvert(x, z), touffe = smooth(.02, .3, noise2(x * .09 + 3, z * .09 + 8)), v = r3() < .22 ? r3() * 3 | 0 : r3() < .06 ? 6 : 3 + (r3() * 3 | 0); if (r3() > c * (v < 3 ? .5 : touffe * 1.5) || terrain.slopeAt(x, z) < .8 || terrain.meshY(x, z) < .8 || occupied(x, z, .6) || anyPadDistance(x, z) < 1 || pathDistance(x, z) < 2.2) continue; pose(menus, x, z, v, v < 3 ? .8 + r3() * .6 : .75 + r3() * .7, .02, v < 3 ? .5 : .55); menus.at(-1).ref = v < 3 ? .5 : .7; }
+  // vrais scans, cinq paliers. Ombre : formes simplifiées, une série par cascade ; bascule nette, les niveaux ne doivent pas se superposer
+  const n1 = (geo, from, to, o) => ({ meshes: [{ geo, mat: material }], from, to, hard: true, ...o });
+  const big = new Scatter(items, F.map(({ l }) => [n1(l[0], 0, 9), n1(l[1], 9, 30), n1(l[2], 30, 75), n1(l[3], 75, 170), n1(l[4], 170, 400), n1(l[2], 0, 40, { ombre: 0 }), n1(l[3], 0, 110, { ombre: 1 })]), { step: 3 });
+  const small = new Scatter(pebbles, F.map(({ l }) => [n1(l[2], 0, 5, { cap: 60 }), n1(l[3], 5, 14, { cap: 260 }), n1(l[4], 14, 46, { cap: 1400 })]), { step: 4 });
+  const B = bois.formes, b1 = (geo, from, to, o) => ({ meshes: [{ geo, mat: matBois }], from, to, hard: true, ...o });
+  const gros = new Scatter(durs, BOIS.map(n => B[n].l).map(l => [b1(l[0], 0, 9), b1(l[1], 9, 26), b1(l[2], 26, 90), b1(l[1], 0, 30, { ombre: 0 }), b1(l[2], 0, 60, { ombre: 1 })]), { step: 3 }), menu = new Scatter(menus, MENU.map(n => B[n].l).map(l => [b1(l[0], 0, 9), b1(l[1], 9, 24), b1(l[2], 24, 60), b1(l[1], 0, 16, { ombre: 0 })]), { step: 3 });
+  const tous = [big, small, gros, menu], group = new THREE.Group(); group.name = 'rochers'; for (const t of tous) group.add(t.group);
 
   // collision : un seul maillage pour tous les blocs où l'on bute, avec le même relief fin que celui qu'on voit de près ; plus dense sur les gros
-  const src = [2, 4, 8].map(d => Array.from({ length: V }, (_, v) => shape(v * 17 + 5, d, true))), solid = items.filter(i => i.size > 0.3), forme2 = it => src[it.size > 5 ? 2 : it.size > 1.4 ? 1 : 0][it.v]; let nv = 0, ni = 0;
+  const src = [3, 2, 1].map(k => F.map(f => compacte(f.l[k]))), srcB = BOIS.map(n => compacte(B[n].l[2])), solid = [...items.filter(i => i.size > 0.3), ...durs], forme2 = it => durs.includes(it) ? srcB[it.v] : src[it.size > 5 ? 2 : it.size > 1.4 ? 1 : 0][it.v]; let nv = 0, ni = 0;
   for (const it of solid) { nv += forme2(it).attributes.position.count; ni += forme2(it).index.count; }
   const P = new Float32Array(nv * 3), I = new Uint32Array(ni); let a = 0, b = 0;
   for (const it of solid) { const g = forme2(it), pa = g.attributes.position, o = a / 3; for (let i = 0; i < pa.count; i++) { p3.fromBufferAttribute(pa, i).applyMatrix4(it.m); P[a++] = p3.x; P[a++] = p3.y; P[a++] = p3.z; } for (const i of g.index.array) I[b++] = i + o; }
   const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.BufferAttribute(P, 3)); cg.setIndex(new THREE.BufferAttribute(I, 1));
   const collider = new THREE.Mesh(cg, new THREE.MeshBasicMaterial()); collider.name = 'col-rochers'; collider.visible = false; collider.userData.surface = 'rock';
-  return { group, collider, items, update(cam) { big.update(cam); small.update(cam); }, couper(v) { big.couper(v); small.couper(v); }, couperOmbre(c, v) { big.couperOmbre(c, v); }, setScale(k) { big.setScale(k); small.setScale(k); } };
+  return { group, collider, items, durs, update(cam) { for (const t of tous) t.update(cam); }, couper(v) { for (const t of tous) t.couper(v); }, couperOmbre(c, v) { for (const t of tous) t.couperOmbre(c, v); }, setScale(k) { for (const t of tous) t.setScale(k); } };
 }

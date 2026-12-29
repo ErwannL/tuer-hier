@@ -1,10 +1,10 @@
-"""Versions allégées des images (moitié de taille) et ciels HDR compactés, rangés dans art/petit. Appelé par tools/build.mjs avec la liste des sources à refaire."""
+"""Versions allégées des images (moitié de taille ; quart pour les matières en 2048) et ciels HDR compactés, rangés dans art/petit. Appelé par tools/build.mjs avec la liste des sources à refaire."""
 import io, os, sys
 import numpy as np
 from PIL import Image
 
 def image(src, dst):
-    im = Image.open(src); im = im.resize((im.width // 2, im.height // 2), Image.LANCZOS if im.mode == 'RGB' else Image.BOX)
+    im = Image.open(src); r = 4 if '/tex/' in src and im.width >= 2048 and 'decals' not in src and 'imprimes' not in src and 'enseignes' not in src else 2; im = im.resize((im.width // r, im.height // r), Image.LANCZOS if im.mode == 'RGB' else Image.BOX)
     im.save(dst, 'webp', quality=38 if src.endswith(('_n.webp', '_orm.webp')) else 52, method=6, exact=True, alpha_quality=85)
 
 def hdr(b):

@@ -18,7 +18,7 @@ const deroule = ({ FIN, deux }) => {
   };
 };
 export default async ({ open }) => {
-  const d = `${SORTIE}/${FIN}`; mkdirSync(d, { recursive: true }); const p = await open('#essai', SON ? `(${debloque})(); (${micro})(); ${FANTOME}` : debloque);
+  const d = `${SORTIE}/${FIN}`; mkdirSync(d, { recursive: true }); const p = await open('#essai', SON ? `(${debloque})(); (${micro})(); ${FANTOME}` : `(${debloque})(); (${micro})();`);
   if (!SON) await p.evaluate(q => TH.game.applySettings({ quality: q }), QUAL); await pars(p, deux ? 8 : 4, 3); if (deux) await p.evaluate(async () => { await TH.game.cinema.prepare(); });
   if (SON) {
     await p.evaluate(() => { const c = new CSSStyleSheet(); c.replaceSync('html,body{background:transparent!important}body>canvas{visibility:hidden!important}'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, c]; }); await p.evaluate(async () => { await MICAC.resume(); }); await p.waitForTimeout(4000); await p.evaluate(deroule, { FIN, deux });
@@ -26,9 +26,11 @@ export default async ({ open }) => {
     const L = []; for (let i = 0, avant = null; ; i++) { const s = await p.evaluate(() => [FILM.t, FILM.fin]); const b = await p.screenshot({ type: 'png', omitBackground: true, timeout: 60000 }); if (!avant || !b.equals(avant)) { const n = `texte-${String(L.length).padStart(4, '0')}.png`; writeFileSync(`${d}/${n}`, b); L.push([+s[0].toFixed(3), n]); avant = b; } if (s[1] !== null && s[0] > s[1] + 4 || s[0] > A) break; await p.waitForTimeout(30); }
     const son = await p.evaluate(() => new Promise(r => { clearInterval(TIC); REC.onstop = async () => { const f = new FileReader(); f.onload = () => r([f.result.split(',')[1], FILM.t, FILM.fin]); f.readAsDataURL(new Blob(BOUTS)); }; REC.stop(); })); writeFileSync(`${d}/son.webm`, Buffer.from(son[0], 'base64')); writeFileSync(`${d}/textes.json`, JSON.stringify({ L, t: son[1], fin: son[2] })); console.log('SON', FIN, son[1].toFixed(1), 'fin', son[2], L.length, 'textes'); return;
   }
+  // Rien à afficher : sans page à composer ni son à mélanger, une image coûte plusieurs fois moins cher.
+  await p.evaluate(async () => { const c = new CSSStyleSheet(); c.replaceSync('#vue, #ui, .grandfilm { display: none !important; }'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, c]; await globalThis.MICAC?.suspend(); });
   await p.evaluate(deroule, { FIN, deux }); console.log('PRÊT'); const t0 = Date.now(); let n = 0;
   for (let i = 0; i / IPS < A; i++) {
-    const voir = i / IPS >= DE && i % PAS === 0, r = await p.evaluate(([dt, voir, K]) => { const k = K; for (let j = 0; j < k; j++) FILM.pas(dt / k, voir && j === k - 1); return [FILM.t, FILM.fin, voir ? TH.renderer.domElement.toDataURL('image/jpeg', .93) : 0]; }, [1 / IPS, voir, deux ? 4 : 1]);
-    if (voir) { writeFileSync(`${d}/${String(i).padStart(5, '0')}.jpg`, Buffer.from(r[2].split(',')[1], 'base64')); if (++n % 40 === 0) console.log(FIN, r[0].toFixed(1), ((Date.now() - t0) / n | 0) + ' ms/image'); } if (r[1] !== null && r[0] > r[1] + 4) { console.log('DURÉE', FIN, r[1]); break; }
+    const voir = i / IPS >= DE && i % PAS === 0, r = await p.evaluate(([dt, voir, K]) => { const k = K; for (let j = 0; j < k; j++) FILM.pas(dt / k, voir && j === k - 1); return [FILM.t, FILM.fin, voir ? TH.renderer.domElement.toDataURL('image/jpeg', .93) : 0]; }, [1 / IPS, voir, deux ? 4 : Math.ceil(20 / IPS - 1e-6)]); /* l’horloge du jeu refuse les pas de plus de 0,05 s */
+    if (voir) { writeFileSync(`${d}/${String(i).padStart(5, '0')}.jpg`, Buffer.from(r[2].split(',')[1], 'base64')); if (++n % 20 === 0) console.log(FIN, r[0].toFixed(1), ((Date.now() - t0) / n | 0) + ' ms/image'); } if (r[1] !== null && r[0] > r[1] + 4) { console.log('DURÉE', FIN, r[1]); break; }
   }
 };

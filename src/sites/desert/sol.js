@@ -1,7 +1,7 @@
 // Matières naturelles du Site 12 : sable ridé, croûte craquelée, cailloutis, grès lité, chaussée brûlée. Un seul nuancier pour le relief, les parois, les blocs et les routes.
 // kind : 'terrain' (normales lues dans near/far-desert.webp), 'tas' (congères et langues de sable, normales du maillage), 'trace' (roues et pas : le même sol, creusé), 'paroi' (maillage des falaises, occlusion par sommet), 'bloc' (rochers instanciés), 'route' (rubans).
 import * as THREE from 'three';
-import { U, GLSL_MICRO } from '../../world/shared.js'; import { GLSL_GRAIN } from '../../world/groundmat.js'; import { pixels } from '../../core/ressources.js'; import { souffle } from '../../core/souffle.js'; import { rng } from '../../world/shared.js';
+import { U, GLSL_MICRO } from '../../world/shared.js'; import { GLSL_GRAIN } from '../../world/groundmat.js'; import { GLSL_SCAN } from '../../world/roches.js'; import { pixels } from '../../core/ressources.js'; import { souffle } from '../../core/souffle.js'; import { rng } from '../../world/shared.js';
 
 const NOMS = ['sable', 'croute', 'cailloux', 'bitume'], BANCS_Y = -32, BANCS_H = 128;
 /** Bancs de grès communs à tout le site : [altitude du bas, épaisseur, dureté 0..1, couleur]. */
@@ -24,8 +24,17 @@ const PARS = /* glsl */`
   ${GLSL_MICRO}
   #define GRAIN_T 0.62
   #define GRAIN_N 1.0
+  #ifdef SCAN
+    #define SABLE_BLOC 0.3
+  #else
+    #define SABLE_BLOC 0.55
+  #endif
   precision highp sampler2DArray;
   uniform sampler2DArray uAlb, uDet, uSolC, uSolN; uniform sampler2D uNoise, uBancs; uniform vec2 uMonde; uniform float uTime, uHaut, uMirage; uniform vec3 uCiel, uGroundTint, uRockTint;
+  #ifdef SCAN
+    varying vec2 vScan; uniform sampler2D uScan, uScanN;
+    ${GLSL_SCAN}
+  #endif
   #ifdef TERRAIN
     uniform sampler2D uNear, uLoin, uMask;
   #endif
@@ -97,7 +106,11 @@ const PARS = /* glsl */`
       #ifdef PAROI
        float dur = 0.2; /* maille large : à facettes franches, le pied des falaises paraissait taillé en triangles */
       #else
+       #ifdef SCAN
+       float dur = 0.0;
+       #else
        float dur = 0.30;
+       #endif
       #endif
       N = normalize( mix( vn, fl, dur * ( 1.0 - smoothstep( 40.0, 110.0, dist ) ) ) ); }
       #ifdef PAROI
@@ -117,9 +130,15 @@ const PARS = /* glsl */`
     #elif defined( ROUTE )
       float meuble = 1.0;
     #else
-      float meuble = smoothstep( 0.90, 1.02, N.y + wob ) * 0.55;
+      float meuble = smoothstep( 0.90, 1.02, N.y + wob ) * SABLE_BLOC;
     #endif
     if ( meuble < 0.99 ) gres( p, N, dist, col, dn, rr, cav );
+    #ifdef SCAN
+    { // vrai scan : sa photo et son relief ; le grès du site ne donne plus que la teinte des bancs et le grain rapproché
+      vec4 pc = texture2D( uScan, vScan, -0.4 ), sr = texture2D( uScanN, vScan, -0.4 ); float sl = dot( pc.rgb, vec3( 0.3, 0.59, 0.11 ) ), cl = dot( col, vec3( 0.3, 0.59, 0.11 ) ), pres = 1.0 - smoothstep( 6.0, 22.0, dist );
+      col = mix( pc.rgb, sl * vec3( 1.62, 0.86, 0.55 ), 0.62 ) * ( 0.80 + 0.4 * n2.r ) * mix( 1.0, 0.65 + 1.5 * cl, 0.4 * pres ) * uRockTint; { float pou = smoothstep( 0.45, 0.9, N.y + ( n2.g - 0.5 ) * 0.5 ) * 0.35; col = mix( col, vec3( 0.60, 0.40, 0.25 ) * ( 0.5 + 1.2 * sl ), pou ); }
+      dn = dn * 0.3 * pres + reliefScan( N, ( sr.xy * 2.0 - 1.0 ) * 1.5, vScan, gx, gy ); rr = sr.b; cav = 0.5 + 0.6 * smoothstep( 0.02, 0.2, sl ); }
+    #endif
     if ( meuble > 0.01 ) {
       float rid = 1.0 - smoothstep( 60.0, 260.0, dist ); S s = sable( p.xz, gx.xz, gy.xz, k, dist ); { float li = texture2D( uNoise, p.xz * vec2( 0.017, 0.029 ) + 0.4 ).b * 0.65 + texture2D( uNoise, p.zx * 0.083 ).r * 0.35, ri = smoothstep( 0.42, 0.62, li ); s.n *= mix( 0.22, 1.12, ri ); s.c.a = mix( 0.56, s.c.a, mix( 0.30, 1.0, ri ) ); s.c.rgb = mix( vec3( dot( s.c.rgb, vec3( 0.40, 0.40, 0.20 ) ) ) * vec3( 1.22, 0.96, 0.70 ), s.c.rgb, mix( 0.45, 1.0, ri ) ) * ( 0.93 + 0.14 * li ); } /* des plages lisses entre les rides */ s.n *= mix( 0.35, 1.0, rid ) * mix( 0.55, 1.0, m.b ); s.c.rgb *= mix( vec3( 0.95, 0.90, 0.86 ), vec3( 1.07, 1.02, 0.96 ), n1.g ) * mix( 1.0, 0.9 + 0.2 * n3.r, 0.8 );
       float roux = smoothstep( 0.38, 0.72, n3.g * 0.6 + n1.r * 0.45 ); s.c.rgb *= mix( vec3( 1.0 ), vec3( 1.02, 0.87, 0.75 ), roux * ( 1.0 - 0.7 * m.b ) ); // poussière de grès, plus rouge loin des dunes
@@ -157,19 +176,22 @@ const PARS = /* glsl */`
   /** Mirage inférieur : aux angles rasants et loin, le sol brûlant renvoie le ciel, par nappes qui frémissent. */
   float mirage() { vec3 v = vWp - cameraPosition; float d = length( v ), r = - v.y / d, f = texture2D( uNoise, vec2( vWp.x * 0.004 + uTime * 0.012, vWp.z * 0.004 - uTime * 0.017 ) ).r, g = texture2D( uNoise, vWp.xz * 0.016 + vec2( uTime * 0.06, -uTime * 0.045 ) ).g; return uMirage * sChaud * smoothstep( 80.0, 190.0, d ) * smoothstep( 0.021, 0.006, r + ( f - 0.5 ) * 0.012 + ( g - 0.5 ) * 0.008 ) * step( 0.0, r ); }`;
 
-export async function matieres(ctx, { layers, textures }) {
+export async function matieres(ctx, { layers, textures, scans }) {
   const q = ctx.settings.quality, [c, n] = await empiler(ctx.renderer, q === 'low' ? 512 : 1024, Math.min(ctx.renderer.capabilities.getMaxAnisotropy(), { low: 2, medium: 4, high: 8, ultra: 16 }[q] ?? 8));
   const near = textures.load('assets/world/near-desert.webp', { repeat: false }), loin = textures.load('assets/world/far-desert.webp', { repeat: false }); await textures.ready();
   const V = { uAlb: layers.uA, uDet: layers.uB, uSolC: { value: c }, uSolN: { value: n }, uNoise: U.uNoise, uBancs: { value: texBancs() }, uNear: { value: near }, uLoin: { value: loin }, uMask: U.uMask, uMonde: U.uMonde, tMic: U.tMic, uNet: U.uNet, uTime: U.uTime, uHaut: U.uHaut, uMirage: { value: 0 }, uCiel: { value: new THREE.Color() }, uGroundTint: U.uGroundTint, uRockTint: U.uRockTint };
   const faire = (kind, opt = {}) => {
-    const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...opt }); m.defines = { STANDARD: '', ...({ terrain: { TERRAIN: '' }, paroi: { PAROI: '' }, route: { ROUTE: '' }, tas: { TERRAIN: '', TAS: '' }, trace: { TERRAIN: '', TRACE: '' }, bloc: {} }[kind]), ...(q === 'low' ? { LOWQ: '' } : {}) }; m.name = 'desert:' + kind;
-    m.onBeforeCompile = s => { Object.assign(s.uniforms, V);
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;\n#if defined( PAROI ) || defined( TAS )\nattribute float aO; varying float vO;\n#endif\n#if defined( ROUTE ) || defined( TRACE )\nattribute vec4 aR; varying vec4 vR;\n#endif`).replace('#include <project_vertex>', `#include <project_vertex>
+    const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...opt }); m.defines = { STANDARD: '', ...({ terrain: { TERRAIN: '' }, paroi: { PAROI: '' }, route: { ROUTE: '' }, tas: { TERRAIN: '', TAS: '' }, trace: { TERRAIN: '', TRACE: '' }, bloc: { SCAN: '' } }[kind]), ...(q === 'low' ? { LOWQ: '' } : {}) }; m.name = 'desert:' + kind;
+    m.onBeforeCompile = s => { Object.assign(s.uniforms, V, kind === 'bloc' && { uScan: scans.uScan, uScanN: scans.uScanN });
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;\n#ifdef SCAN\nvarying vec2 vScan;\n#endif\n#if defined( PAROI ) || defined( TAS )\nattribute float aO; varying float vO;\n#endif\n#if defined( ROUTE ) || defined( TRACE )\nattribute vec4 aR; varying vec4 vR;\n#endif`).replace('#include <project_vertex>', `#include <project_vertex>
         vec4 wpT = vec4( transformed, 1.0 );
         #ifdef USE_INSTANCING
           wpT = instanceMatrix * wpT;
         #endif
         vWp = ( modelMatrix * wpT ).xyz;
+        #ifdef SCAN
+          vScan = uv;
+        #endif
         #if defined( PAROI ) || defined( TAS )
           vO = aO;
         #endif
@@ -181,5 +203,5 @@ export async function matieres(ctx, { layers, textures }) {
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= sAO; reflectedLight.indirectSpecular *= sAO * sAO; reflectedLight.directDiffuse *= mix( 1.0, sAO, 0.25 );')
         .replace('#include <opaque_fragment>', 'if ( uMirage > 0.0 ) outgoingLight = mix( outgoingLight, uCiel, mirage() );\n #include <opaque_fragment>'); };
     m.customProgramCacheKey = () => 'desert-' + kind + (q === 'low' ? 'L' : ''); return m; };
-  return { V, reserve: [c, n, V.uBancs.value], terrain: faire('terrain'), paroi: faire('paroi'), bloc: faire('bloc'), tas: faire('tas'), trace: faire('trace', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), route: faire('route', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }) };
+  return { V, reserve: [c, n, V.uBancs.value, scans.uScan.value, scans.uScanN.value], terrain: faire('terrain'), paroi: faire('paroi'), bloc: faire('bloc'), tas: faire('tas'), trace: faire('trace', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), route: faire('route', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }) };
 }

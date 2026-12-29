@@ -1,6 +1,6 @@
 // Interface de TUER HIER. createUI(ctx) -> { show, hide, current, hud, loading, cutscene }
 import { h, store, calm } from './dom.js';
-import { createNav } from './nav.js';
+import { friseScreen } from './frise.js'; import { createNav } from './nav.js';
 import { createHud, chapterIndex } from './hud.js';
 import { screens } from './screens.js';
 import { settingsScreen } from './settings.js';
@@ -29,7 +29,7 @@ export function createUI(ctx) {
     show(name, data) {
       if (name !== 'loading') boot = false;
       if (name === 'title' && !store.get('alerte')) return mount('alerte', screens.alerte(kit, { then: () => ui.show('title', data) }));
-      const f = name === 'settings' ? settingsScreen : name === 'agent' ? agentScreen : sceneScreens[name] ?? screens[name]; if (!f) return console.warn('[ui] écran inconnu', name);
+      const f = name === 'settings' ? settingsScreen : name === 'agent' ? agentScreen : name === 'frise' ? friseScreen : sceneScreens[name] ?? screens[name]; if (!f) return console.warn('[ui] écran inconnu', name);
       nav.emit('open'); mount(name, f(kit, data ?? {}));
     },
     hide() { if (boot && ui.current === 'loading') return; drop(); ui.current = null; delete document.documentElement.dataset.ecran; },

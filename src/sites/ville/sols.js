@@ -1,4 +1,5 @@
 // Chaussées, trottoirs, cours : un seul maillage régulier calé sur les bords de rues et les ruptures de pente ; bordures de granit, passages piétons, rails.
+import { poser as vrai } from '../../level/objets-ph.js';
 import { RUES } from './trame.js';
 import { sol, RUPTURES, OUEST, EST, NORD, QUAI } from './relief.js';
 import { T0, GRIS, regard, avaloir, sansOmbre } from './outils.js';
@@ -43,5 +44,5 @@ export function sols(k) {
   // plaques d'égout et avaloirs
   for (let i = 0; i < 70; i++) { const v = k.r.p(RUES.filter(v => v.ch)), u = k.r.r(v.a + 8, v.b - 8), e = k.r.s(v.ch * .28), [x, z] = v.axe === 'z' ? [v.c + e, u] : [u, v.c + e]; if (Math.abs(z - 122) < 5 || classe(x, z)[0] !== 'r') continue; const p = sol(z), g = Math.atan2(sol(z - .5) - sol(z + .5), 1); k.at(x, p + .004, z, 0, () => sansOmbre(k, () => regard(k), 'steel dark'), g); }
   // avaloirs au pied des bordures, tous les trente mètres, en quinconce
-  for (const v of RUES) if (v.ch) for (const c of [-1, 1]) for (let u = v.a + (c > 0 ? 11 : 26); u < v.b - 6; u += 31) { const w = v.c + c * v.ch / 2, P = e => v.axe === 'z' ? [w + c * e, u] : [u, w + c * e], q = P(-.3), t = P(.5); if (classe(...q)[0] !== 'r' || classe(...t)[0] !== 't') continue; const [x, z] = P(0), g = v.axe === 'z' ? Math.atan2(sol(z + .5) - sol(z - .5), 1) : 0; k.at(x, sol(z), z, v.axe === 'z' ? -c * Math.PI / 2 : c > 0 ? Math.PI : 0, () => sansOmbre(k, () => avaloir(k), 'steel dark'), 0, c * g); }
+  for (const v of RUES) if (v.ch) for (const c of [-1, 1]) for (let u = v.a + (c > 0 ? 11 : 26); u < v.b - 6; u += 31) { const w = v.c + c * v.ch / 2, P = e => v.axe === 'z' ? [w + c * e, u] : [u, w + c * e], q = P(-.3), t = P(.5); if (classe(...q)[0] !== 'r' || classe(...t)[0] !== 't') continue; const [x, z] = P(0), g = v.axe === 'z' ? Math.atan2(sol(z + .5) - sol(z - .5), 1) : 0; k.at(x, sol(z), z, v.axe === 'z' ? -c * Math.PI / 2 : c > 0 ? Math.PI : 0, () => sansOmbre(k, () => avaloir(k), 'steel dark'), 0, c * g); if (Math.round(u / 31) % 2 === 0) { const [a, b] = v.axe === 'z' ? [w + c * .45, u + 1.3] : [u + 1.3, w + c * .45]; if (classe(a, b)[0] === 't') k.casse('borne', { mode: 'eclate', masse: 120, tenue: 1500 }, () => { if (vrai(k, 'borne2', a, sol(b) + T0, b, v.axe === 'z' ? -c * Math.PI / 2 : c > 0 ? Math.PI : 0)) k.cbox('metal', a, sol(b) + T0, b, .27, .8, .27); }); } }
 }
