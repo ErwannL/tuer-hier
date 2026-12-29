@@ -69,7 +69,7 @@ export function settingsScreen(ui, data) {
     ['Visée', [
       range('Sensibilité', null, 'sens', .1, 4, .05, v => dec(v)),
       range('Sensibilité en visée', 'Multiplie la précédente quand tu épaules. Vaut aussi pour la manette.', 'sensAim', .2, 2.5, .05, v => '× ' + dec(v)),
-      bool('Viser', null, 'aimToggle', ['Bascule', 'Maintenir']), bool('S’accroupir', null, 'crouchToggle', ['Bascule', 'Maintenir']),
+      bool('Viser', 'Bascule : un appui pour viser, un autre pour arrêter. Pratique au pavé tactile.', 'aimLock', ['Bascule', 'Maintenir']), bool('S’accroupir', null, 'crouchToggle', ['Bascule', 'Maintenir']),
       bool('Inverser l’axe vertical', null, 'invertY')]],
     ['Réticule', [vue,
       pick('Forme', '« Selon l’arme » change à chaque arme. D’autres s’ouvrent avec ton niveau.', 'cross', [['arme', 'Selon l’arme'], ['croix', 'Croix'], ['point', 'Point'], ['cercle', 'Cercle'], ['rien', 'Aucun'], ...RETICULES.filter(r => ouvert(RETICULES, r.id, ctx.game?.save?.agent.xp ?? 0) || get('cross') === r.id).map(r => [r.id, r.name])]),
@@ -88,6 +88,7 @@ export function settingsScreen(ui, data) {
     ['Manette', [h('div.regl.essai-p', etat, h('div.ctl', ...jauges)),
       range('Sensibilité du regard', null, 'sensPad', .2, 2.5, .05, v => dec(v)),
       pick('Réponse du stick', 'Douce : plus fine au centre.', 'padCurve', [['douce', 'Douce'], ['normale', 'Normale'], ['directe', 'Directe']]),
+      bool('Viser à la manette', null, 'aimToggle', ['Bascule', 'Maintenir']),
       range('Zone morte, déplacement', 'Monte-la si tu avances tout seul.', 'padDeadL', 0, .4, .01, pc), range('Zone morte, regard', 'Monte-la si la vue dérive.', 'padDeadR', 0, .4, .01, pc),
       (() => { const r = range('Vibrations', null, 'rumble', 0, 1, .1, pc); r.querySelector('.ctl').prepend(vibre); return r; })(),
       h('div.grille-t', Object.keys(DEFAULT_PAD).filter(a => ACTION_NAMES[a]).map(a => bind(a, true))), h('p.note', 'Clic du stick gauche : sprint. Menu : pause. Affichage maintenu : recommencer.'), sayPad, h('button.lien', { on: { click() { apply({ padKeys: {} }); sayPad.textContent = ''; paintKeys(); } } }, 'Boutons d’origine')]],

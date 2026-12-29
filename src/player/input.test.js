@@ -1,0 +1,12 @@
+// Visée verrouillée : un appui, un autre. node --test src/player/input.test.js
+import test from 'node:test'; import assert from 'node:assert/strict';
+const L = {}, el = { addEventListener: (n, f) => { (L[n] ??= []).push(f); }, removeEventListener() {} }, dis = (n, e) => { for (const f of L[n] ?? []) f({ preventDefault() {}, target: null, ...e }); };
+const pose = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+let P = null; pose('window', el); pose('innerWidth', 1280); pose('innerHeight', 720); pose('matchMedia', () => ({ matches: false, addEventListener() {} })); pose('document', { ...el, body: el, documentElement: { dataset: {}, classList: { toggle() {}, add() {} } }, pointerLockElement: null }); pose('navigator', { getGamepads: () => P ? [P] : [], maxTouchPoints: 0, userAgent: '' });
+const { createInput } = await import('./input.js'); const { DEFAULTS } = await import('../game/save.js');
+const neuf = async s => { for (const k in L) delete L[k]; P = null; const ctx = { settings: { ...DEFAULTS, ...s } }, I = createInput(ctx); I.tactile = false; I.lock().catch(() => {}); return I; };
+const clic = b => { dis('mousedown', { button: b }); dis('mouseup', { button: b }); };
+test('un clic droit bref garde la visée, le tir ne la lâche pas, un second clic l’arrête', async () => { const I = await neuf(); clic(2); assert.ok(I.held('aim')); dis('mousedown', { button: 0 }); assert.ok(I.held('aim') && I.held('fire')); dis('mouseup', { button: 0 }); clic(2); assert.ok(!I.held('aim')); });
+test('sprint, relance et changement d’arme baissent la visée', async () => { const I = await neuf(); clic(2); dis('keydown', { code: 'ShiftLeft' }); dis('keyup', { code: 'ShiftLeft' }); assert.ok(!I.held('aim')); clic(2); I.flush(); assert.ok(!I.held('aim')); clic(2); I.baisse(); assert.ok(!I.held('aim')); });
+test('réglage « Maintenir » : comme avant', async () => { const I = await neuf({ aimLock: false }); dis('mousedown', { button: 2 }); assert.ok(I.held('aim')); dis('mouseup', { button: 2 }); assert.ok(!I.held('aim')); });
+test('manette : la gâchette se maintient', async () => { const I = await neuf(), b = i => ({ pressed: i, value: +i }); P = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => b(false)) }; I.poll(.016); I.poll(.016); P.buttons[6] = b(true); I.poll(.016); assert.ok(I.held('aim')); P.buttons[6] = b(false); I.poll(.016); assert.ok(!I.held('aim')); });

@@ -29,7 +29,7 @@ export function createWeapons(ctx, player) {
     reset() { for (const w of api.list) w.ammo = w.mag; next = back = null; cool = fireBuf = bloom = shots = 0; swingT = -1; punch = punchV = 0; prey = null; api.sinceShot = 9; api.ads = 0; api.zoom = 1; api.scope = 0; api.fired_total = api.hit_total = 0; for (const b of balls) free(b); balls.length = 0; if (api.list[0]) equipNow(api.list[0].id); },
     get threw() { return threw; }, /** Coup de lame donné avec une autre arme en main. */ get quick() { return !!back; }, select, update, startReload, throwGrenade, melee,
   };
-  function equipNow(id) { api.id = id; api.spec = WEAPONS[id]; player.weapon = api.current; api.state = 'equip'; api.t = 0; api.dur = api.spec.equip; shots = 0; ev.emit('weapon', { id }); }
+  function equipNow(id) { player.input?.baisse?.(); api.id = id; api.spec = WEAPONS[id]; player.weapon = api.current; api.state = 'equip'; api.t = 0; api.dur = api.spec.equip; shots = 0; ev.emit('weapon', { id }); }
   function select(id) { if (!api.list[id] || (id === api.id && api.state !== 'holster') || api.state === 'melee' && back) return; if (api.state === 'throw') return; next = id; last = api.id; set('holster', id === 'lame' ? .1 : .16); }
   function set(s, dur) { api.state = s; api.t = 0; api.dur = dur; stepEmit = 0; }
   function cycle(n) { const i = api.list.findIndex(w => w.id === (next ?? api.id)); if (api.list.length > 1) select(api.list[(i + n + api.list.length) % api.list.length].id); }
