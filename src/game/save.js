@@ -7,7 +7,7 @@ const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { 
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 const num = (x, d = null) => Number.isFinite(x) ? x : d;
 export const DEFAULTS = { quality: 'high', resolution: 'auto', qualityFrom: '', autoQuality: true, showFps: false, sens: 1, fov: 95, invertY: false, volMaster: .8, volSfx: 1, volMusic: .7, shake: 1, flashes: true, motionBlur: true, subtitles: true, lang: 'fr', keys: {},
-  sensAim: 1, aimToggle: false, crouchToggle: false, vueVehicule: 'dedans', clavier: 'auto', // souris et clavier
+  sensAim: 1, aimLock: true, aimToggle: false, crouchToggle: false, vueVehicule: 'dedans', clavier: 'auto', // souris et clavier
   sensPad: 1, padDeadL: .14, padDeadR: .1, padCurve: 'normale', rumble: 1, padKeys: {}, // manette
   sensTact: 1, tailleTact: 1, pleinTact: true, // téléphone
   palette: 'origine', hudScale: 1, cross: 'arme', crossColor: 'os', crossSize: 1, crossAlpha: 1, subSize: 1 }; // affichage

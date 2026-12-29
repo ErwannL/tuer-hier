@@ -13,7 +13,7 @@ const STEPS = [
   { id: 'sauter', keys: ['jump'], pad: 'A', text: 'pour sauter. Encore une fois en l’air : double saut.', ev: 'jump' },
   { id: 'glisser', keys: ['sprint', 'crouch'], plus: true, pad: 'Stick gauche, puis B', text: 'pour sprinter puis glisser.', ev: 'slide' },
   { id: 'elan', keys: ['dash'], pad: 'LB', text: 'pour un élan. Deux charges, elles reviennent.', ev: 'dash', wait: 6 },
-  { id: 'viser', keys: ['aim'], pad: 'LT', text: 'pour viser. La tête, c’est plus court.', when: c => near(c, 60), done: c => c.player.aiming },
+  { id: 'viser', keys: ['aim'], pad: 'LT', text: 'pour viser, et encore une fois pour arrêter. La tête, c’est plus court.', tenuText: 'pour viser. La tête, c’est plus court.', when: c => near(c, 60), done: c => c.player.aiming },
   { id: 'focus', keys: ['focus'], pad: 'Stick droit', text: 'pour ralentir le monde autour de toi.', when: c => c.game.state.loop > 0 && near(c, 45), done: c => c.player.focusActive > .3 },
   { id: 'grappin', keys: ['grapple'], pad: 'Croix à droite', text: 'pour lancer le grappin. Saute pour lâcher.', when: c => c.player.grapple?.can, ev: 'grapple' },
   { id: 'paradoxe', keys: [], pad: '', text: 'Un × au-dessus d’une trace : la tuer change la suite, et arrête le chrono un instant.', when: c => c.game.state.ghosts.some(g => g.alive && g.poids > 1 && g.dist < 60), ev: 'paradoxe' },
@@ -34,7 +34,7 @@ export function createCoach(ctx, root) {
   ctx.events.on('ghostDerange', () => { urgent = true; });
   function show(s) {
     cur = s; t = 0; shown = mode(); const K = ctx.settings?.keys ?? {}, pad = shown === 1, doigt = shown === 2, PM = ctx.player.input?.padMap ?? DEFAULT_PAD, last = PM[s.keys.at(-1)], b = last == null ? s.pad : (s.plus ? 'Stick gauche, puis ' : '') + padName(last), names = doigt ? [...new Set(s.keys.map(a => nomTactile(a, ctx.player.input.volant)))] : s.keys.map(a => keyName(K[a] ?? DEFAULT_KEYS[a]));
-    el.replaceChildren(...(pad ? b ? [h('kbd', b)] : [] : names.flatMap((n, i) => [s.plus && i ? ' puis ' : null, h('kbd', n)]).filter(Boolean)), h('span', pad ? s.padText ?? s.text : doigt ? s.tactText ?? s.text : s.text)); el.className = s === ECART ? 'bulle violette la' : 'bulle la';
+    el.replaceChildren(...(pad ? b ? [h('kbd', b)] : [] : names.flatMap((n, i) => [s.plus && i ? ' puis ' : null, h('kbd', n)]).filter(Boolean)), h('span', pad ? s.padText ?? s.tenuText ?? s.text : doigt ? s.tactText ?? s.tenuText ?? s.text : s.tenuText && !ctx.settings?.aimLock ? s.tenuText : s.text)); el.className = s === ECART ? 'bulle violette la' : 'bulle la';
   }
   onLayout(() => { if (cur) { const k = t; show(cur); t = k; } });
   return { update() {

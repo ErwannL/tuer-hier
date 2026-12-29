@@ -19,9 +19,9 @@ const PAD = { jump: [0], crouch: [1], reload: [2], next: [3], dash: [4], melee: 
 const PAD_VOLANT = { jump: [0, 1], vehicle: [3], reload: [2], fire: [5], aim: [4], focus: [11], view: [15], horn: [10], lights: [13], grenade: [12], grapple: [14] };
 
 export { PAD as DEFAULT_PAD, PAD_VOLANT };
-/** Réglages « bascule » : une pression garde l'action jusqu'à la suivante. */
 const MARCHE = ['forward', 'back', 'left', 'right', 'sprint'];
-const TOGGLES = { aim: 'aimToggle', crouch: 'crouchToggle' }, CURVES = { douce: 2.4, normale: 1.8, directe: 1.15 };
+/** Réglages « bascule » : une pression garde l'action jusqu'à la suivante. Viser a deux réglages, un pour la souris et le clavier (d'origine : bascule, indispensable au pavé tactile), un pour la manette. */
+const TOGGLES = { aim: 'aimToggle', crouch: 'crouchToggle' }, FIXES = { aim: 'aimLock', crouch: 'crouchToggle' }, CURVES = { douce: 2.4, normale: 1.8, directe: 1.15 };
 
 export function createInput(ctx) {
   const el = ctx.renderer?.domElement ?? document.body, down = new Set(), hit = new Set(), tenues = new Set() /* toutes les touches enfoncées, même devant un menu */;
@@ -37,7 +37,8 @@ export function createInput(ctx) {
     /** Relit settings.keys par-dessus les valeurs par défaut. */
     applySettings() { map = {}; const k = ctx.settings?.keys ?? {}; for (const a in DEFAULT_KEYS) map[a] = [].concat(k[a] ?? DEFAULT_KEYS[a]); const p = ctx.settings?.padKeys ?? {}; padPied = {}; for (const a in PAD) padPied[a] = Number.isInteger(p[a]) ? [p[a]] : PAD[a]; padMap = api.volant ? PAD_VOLANT : padPied; api.padMap = padPied; latch.aim = latch.crouch = false; },
     /** Action tenue. */
-    held(a) { if (doigts.has(a)) return true; if (a in TOGGLES && ctx.settings?.[TOGGLES[a]]) return latch[a]; for (const c of map[a]) if (down.has(c)) return true; return padHeld(a); },
+    held(a) { if (doigts.has(a)) return true; if (a in latch) { const S = ctx.settings ?? {}, fixe = S[FIXES[a]], pad = S[TOGGLES[a]]; if (latch[a] && (fixe || pad)) return true; return !fixe && map[a].some(c => down.has(c)) || !pad && padHeld(a); } for (const c of map[a]) if (down.has(c)) return true; return padHeld(a); },
+    /** Arme changée : la visée verrouillée retombe. */ baisse() { latch.aim = false; },
     /** Action pressée depuis la dernière image ; consommée par la lecture. */
     pressed(a) { let r = false; for (const c of map[a]) if (hit.delete(c)) r = true; if (hit.delete('pad:' + a)) r = true; if (hit.delete('tact:' + a)) r = true; return r; },
     /** Demande la souris. Rend false si le navigateur refuse : pas de geste du joueur, ou moins d'une seconde après Échap ; le geste suivant la redemande. */
@@ -45,7 +46,7 @@ export function createInput(ctx) {
     unlock() { want = false; if (api.tactile) { api.locked = wasLocked = false; api.clear(); return; } silent = true; if (document.pointerLockElement) document.exitPointerLock(); else silent = false; },
     clear() { api.relacheTout(); latch.aim = latch.crouch = false; lastPoll = 0; down.clear(); api.flush(); if (want) for (const a of MARCHE) for (const c of map[a]) if (tenues.has(c)) down.add(c); }, // on tenait déjà « avancer » en fermant le menu : on part en courant
     /** Oublie les pressions en attente, garde les touches tenues : on repart en courant après une relance. */
-    flush() { hit.clear(); api.lookX = api.lookY = 0; },
+    flush() { latch.aim = false; hit.clear(); api.lookX = api.lookY = 0; },
     /** À appeler une fois par image. Remplit moveX (droite), moveY (avant), et lit la manette. dt réel. */
     poll(dt) { padMap = api.volant ? PAD_VOLANT : padPied;
       let x = (api.held('right') ? 1 : 0) - (api.held('left') ? 1 : 0), y = (api.held('forward') ? 1 : 0) - (api.held('back') ? 1 : 0), l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
@@ -53,9 +54,9 @@ export function createInput(ctx) {
       const S = ctx.settings ?? {}, ads = ctx.player?.weaponSystem?.ads ?? 0, fine = 1 + ((S.sensAim ?? 1) - 1) * ads; if (fine !== 1) { api.lookX *= fine; api.lookY *= fine; }
       const p = pad(), now = performance.now(), fresh = now - lastPoll > 250; lastPoll = now; if (!p && api.padConnected) perdue(!fresh); api.padConnected = !!p; // après un menu, un bouton encore tenu ne compte pas comme une pression
       if (p) {
-        if (!fresh) for (const a in padMap) for (const b of padMap[a]) { const on = btn(p, b); if (on && !padPrev[b]) { hit.add('pad:' + a); flip(a); } }
+        if (!fresh) for (const a in padMap) for (const b of padMap[a]) { const on = btn(p, b); if (on && !padPrev[b]) { hit.add('pad:' + a); flip(a, TOGGLES); } }
         if (btn(p, 8) && !fresh) { if (backT >= 0 && (backT += dt) > .4) { backT = -1; ctx.game?.retry?.(); } } else backT = btn(p, 8) ? -1 : 0; // Affichage maintenu : recommencer
-        if (btn(p, 9) && !padPrev[9] && !fresh) ctx.events?.emit('pointerlost', { by: 'pad' }); if (btn(p, 10) && !padPrev[10] && !fresh && !api.volant) { padSprint = !padSprint; flip('sprint'); }
+        if (btn(p, 9) && !padPrev[9] && !fresh) ctx.events?.emit('pointerlost', { by: 'pad' }); if (btn(p, 10) && !padPrev[10] && !fresh && !api.volant) { padSprint = !padSprint; flip('sprint', TOGGLES); }
         for (let i = 0; i < 17; i++) { const on = btn(p, i); if (on) api.usingPad = true; padPrev[i] = on; }
         stick(p.axes[0], p.axes[1], S.padDeadL ?? .14); if (sm > 0) { x = sx; y = -sy; api.usingPad = true; } else if (api.usingPad) padSprint = false;
         stick(p.axes[2], p.axes[3], S.padDeadR ?? .1); if (sm > 0) { api.usingPad = true; const k = Math.pow(sm, CURVES[S.padCurve] ?? 1.8) / sm, sp = 620 * dt * (S.sensPad ?? 1) / (S.sens || 1) * fine; ramp = Math.min(1, ramp + dt * (sm > .92 ? 2.2 : -4)); if (ramp < 0) ramp = 0; api.padX = sx * k * sp * (1 + ramp * .7); api.padY = sy * k * sp * .66; /* 340°/s à fond, puis 580 */ } else { ramp = 0; api.padX = api.padY = 0; }
@@ -80,8 +81,8 @@ export function createInput(ctx) {
   function stick(x = 0, y = 0, dead) { const m = Math.hypot(x, y); if (m < dead) { sx = sy = sm = 0; return; } sm = Math.min(1, (m - dead) / (.96 - dead)); sx = x / m * sm; sy = y / m * sm; }
   const L = []; const on = (t, n, f, o) => { t.addEventListener(n, f, o); L.push([t, n, f, o]); };
   /** Bascules : la même touche allume puis éteint ; sprinter relève et baisse l'arme, sauter relève. */
-  function flip(a) { if (a in latch) latch[a] = !latch[a]; else if (a === 'sprint') latch.aim = latch.crouch = false; else if (a === 'jump') latch.crouch = false; }
-  const press = c => { if (!down.has(c)) { hit.add(c); for (const a in map) if ((a in latch || a === 'sprint' || a === 'jump') && map[a].includes(c)) flip(a); } down.add(c); api.usingPad = false; };
+  function flip(a, regles) { if (a in latch) latch[a] = !!ctx.settings?.[regles[a]] && !latch[a]; else if (a === 'sprint') latch.aim = latch.crouch = false; else if (a === 'jump') latch.crouch = false; }
+  const press = c => { if (!down.has(c)) { hit.add(c); for (const a in map) if ((a in latch || a === 'sprint' || a === 'jump') && map[a].includes(c)) flip(a, FIXES); } down.add(c); api.usingPad = false; };
   const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '') || e.target?.isContentEditable;
   const live = () => api.active && (api.locked || want); // capture refusée (Chrome la refuse une seconde après Échap) : on joue quand même, et le prochain geste la redemande
   const again = () => { if (want && !api.locked && api.active && performance.now() - asked > 250) api.lock(); };

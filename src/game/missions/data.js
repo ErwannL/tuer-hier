@@ -39,7 +39,7 @@ export const MISSIONS = [
       pas: [[119, -140], [101, -140], [83, -140], [74, -140], [58, -131], [40, -130], [23, -127], [5, -125], [-11, -117], [-25, -103], [-40, -92], [-42, -74], [-39, -57], [-39, -39], [-30, -24], [-23, -25]], chemin: ronde(allerRetour(arc(34, 20, 300, 336)), 1.3) },
     { type: 'tourelles', but: 'Le quai est couvert par des tourelles. Tire sur un des deux pupitres pour les couper, ou passe en force.', nom: 'Pupitre', par: 26, points: [[97.4, 33.2, -40.6], [52, 20.72, -11.5]], tourelles: [[...P(38, 80), -1.75], [...P(38, 99), -1.45], [...P(20.5, 78, 26), -1.5]] },
     { type: 'lame', but: 'Plus une cartouche. Tout à la lame.', arsenal: ['lame'], par: 26 },
-    { type: 'perchoir', but: 'Rien ne passe de près. Fusil à rail, à plus de 45 mètres.', refus: 'Trop près, ou pas la bonne arme : rail, à plus de 45 m', nom: 'Perchoir', dist: 45, par: 20, points: [[91, 41.4, -63], [112, 41.4, -68], [124, 41.4, -66]], chemin: ronde([{ p: [16.5, 26, 0], wait: 3 }, { p: [14, 26, 7], wait: 3 }], 1.3) },
+    { type: 'perchoir', but: 'Rien ne passe de près. Fusil à rail, à plus de 45 mètres.', refus: 'Trop près, ou pas la bonne arme : rail, à plus de 45 m', nom: 'Perchoir', dist: 45, par: 20, mini: 40 /* tir de loin : le temps de monter, de viser et de recommencer */, points: [[91, 41.4, -63], [112, 41.4, -68], [124, 41.4, -66]], chemin: ronde([{ p: [16.5, 26, 0], wait: 6 }, { p: [14, 26, 7], wait: 6 }], 1) },
   ],
   [ // J−365, aube
     { type: 'courant', but: 'Tire sur les 2 disjoncteurs. Le premier se réarme au bout de 22 secondes.', refus: 'Bouclier : coupe les deux disjoncteurs', nom: 'Disjoncteur', n: 2, delai: 22, par: 28, points: [P(37, 247), P(38, 293)] },
