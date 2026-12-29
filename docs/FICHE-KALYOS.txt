@@ -11,7 +11,7 @@ Couleur : #ff4b1f
 Source : tuer-hier-sources.zip (projet complet, à reconstruire avec npm install, node tools/build.mjs, node tools/livrer.mjs)
 Adresse https existante : aucune sur un domaine à part
 À servir : le dossier dist/ (index.html). Toutes les adresses sont relatives, rien ne vient d'un autre site.
-Version et taille : 0.7.0, 43 Mo de fichiers ; jouable après environ 14 Mo, le reste (autres cartes, images en pleine taille) arrive ensuite
+Version et taille : 0.7.1, 43 Mo de fichiers ; jouable après environ 14 Mo, le reste (autres cartes, images en pleine taille) arrive ensuite
 Serveur : Node 22, un seul fichier, sans npm install : node server/server.mjs
   Il sert la page et les salons. Mémoire mesurée : 99 Mo avec 96 joueurs simulés.
   Réglages : HOST, PORT, BASE, DATA (voir .env.example). État : api/info répond 200.
