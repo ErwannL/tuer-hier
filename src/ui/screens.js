@@ -6,7 +6,7 @@ import { logo } from './logo.js';
 import { plan, spawnName, spawnDist } from './plan.js';
 import { chapterIndex } from './hud.js';
 import { keyName, padName } from './keys.js'; import { DEFAULT_KEYS } from '../player/input.js'; import { debris, legende } from './look.js';
-import { levelOf } from '../game/medals.js'; import { dailyOf, dayKey, dayName, streakNow, todayBest } from '../game/daily.js';
+import { levelOf } from '../game/medals.js'; import { dailyOf, dayKey, dayName, todayBest } from '../game/daily.js'; import { calendrier, contrats, contratsDe, genreDe, niveau, pastille, regle, sceaux, troncons } from './carnet.js';
 import { ACTES, CHAPTERS, LORE, acteDe, derniere, resultText } from '../story/story.js';
 import { MISSIONS } from '../game/missions/data.js';
 import { ERAS, siteDe } from '../world/layout.js';
@@ -27,10 +27,10 @@ const kalyos = () => /^\/tuer-hier\//.test(location.pathname) && h('a.agir', { h
 /** Le navigateur dessine sans la carte graphique : le jeu démarre, mais il est injouable. Mieux vaut dire pourquoi. */
 const slowNote = ui => ui.ctx.sansCarte && h('p.note-tactile', 'Ton navigateur n’utilise pas ta carte graphique : le jeu sera très lent. Ferme toutes ses fenêtres, puis rouvre-le. Si ça continue, active l’accélération matérielle dans ses réglages.');
 
-/** Ce que la course a rapporté : niveau, médailles, finitions. */
+/** Ce que la course a rapporté : niveau, contrats, médailles, déblocages. */
 function gains(ui, d) {
-  if (!d.level) return null; const max = innerHeight < 900 ? 2 : 4, [a, b] = d.level, up = b.n > a.n, won = [...(d.medals ?? []).map(m => h('li', h('b', m.sigle), h('div', h('span', m.label), h('small', m.text)))), ...(d.unlocks ?? []).map(k => h('li.fin-l', h(`i.${k.tenue ? 't' : 'f'}-${k.id}`), h('div', h('span', `${k.tenue ? 'Tenue' : 'Finition'} ${k.name}`), h('small', 'Débloquée'))))];
-  return h('div.gains', { style: { '--a': up ? 0 : a.k, '--v': b.k } }, h('div.niv', h('span', up ? `Niveau ${b.n} atteint` : `Agent niveau ${b.n}`), h('div.barre-n', h('i')), h('small', `+${d.xp[1] - d.xp[0]}`)), won.length ? h('ul.gagnees', won.slice(0, max), won.length > max && h('li.plus', `et ${won.length - max} de plus`)) : null);
+  if (!d.level) return null; const max = ecran.H < 900 ? 2 : 4, won = [...(d.unlocks ?? []).map(k => h('li.fin-l', pastille(k), h('div', h('span', `${genreDe(k)} ${k.name}`), h('small', 'À choisir sur l’écran Agent')))), ...(d.medals ?? []).map(m => h('li', h('b', m.sigle), h('div', h('span', m.label), h('small', m.text))))];
+  return h('div.gains', contrats(d.contrats, { titre: null }), niveau(d.xp[1], d.xp[0]), won.length ? h('ul.gagnees', won.slice(0, max), won.length > max && h('li.plus', `et ${won.length - max} de plus`)) : null);
 }
 
 /** Copie un texte, même là où le presse-papiers moderne est refusé (page intégrée). */
@@ -75,7 +75,7 @@ export const screens = {
     CHAPTERS.forEach((c, i) => {
       const open = i <= uc, E = ERAS[c.era];
       const loops = h('ol', c.loops.map((o, k) => { const ok = i < uc || (i === uc && k <= ul), s = saved(ui, i, k);
-        return h('li', h('button.boucle', { disabled: !ok, 'data-first': i === uc && k === ul, on: { click: () => g?.startCareer?.(i, k) } }, h('span', ok ? o.title : 'À venir'), h('small', ok ? spawnName(o.spawn) : ''), h('b', s?.time ? time(s.time) : ok ? 'à courir' : ''), h('em', s?.rank ?? ''))); }));
+        return h('li', h('button.boucle', { disabled: !ok, 'data-first': i === uc && k === ul, on: { click: () => g?.startCareer?.(i, k) } }, h('span', ok ? o.title : 'À venir'), h('small', ok ? spawnName(o.spawn) : ''), h('b', s?.time ? time(s.time) : ok ? 'à courir' : ''), h('em', s?.rank ?? ''), ok && sceaux(s?.sceaux, MISSIONS[i]?.[k]?.type, { court: true }))); }));
       const found = lore(i).filter(x => seen.includes(x.id));
       const col = h('article.epoque', { style: { '--usure': E.decay }, class: open ? '' : 'ferme' },
         h('button.tete', { disabled: !open, 'aria-label': `Chapitre ${i + 1}`, on: { click: () => select(i), focus: () => select(i) } }, cut(E.name.split(',')[0], fault(c.era), '58%'), h('small', E.name.split(',')[1])),
@@ -109,10 +109,10 @@ export const screens = {
     const spawn = d.spawn ?? S.spawn ?? L.spawn, era = d.era ?? S.era ?? C?.era, E = ERAS[era] ?? {}, beat = d.timeToBeat ?? S.timeToBeat, n = S.ghosts?.length ?? 0;
     const go = () => d.onStart ? d.onStart() : ui.ctx.game?.begin ? ui.ctx.game.begin() : ui.hide(), back = d.onBack ?? (() => ui.ctx.game?.quit?.());
     return { el: h('section.ecran.ordre', h('article.feuille', 
-      h('div.haut', h('p.cote', J ? `Défi du ${dayName(J.key)}` : `${siteDe(era).name}, ordre n° ${String(ci * 4 + li + 1).padStart(2, '0')}`), h('p.cote', J ? (J.streak > 1 ? `${J.streak} jours de suite` : 'Le même pour tout le monde') : career ? `Chapitre ${ci + 1}, boucle ${li + 1} sur ${C?.loops.length ?? 4}` : `Boucle ${li + 1}`)),
+      h('div.haut', h('p.cote', J ? `Défi du ${dayName(J.key)}` : `${siteDe(era).name}, ordre n° ${String(ci * 4 + li + 1).padStart(2, '0')}`), h('p.cote', J ? (J.faits > 1 ? `${J.faits} défis réussis` : 'Le même pour tout le monde') : career ? `Chapitre ${ci + 1}, boucle ${li + 1} sur ${C?.loops.length ?? 4}` : `Boucle ${li + 1}`)),
       h('h1', cut(J ? J.consigne.title : career ? L.title ?? '' : E.label ?? '', fault(era), '60%')), h('p.gros', d.brief ?? (J ? `${J.consigne.text} Ton temps ne compte que si la consigne est tenue. Autant d’essais que tu veux.` : career ? L.brief : 'Même cible. Sois plus rapide que toutes tes traces.')),
-      h('div.deux', plan({ spawn, mission: career ? MISSIONS[ci]?.[li] : null, past: career ? C.loops.slice(0, li).map(x => x.spawn) : [] }), h('dl', fact('Date', E.name ?? ''), fact('Insertion', spawnName(spawn)), fact('Distance', spawnDist(spawn, career ? MISSIONS[ci]?.[li] : null) + ' m'), fact('À battre', beat != null ? time(beat) + ' s' : 'aucun temps'), fact('Traces', n ? `${n} devant toi` : 'aucune'))),
-      h('div.actions', act('Partir', go, { 'data-first': true, touche: 'Espace', pad: 0 }), act('Renoncer', back, { 'data-retour': true })))), back, keys: c => { if (c === 'Space' || c === 'PadStart') go(); } };
+      h('div.deux', plan({ spawn, mission: career ? MISSIONS[ci]?.[li] : null, past: career ? C.loops.slice(0, li).map(x => x.spawn) : [] }), J ? h('div.jour-d', h('dl', fact('Lieu', E.name ?? ''), fact('Insertion', spawnName(spawn)), fact('À battre', J.best != null ? time(J.best) + ' s' : 'aucun temps')), calendrier(save(ui).daily ?? {}, dayKey(), J.key, k => k !== J.key && ui.ctx.game?.startDaily?.(k))) : h('dl', fact('Date', E.name ?? ''), fact('Insertion', spawnName(spawn)), fact('Distance', spawnDist(spawn, career ? MISSIONS[ci]?.[li] : null) + ' m'), fact('À battre', beat != null ? time(beat) + ' s' : 'aucun temps'), fact('Traces', n ? `${n} devant toi` : 'aucune'))),
+      h('div.actions', act('Partir', go, { 'data-first': true, class: 'gros-b', touche: 'Espace', pad: 0 }), act('Renoncer', back, { 'data-retour': true })))), back, keys: c => { if (c === 'Space' || c === 'PadStart') go(); } };
   },
 
   pause(ui, d = {}) {
@@ -121,47 +121,44 @@ export const screens = {
     async function resume() { if (busy) return; busy = true; const ok = await ui.souris.reprendre(t => { note.textContent = t; }, () => el.isConnected); busy = false; if (!ok && el.isConnected) armer(); }
     const K = ui.ctx.settings?.keys ?? {}, k = a => keyName(K[a] ?? DEFAULT_KEYS[a]), rappel = h('dl.touches-r', ...[['Élan', 'dash'], ['Glisser', 'crouch'], ['Focus', 'focus'], ['Lame', 'melee'], ['Stase', 'grenade'], ['Recharger', 'reload']].map(([t, a]) => { const p = ui.ctx.player?.input?.padMap?.[a]; return h('div', h('dt', t), h('dd', h('kbd.cl', k(a)), p && h('kbd.pa', padName(p)))); }));
     const el = h('section.ecran.pause', h('div.colonne', h('p.fige', cut(time(Math.max(0, ui.ctx.clock?.t ?? 0)), '.09em', '55%')), h('nav.menu', { 'aria-label': 'Pause' },
-      btn('Reprendre', resume, { 'data-first': true }), !multi && btn('Recommencer', () => g?.retry?.(), { sub: ui.nav.manette ? `${padName(2)}, ou ${padName(8)} maintenu en course` : ecran.mobile ? 'Depuis le début de la boucle' : 'R, ou Retour arrière en course' }), btn('Réglages', () => ui.show('settings', { back: () => ui.show('pause') })), btn('Quitter', () => multi ? g?.multi?.leave?.() ?? g?.quit?.() : g?.quit?.(), { sub: multi ? 'Tu quittes aussi le salon' : 'La boucle en cours sera perdue' })), note, L && h('p.rappel', L.brief), rappel, legende()));
+      btn('Reprendre', resume, { 'data-first': true }), !multi && btn('Recommencer', () => g?.retry?.(), { sub: ui.nav.manette ? `${padName(2)}, ou ${padName(8)} maintenu en course` : ecran.mobile ? 'Depuis le début de la boucle' : 'R, ou Retour arrière en course' }), btn('Réglages', () => ui.show('settings', { back: () => ui.show('pause') })), btn('Quitter', () => multi ? g?.multi?.leave?.() ?? g?.quit?.() : g?.quit?.(), { sub: multi ? 'Tu quittes aussi le salon' : 'La boucle en cours sera perdue' })), note, L && h('p.rappel', L.brief), rappel, legende()), !multi && h('aside', contrats(contratsDe(save(ui))), L && sceaux(saved(ui, chapterIndex(S.chapter), S.loop ?? 0)?.sceaux, MISSIONS[chapterIndex(S.chapter)]?.[S.loop ?? 0]?.type)));
     el.addEventListener('click', e => { if (arme && !e.target.closest('button')) resume(); }); if (d.souris) armer();
     return { el, back: resume, keys: c => { if (c === 'PadStart' || c === 'KeyP') resume(); else if (!multi && (c === 'PadX' || c === 'KeyR')) g?.retry?.(); } };
   },
 
+  /** De haut en bas : le temps, ce qu'il vaut, la prochaine petite chose à portée, ce qui a été gagné. Un seul gros bouton. */
   result(ui, d = {}) {
-    const g = ui.ctx.game, S = g?.state ?? {}, ci = chapterIndex(S.chapter), li = S.loop ?? 0, career = S.mode === 'career', J = S.mode === 'daily' ? S.daily : null, L = career ? loopOf(ci, li) : null, won = !!d.won;
-    const beat = d.timeToBeat, dl = d.delta ?? (beat != null && d.time != null ? d.time - beat : null), top = Math.max(d.time || 0, beat || 0, 1);
-    const num = h('span.coupe', h('i'), h('i', { 'aria-hidden': 'true' })), big = h('p.temps', { class: won ? 'gagne' : 'perdu' }, num), dN = h('p.delta'), me = h('i.moi'), gh = h('i.lui');
+    const g = ui.ctx.game, S = g?.state ?? {}, ci = chapterIndex(S.chapter), li = S.loop ?? 0, career = S.mode === 'career', J = S.mode === 'daily' ? S.daily : null, L = career ? loopOf(ci, li) : null, N1 = career && d.won && !d.last ? loopOf(ci, li + 1) : null, won = !!d.won, M = career ? MISSIONS[ci]?.[li] : null;
+    const beat = d.timeToBeat, dl = d.delta ?? (beat != null && d.time != null ? d.time - beat : null), T = d.time ?? 0;
+    const num = h('span.coupe', h('i'), h('i', { 'aria-hidden': 'true' })), big = h('p.temps', { class: won ? 'gagne' : 'perdu' }, num), dN = h('p.delta');
     const setN = t => { const x = time(t); num.children[0].textContent = num.children[1].textContent = x; };
-    const next = () => g?.next?.(), retry = () => g?.retry?.(), main = won && !J ? next : retry, again = won && S.mode === 'endless' ? next : retry, // en boucle infinie, Entrée ne doit jamais effacer une série gagnante
-      after = L?.after?.[0], ici = { ville: 'de la place', desert: 'de la tour' }[siteDe(S.era).id] ?? 'du Noyau', label = S.ghosts?.find?.(x => Math.abs(x.time - beat) < .02)?.label ?? 'Ta trace', N = d.near;
-    const facts = h('dl', fact('Style', String(d.style ?? 0).replace(/\B(?=(\d{3})+$)/g, ' ')), d.chaine > 0 && fact('Paradoxe', '×' + d.chaine, '.glace'), d.combo > 1 && fact('Série', String(d.combo)), d.best != null && fact('Meilleure fois', time(won && d.record ? d.time : d.best) + ' s'), fact('Précision', d.accuracy != null ? pct(d.accuracy) : '—'), d.ghostKills ? fact('Traces abattues', String(d.ghostKills), '.glace') : S.ghosts?.length && !J ? fact('Stabilité', pct(d.stability ?? S.stability ?? 1)) : null, won && fact('Coup final', /lame|blade/.test(d.reason ?? '') ? 'lame' : d.headshot ? 'tête' : 'corps'));
+    const next = () => g?.enchaine?.() ?? g?.next?.(), retry = () => g?.retry?.(), main = won && !J ? next : retry, again = won && S.mode === 'endless' ? next : retry; // en boucle infinie, Entrée ne doit jamais effacer une série gagnante
+    const after = L?.after?.[0], ici = { ville: 'de la place', desert: 'de la tour' }[siteDe(S.era).id] ?? 'du Noyau', label = S.ghosts?.find?.(x => Math.abs(x.time - beat) < .02)?.label ?? 'Ta trace', N = d.near, R = regle({ time: T, seuils: won ? d.seuils : null, trace: beat, nomTrace: label, best: d.best, won });
+    const chiffres = [`Style ${String(d.style ?? 0).replace(/\B(?=(\d{3})+$)/g, ' ')}`, d.combo > 1 && `Série de ${d.combo}`, d.noms?.length && d.noms.slice(0, 3).join(', '), d.accuracy != null && `Précision ${pct(d.accuracy)}`, d.chaine > 0 && `Paradoxe ×${d.chaine}`, d.ghostKills > 0 ? `${d.ghostKills} trace${d.ghostKills > 1 ? 's' : ''} abattue${d.ghostKills > 1 ? 's' : ''}` : S.ghosts?.length && !J && won && 'Traces épargnées'].filter(Boolean);
     // une phrase sous le temps : ce qui s'est joué, et de combien
     function verdict() {
-      if (won) { if (d.consigne === false) return [h('b.manque', 'Consigne manquée'), ' Ce temps ne compte pas.']; if (dl != null) return [h('b', delta(dl) + ' s'), ` sur ${J ? 'ton record' : 'ta meilleure trace'}`]; if (d.record) return [h('b', delta(d.time - d.best) + ' s'), ' sur ta meilleure fois']; if (J) return ['Consigne tenue. Ton temps du jour est posé.']; return d.best != null ? [h('b', delta(d.time - d.best) + ' s'), ' de ta meilleure fois'] : ['Première trace. Elle partira avec toi au prochain tour.']; }
+      if (won) { if (d.consigne === false) return [h('b.manque', 'Consigne manquée'), ' Ce temps ne compte pas.']; if (d.record && d.best != null && S.mode !== 'endless') return [h('b', delta(d.time - d.best) + ' s'), ' sur ton record']; if (dl != null) return [h('b', delta(dl) + ' s'), ` sur ${J ? 'ton record' : 'ta meilleure trace'}`]; if (J) return ['Consigne tenue. Ton temps du jour est posé.']; return d.best != null ? [h('b', delta(d.time - d.best) + ' s'), ' de ton record'] : ['Première trace. Elle partira avec toi au prochain tour.']; }
       if (d.reason !== 'ghost' || !N) return []; if (N.gap > 0 && N.gap < 1.5) return [h('b.pres', `À ${dec(N.gap)} s près !`), ` C’était l’écart à ${N.ring} m ${ici}.`]; return N.gap <= 0 ? [h('b.pres', 'Tu étais devant !'), ` ${dec(-N.gap)} s d’avance à ${N.ring} m ${ici}.`] : [h('b', delta(N.gap) + ' s'), ` de retard à ${N.ring} m ${ici}`];
     }
+    const gros = won && !J ? act(d.last ? 'Clore le chapitre' : S.mode === 'endless' ? 'Tour suivant' : 'Continuer', next, { 'data-first': true, class: 'gros-b', touche: 'Espace', pad: 0 }) : act('Recommencer', retry, { 'data-first': true, class: 'gros-b', touche: 'Entrée', pad: 0 });
     const el = h('section.ecran.resultat', { class: won ? 'gagne' : 'perdu' }, h('div.colonne',
-      h('p.quoi', career ? `Chapitre ${ci + 1}, boucle ${li + 1}. ${L?.title ?? ''}` : J ? `Défi du ${dayName(J.key)}. ${J.consigne.title}${d.streak > 1 ? `. ${d.streak} jours de suite` : ''}` : S.mode === 'endless' ? `Boucle infinie, tour ${li + 1}` : ''),
+      h('p.quoi', career ? `Chapitre ${ci + 1}, boucle ${li + 1}. ${L?.title ?? ''}` : J ? `Défi du ${dayName(J.key)}. ${J.consigne.title}` : S.mode === 'endless' ? `Boucle infinie, tour ${li + 1}` : ''),
       h('div.score', big, won && d.rank && h('div.rang', { 'aria-label': 'Rang ' + d.rank }, d.rank, !ui.calm && (d.rank === 'S' || d.record) && debris(h)), won && d.record && h('p.record', 'Record')),
-      beat != null && h('div.course-r', h('div', h('span', 'Toi'), h('div.piste', me), h('b', won ? time(d.time) : '')), h('div', h('span', label), h('div.piste', gh), h('b', time(beat)))), dN,
-      h('p.phrase', resultText(d)), d.goal && h('p.but', d.goal), facts, gains(ui, d), won && after && h('p.radio', h('b', { class: after.who === 'Cible Zéro' ? 'cible' : '' }, after.who), after.text)),
-      h('aside', won && d.nextSpawn && h('div.suite', h('p', 'Prochaine insertion'), h('h2', spawnName(d.nextSpawn) || d.nextSpawn), plan({ spawn: d.nextSpawn, past: career ? CHAPTERS[ci].loops.slice(0, li + 1).map(x => x.spawn) : [], label: false })),
-        h('div.actions', won && !J ? act(d.last ? 'Clore le chapitre' : 'Continuer', next, { 'data-first': true, touche: 'Espace', pad: 0 }) : act('Recommencer', retry, { 'data-first': true, touche: 'Entrée', pad: 0 }), won && !J && act(career ? 'Refaire cette boucle' : 'Repartir de zéro', retry, { touche: career ? 'Entrée' : null, pad: career ? 2 : null }), act('Quitter', () => g?.quit?.(), { 'data-retour': true }))));
-    let raf = 0; const T = d.time ?? 0, dur = ui.calm ? 0 : 800;
-    return { el, wait: 280, back: () => g?.quit?.(), enter: again, keys: c => { if (c === 'Space' || c === 'PadStart') main(); else if (c === 'Enter' || c === 'PadX') again(); else if (c === 'KeyR' && S.mode !== 'endless') retry(); },
+      T > 0 && R.el, dN, d.goal && h('p.but', d.goal), !won && h('p.phrase', resultText(d)),
+      won && career && h('div.cote-a', sceaux(d.sceaux, M?.type, { neufs: d.neufs }), troncons(d.troncons)), gains(ui, d), h('p.chiffres-r', chiffres.join('  ·  ')), won && after && h('p.radio', h('b', { class: after.who === 'Cible Zéro' ? 'cible' : '' }, after.who), after.text)),
+      h('aside', N1 && h('div.suite', h('p', 'Ensuite'), h('h2', N1.title), h('p.suite-b', N1.brief), h('p.suite-l', `Départ : ${spawnName(d.nextSpawn) || d.nextSpawn}`), plan({ spawn: d.nextSpawn, mission: MISSIONS[ci]?.[li + 1], past: CHAPTERS[ci].loops.slice(0, li + 1).map(x => x.spawn), label: false })),
+        h('div.actions', gros, won && !J && act(career ? 'Refaire cette boucle' : 'Repartir de zéro', retry, { touche: career ? 'Entrée' : null, pad: career ? 2 : null }), act(J ? 'Autres défis' : 'Quitter', () => J ? g?.startDaily?.() : g?.quit?.(), { 'data-retour': true }))));
+    let raf = 0; const dur = ui.calm ? 0 : 600, top = Math.max(T, .01);
+    return { el, wait: 250, back: () => g?.quit?.(), enter: again, keys: c => { if (c === 'Space' || c === 'PadStart') main(); else if (c === 'Enter' || c === 'PadX') again(); else if (c === 'KeyR' && S.mode !== 'endless') retry(); },
       after() {
-        const t0 = performance.now(); let hit = false;
-        const step = () => { // les deux barres courent à la même vitesse : la plus courte s'arrête la première
-          const k = dur ? Math.min(1, (performance.now() - t0) / dur) : 1, e = 1 - (1 - k) ** 2.2, x = e * top; setN(Math.min(x, T)); me.style.transform = `scaleX(${Math.min(x, T) / top})`; if (beat != null) gh.style.transform = `scaleX(${Math.min(x, beat) / top})`;
-          if (!hit && x >= Math.min(T, top) - 1e-3) { hit = true; setN(T); el.classList.add('frappe'); dN.append(...verdict()); ui.nav.emit('open'); }
-          if (k < 1) raf = requestAnimationFrame(step);
-        }; step();
+        const t0 = performance.now(), step = () => { const k = dur ? Math.min(1, (performance.now() - t0) / dur) : 1, x = (1 - (1 - k) ** 2.2) * top; setN(Math.min(x, T)); R.poser(Math.min(x, T)); if (k < 1) raf = requestAnimationFrame(step); else { setN(T); el.classList.add('frappe'); dN.append(...verdict()); ui.nav.emit('open'); } }; step();
       }, off: () => cancelAnimationFrame(raf) };
   },
 
   dead(ui, d = {}) {
     const g = ui.ctx.game, retry = () => g?.retry?.(), t = d.time ?? ui.ctx.clock?.t ?? 0;
-    return { el: h('section.ecran.mort', h('div.colonne', h('h1', cut(/ghost|fant|ecrase-trace/.test(d.reason ?? '') ? 'Tué par toi' : 'Tu tombes', '.12em', '56%')), h('p.phrase', resultText({ ...d, won: false, time: t })), h('p.note', `À ${time(t)} s de course.${d.goal ? ` ${d.goal}.` : ''}`), gains(ui, d), h('div.actions', act('Recommencer', retry, { 'data-first': true, touche: 'Entrée', pad: 0 }), act('Quitter', () => g?.quit?.(), { 'data-retour': true })))),
-      wait: 250, back: () => g?.quit?.(), enter: retry, keys: c => { if (c === 'Space' || c === 'PadStart' || c === 'PadX' || c === 'KeyR') retry(); } };
+    return { el: h('section.ecran.mort', h('div.colonne', h('h1', cut(/ghost|fant|ecrase-trace/.test(d.reason ?? '') ? 'Tué par toi' : 'Tu tombes', '.12em', '56%')), h('p.phrase', resultText({ ...d, won: false, time: t })), h('p.note', `À ${time(t)} s de course.`), d.goal && h('p.but', d.goal), h('div.actions', act('Recommencer', retry, { 'data-first': true, class: 'gros-b', touche: 'Entrée', pad: 0 }), act('Quitter', () => g?.quit?.(), { 'data-retour': true })), gains(ui, d))),
+      wait: 220, back: () => g?.quit?.(), enter: retry, keys: c => { if (c === 'Space' || c === 'PadStart' || c === 'PadX' || c === 'KeyR') retry(); } };
   },
 
   multi(ui, d = {}) {

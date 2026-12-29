@@ -209,3 +209,103 @@ Tout objet qu'on peut approcher se bâtit avec ces trousses : pas de boîte nue 
 - Une trace abattue emporte toujours le reste de sa course (`efface`, `parcours`, `deroule` dans `src/game/paradoxe.js`) : ses points de passage sautent un à un jusqu'au bout, le décor cède (`courseSaute`), les fûts proches partent pour de vrai si c'est le joueur qui l'a abattue. Jamais à moins de 10 m du joueur, près de la cible ou d'une autre trace, ni dans une mission discrète (`DISCRET`). Le maillon « course » ne compte pas pour la médaille des paradoxes.
 - La version (package.json) est écrite en haut à droite du menu.
 - Essais : `dev/jeu/course-node.mjs`, images `dev/jeu/course-vues.mjs`.
+
+- Maillages et reliefs (.bin des dossiers actors, vehicules, player, world, masques) : `public/assets` ne change pas, `tools/build.mjs` les range serré dans les paquets par `tools/ranger.mjs` (code 2 dans la liste du paquet) et `src/core/rangement.js` rend les mêmes octets au jeu. Valeurs exactes ; seul l'ordre des sommets et des triangles change. Le rangement est relu et comparé triangle par triangle à chaque construction : un écart arrête la construction.
+- Comment : la surface pousse triangle après triangle depuis ses bords ; place prédite par le triangle voisin, normales par les triangles autour, coordonnées d'atlas et de tissage par une fonction affine apprise îlot par îlot. Un nouveau format de .bin s'ajoute dans LIRE (ranger.mjs) et SORTIES (rangement.js) ; inconnu ou refusé, il part en zlib ordinaire.
+- Remise à plat dans un ouvrier (`src/core/ouvrier.js`, `dist/js/ouvrier-*.js`), sur place s'il est refusé. Masques de la fin : paquet « film ».
+- Résultats gardés dans `art/petit/**/*.serre`, empreintes dans `art/petit/serre.json` : un .bin recuit est rangé de nouveau tout seul (5 à 20 s). Toucher à ranger.mjs ou rangement.js refait tout (2 à 5 min).
+- Images : `tools/alleger.py` cale la qualité image par image (SSIM 0,975 et 33 dB au moins). `python3 tools/alleger.py tex/rock_c` force une image.
+- Bancs : `dev/poids-bin.mjs [motif]` (gain par fichier, `DIT=1` par canal), `dev/poids-vite.mjs` (temps de lecture), `dev/jeu/temps.mjs` (départ).
+
+## Image (0.7)
+- Relief des matières : option `creux: [profondeur en m, occlusion du fond, occlusion du dessus]` de `site()` (src/level/materials.js). On suit le regard dans l'épaisseur jusqu'au fond des joints et des trous, puis on regarde si le soleil y entre. Réglages haut et ultra seulement, à moins de 6,5 m ; borné au ras du mur pour ne pas étirer le motif.
+- **Point d'accroche** : `void pose(vec2 uv)` doit rester écrit tel quel dans materials.js, sites/ville/matieres.js s'y greffe (sols de rue, carreau de métro). Sa perte rendait les rues invisibles. Contrôle en une seconde, sans navigateur : `node dev/rendu/greffes.mjs`.
+- Œil : un éclair ou un néon ne le ferme plus, petite zone morte, il s'ouvre plus dans les intérieurs de jour (maximum 1,9 à 2,2). Exposition locale en haut et ultra. Étalonnage plus franc de jour ; au crépuscule, ombres froides et lumières chaudes.
+- Ombres de contact à 60 % au lieu de 35 %. Une demi-marche de bruit avant le passage en 8 bits, contre les bandes du ciel (medium et plus).
+- Bancs : `dev/rendu/banc.mjs` compare deux versions sans relancer (`B.post('/autre/arbre')`, `B.matieres('/autre/arbre')`), `dix.mjs` donne les dix vues témoins, `tremble.mjs` mesure ce qui bouge encore sur une vue immobile, `etabli.js` montre une matière de près en quelques secondes.
+
+## Institut (0.7)
+- `src/level/zones/epoques.js` porte tout ce qui change avec l'époque (tentures, fanions, cérémonie, givre, bougies, premiers plans des 8 départs) et les finitions communes. Chaque fonction passe par `apart` : aucun tirage dans la suite commune.
+- Ajouts du second passage : `coursive` (fût de la tour au niveau de la passerelle, trémie, dalle), `passerelles`, `seuils` (portes de la tour, trappes de terrasse), `facadeCrete`, `pilotis`. Rien n'y est solide : à plat ou à moins de 12 cm d'un mur.
+- `PENDUES` : azimuts des travées à tenture ; ni descente d'eau ni coffret n'y est posé, ils perçaient la toile.
+- `PORTES_TOUR` (noyau.js) : la porte nord-ouest est passée de 348,75 à 326,25 degrés, l'escalier hélicoïdal la barrait ; le socle de la tour s'ouvre devant les quatre portes.
+- Baies du tambour : meneau central et tube horizontal derrière les lames (avant, un trait blanc vertical).
+- Voir sans navigateur : `node dev/level/apercu.mjs <époque> 'nom:x,y,z,cx,cy,cz;…' <dossier> 720`, environ 15 s par vue.
+- `node dev/level/normales.mjs <époque>` : sommets sans normale, donc noirs en jeu (une racine de nombre négatif dans une nappe suffit).
+
+## Ville (averse, soir)
+- `matieres.js`, `rue(...)` : greffe sur la matière commune. Elle s'accroche à la ligne `void pose(vec2 uv, vec2 dx, vec2 dy)` de `level/materials.js`. Si cette ligne change, le sol ne compile plus, disparaît, et la console dit « greffe perdue » : à relire après chaque réunion.
+- L'alpha de la carte des lumières (`lumieres`, rues.js) porte la distance au bord de la chaussée : flaques de caniveau, feuilles mortes. Les feuilles s'arrêtent sous les toits (`sExp`).
+- Flaques : eau sombre, reflet de chaque lampe borné (`tr / (1. + 2.6 * max)`), lissé avec la distance. Le relief `creux` reste sous l'eau.
+- `carreau(...)` : les joints s'effacent sens par sens, sinon un mur vu de biais devient blanc.
+- `details.js` : sacs, cartons, papiers, affiches, climatiseurs, sans tirer dans le hasard du quartier (`aPart`, `semis`).
+- Cours : linteaux, tableaux et cordons d'étage. Rideaux de boutique : une lampe allumée derrière.
+- Images : `dev/ville/photo.mjs dev/ville/main.js sortie averse@rueE,soir@v8` (vues dans `dev/ville/vues.js`, ou x_y_z_vx_vy_vz_fov).
+
+## Site 12 (0.7)
+- Sable posé : `src/sites/desert/sable.js`. Langues contre les murs et coulées sur les dalles lues dans `langues.js` (écrit par `node dev/desert/langues.mjs`, 3 min, à relancer si le bâti bouge). Visuel seulement (27 cm au plus), haute et ultra seulement, effacé au-delà de 120 m.
+- Traces de roues et de pas : liste `TR` dans `sable.js` (genre 0 quatre roues, 1 deux roues, 2 pas, 3 camion). Le ruban a la même matière que le sol (`trace` dans `sol.js`) : seuls le creux et la teinte changent.
+- `sol.js` : plages lisses entre les rides, pierres à demi enfouies, litage fin et sable retenu sur les replats des parois ; matière `tas` (normales du maillage, bord en grains) pour les congères.
+- `flore.js` : ocotillos, agaves, bois mort, virevoltants pris contre les murs. `nature.js` : virevoltants qui roulent sous le vent, trombes au loin (sables), éboulis fin au pied des parois, tempête moins dense au fond du canyon.
+- `bati/details.js` : premiers plans des huit départs, épaves de matériel, chevalements au loin. Zone posée en dernier avec son propre tirage : rien d'autre ne bouge.
+- Tour d'images : vues nommées dans `dev/desert/vues.js` (`TOUR`), `node tools/shot.mjs dev/desert/main.js <dossier> sables@canyon,... 1280 720`.
+
+## Nature (0.7)
+- Nuages en volume (haute et ultra) : bourgeons tirés des cellules du bruit (canal b retourné), tranches plus basses vers l'horizon (0.85 / distance) pour éviter les peignes verticaux, ventres plus sombres au zénith, au soir et à l'aube (`sky.dark`, eras.js).
+- Herbe : 27 000 touffes en haute, 38 000 en ultra (basse et moyenne inchangées) ; au-delà de 8 m, 8 brins à 3 triangles. Les touffes rapetissent là où le masque s'éclaircit. Rafales : `vRa` couche et éclaircit les brins.
+- Brume : les bancs se posent aussi sur l'eau (`uEauY`, sinon ligne droite sur le lac) ; sous la pluie en haute et ultra ils se strient en rideaux (`uPluie`).
+- Pluie : traits plus fins de près, plus larges au loin ; opacité bornée à 0 (sinon liseré noir avec MSAA).
+- Essais : dev/world/main.js (banc nature), dev/world/ciel.js (ciel seul), dev/jeu/nature-vues.mjs (vrai jeu ; `LEGER=1` garde les petites textures).
+- Reste : bande brune sans neige au bord du lac gelé (groundmat.js, ligne du `p.y` 0.9 à 0.2).
+
+## Objets (0.7)
+- Outils : `dev/objets/catalogue.sh` (deux angles, neuf et usé), `dev/objets/apercu.mjs` (silhouette sans navigateur), `dev/objets/compare.mjs` (chocs, objets cassables, triangles entre deux arbres), `dev/objets/planche.py` (planche-contact).
+- Studio des engins (`dev/vehicules/main.js`) : il attend maintenant le modèle. Avant, la première vue de chaque engin était vide.
+- Engins : dans `tools/blender/vehicules`, une pièce marquée `['net'] = 1` n'est jamais allégée au niveau 0 (roues, phares, cadrans). Blender : `/home/claude/bl/bin/python auto.py berline exporte` (30 à 60 s). Format des .bin inchangé.
+- Toiles (`vivant.js`) : la bâche est plaquée sous ses deux sangles (u = .2 et .8) ; un rideau accepte `butee`, le recul maximal, pour ne pas traverser les tubes derrière lui.
+- `autos.js`, `cloques()` : rouille à bords francs semée sur les faces de tôle des épaves, dans le moule (partagée par toutes les copies).
+- La « peau » de choc des objets cassables vient de leurs triangles : ajouter du détail à un objet change donc un peu ses chocs.
+
+## Armes, mains, sensation (0.7)
+- `track()` accepte des clés en directions : `[t, x, y, z, [où pointe la lame], [où regarde le fil]]` (coups de lame, inspection de la lame). Le bras sort à l'opposé du fil : orienter le fil décide donc aussi où passe le coude.
+- `plie()` limite l'angle du poignet (45 degrés, puis 30 % de l'excédent) pour les deux bras, dans tous les gestes.
+- Traînée de la lame : l'index de la bande avait été avalé par un commentaire `//` en milieu de ligne ; elle se dessinait en éclats blancs.
+- Manche : froissé, trame et coutures calculés dans le shader des armes, coupés en Basse et Moyenne (`mats.fin`, uniforme `uFin`).
+- Pardons : saut tardif 0,12 s et saut gardé 0,14 s (déjà là) ; un saut demandé pendant qu'on se hisse part maintenant au bord. Vitesses et hauteurs inchangées.
+- Recul : compenser de côté compte comme compenser vers le bas, le retour du recul ne dépasse plus le point visé.
+- Essais : `dev/player/move.test.mjs`, `dev/player/saccades.mjs`, planches `dev/player/gestes.sh` et `vues.sh`.
+
+## Effets (deuxième passage)
+- Explosion (`vfx.js`) : huit rayons mesurent la place libre, le feu se couche le long des murs et chaque explosion a un côté fort. Une fumée de relais naît derrière le feu (émise avant lui, donc dessinée dessous) : elle est là quand il s'éteint, plus de trou entre 1 et 2 s. La colonne continue de naître au sol.
+- Éclairage interne (`particles.js`) : les quatre lumières brèves donnent maintenant une couleur et une direction (`vLocL`) ; la fumée est éclairée avec ses quatre rendus, comme par le soleil (`six()`).
+- Vent : la fumée passe de 35 à 65 % de la vitesse du vent en cinq secondes. Fondu contre le décor porté à 1 m pour les grandes bouffées. La base plate du film « gerbe » est fondue.
+- Impacts : échardes de bois, mottes et brins d'herbe, sable en grains sans cailloux, béton en deux teintes, eau en colonne puis couronne puis écume.
+- Stase : la coque tombe en éclats à la fin, brume au sol. Grappin : le crochet déclenche l'impact de la matière touchée.
+- Banc : `dev/vfx/regarde.sh <dossier> <noms>` (n- planches, g- gros plans, `cout` pour les mesures), `comparer.py` et `empiler.py` pour les montages.
+- Sans clignotement (`settings.flashes`) : l'éclair de l'explosion et de la cible tombe à 30 %.
+- Coût (`cout`, calcul logiciel, 640x360, mesure bruitée par la charge) : surcoût de l’explosion par rapport à la scène vide à 0,15, 0,6 et 2,2 s, Haute 31, 24, 30 % avant et 18, 29, 44 % après ; Basse 61, 58, 178 % avant et 28, 47, 93 % après. Émission environ 1,4 ms avant, 1,0 après.
+
+## Sons (0.7)
+- L'air du lieu n'est plus un fichier : `src/audio/ambiance.js` calcule vent en rafales, pluie proche et lointaine, toit qui tambourine à l'abri, sable, rumeur, cigales. Table `LIEUX` par époque ; une nouvelle époque a besoin d'une ligne là, d'une dans `VIE` (`monde.js`) et d'une dans `VENTS` (`index.js`).
+- Échos : quatre rayons mesurent les parois (9 à 155 m), chaque détonation en revient à l'heure et du bon côté. Part envoyée : table `ECHO`. Coupés en réglage Basse.
+- Réverbération : table `ESPACES` (cirque, rue, oued dehors ; couloir, halle, métro dedans), deux convolutions en tout, comme avant.
+- Le sol `dirt` sonne sable au désert, gravier ailleurs. `flaque` s'ajoute sous la pluie (`S.mouille`), `equip` au harnais, `respire_*` à l'effort et sous 45 PV.
+- La musique suit l'écart avec le fantôme le plus proche (`monde.duel()`) et les écarts mesurés aux portes (`split`).
+- Fabrication : `python3 dev/audio/bake.py [filtre]` retire aussi les fichiers devenus inutiles. Contrôles : `audit.py` (fins nettes, coutures, variantes, poids : 3,7 Mo au plus), `faux.mjs` (sans navigateur), `render.mjs` avec `tirs`, `pas`, `chaine`, `souffle`, `repos`.
+
+## Envie (0.7) : relancer sans réfléchir
+- Relance : mort 0,65 s puis l'écran, course repartie 0,45 s après la touche ; après une victoire, « Continuer » appelle `game.enchaine()` (survol 1,1 s, deux temps de compte, pas d'ordre de mission : le résultat a déjà montré la suite). `game.presse()` (Espace, A, clic ou doigt pendant le survol) part tout de suite. `game.next()` passe toujours par l'ordre de mission.
+- Résultat : `regle()` (temps, rangs, trace, record sur une ligne), `d.goal` = `nextGoal` (le but le plus avancé parmi rang, contrat, déblocage, médaille), un seul gros bouton (`.gros-b`). Les morceaux partagés sont dans `src/ui/carnet.js`.
+- `src/game/contrats.js` : trois contrats de familles différentes, `save.agent.contrats`. Rien n'expire ; une course abandonnée ou perdue fait quand même avancer ce qui se cumule. Événements `contrat { id, text }`, `troncon { gap, t }`.
+- `src/game/maitrise.js` : quatre sceaux par boucle (`loops[l].sceaux`, bits), `sans` = missions où un sceau n'a pas de sens. `splits.js` : `troncons`, `mieux`, `ideal` (`loops[l].troncons`).
+- Défi du jour : `save.daily.hist` (70 jours), `startDaily(jour)` rejoue un jour passé, aucune série de jours affichée ni perdue.
+- Déblocages : `PALIERS` dans `medals.js` (finitions, sillages, réticules). Sillage : `src/game/sillage.js` prend la place de `ctx.vfx.tracer` pour la carabine et le pistolet du joueur ; un appel de dessin, aucun avec « Origine ».
+- Bancs : `dev/envie/banc.mjs` (tous les écrans sans 3D, 20 s, signale ce qui déborde), `dev/jeu/envie-mesure.mjs` (temps mort), `dev/jeu/envie-vues.mjs` (vrai jeu). Essais : `src/game/envie.test.js`, `save.test.js`.
+
+## Bugs (0.7)
+- Essais sans navigateur : `ESSAI=$PWD/dev/jeu/neuf-node.mjs node dev/jeu/integral-node.mjs essai` (relance rapide, contrats, sillages, tronçons, choix final, sauvegardes ; `CAS=` pour choisir, `SAUVE=` pour une ancienne sauvegarde) et `bugs-node.mjs` (avec `node --expose-gc`, le cas `sites` mesure aussi la mémoire).
+- `game.next()` et `game.enchaine()` ignorent un second appel tant que la boucle suivante se prépare.
+- `game.quit()` et `game.retry()` passent par `laisse()` : un contrat annoncé rempli en course reste acquis.
+- `game.choix` : vrai quand le joueur peut tirer ou poser son arme ; au doigt, un bouton « Poser » apparaît alors (action `poser`).
+- Sauvegarde : tout enregistrement relu, défi du jour compris, passe par `cleanKills` et `cleanActs`.
+- `telephone.mjs` : `DESSIN=0` essaie écrans et commandes sans rien dessiner. Les essais de `src/net` ont de vraies attentes : sur une machine très chargée, « inachevés rendus » peut échouer pour rien.

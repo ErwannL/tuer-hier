@@ -40,6 +40,12 @@ def bouge(o, dx=0, dy=0, dz=0, rx=0, ry=0, rz=0, s=1, autour=None):
     if autour: M = Matrix.Translation(autour) @ M @ Matrix.Translation([-a for a in autour])
     o.data.transform(M); o.data.update(); return o
 
+def oriente(o, f):
+    """Coque ouverte : le calcul des normales y choisit un côté au hasard. f(centre de face) → direction voulue ; toute la pièce se retourne d'un bloc."""
+    s = sum(p.area * p.normal.dot(Vector(f(p.center))) for p in o.data.polygons)
+    if s < 0: bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.reverse_faces(bm, faces=bm.faces); bm.to_mesh(o.data); bm.free()
+    return o
+
 def _mod(o, m):
     bpy.context.view_layer.objects.active = o
     for x in bpy.context.selected_objects: x.select_set(False)
@@ -155,34 +161,44 @@ def coque(Z, section, mat, bout=.12, n=26, nb=5, crane=0, **k):
 # ---------- roue ----------
 def roue(c, r, larg, style, part, cote, jante='jante', crampons=0, n=40, rj=None, pneu2=None):
     """c : centre ; cote : +1 face visible vers +x."""
-    x, y, z = c; rj = rj or r * .62; w = larg / 2; h = r - rj; K = dict(part=part, lod=2)
-    flanc = [(rj, -w * .72), (rj + h * .12, -w * .92), (rj + h * .5, -w * 1.04), (rj + h * .82, -w * .97), (r - h * .04, -w * .78), (r, -w * .62), (r, -w * .24), (r - .009, -w * .21), (r - .009, -w * .13), (r, -w * .1)]
-    P = flanc + [(a, -b) for a, b in flanc[::-1]]; o = tour(P, 'gomme', n, 'x', c, lisse=50, **K)
+    x, y, z = c; rj = rj or r * .62; w = larg / 2; h = r - rj; K = dict(part=part, lod=2); e = cote; ax = lambda *_: (e, 0, 0); creux = lambda q: (0, y - q.y, z - q.z)
+    # pneu : talon, flanc à cordon de protection et anneau en relief, épaule ; bande lisse rainurée s'il n'a pas de crampons
+    flanc = [(rj, -w * .72), (rj + h * .12, -w * .94), (rj + h * .20, -w * .95), (rj + h * .46, -w * 1.03), (rj + h * .50, -w * 1.055), (rj + h * .55, -w * 1.03), (rj + h * .80, -w * .97), (r - h * .05, -w * .80), (r, -w * .64)]; dos = [(rj, -w * .72), (rj + h * .14, -w * .94), (rj + h * .5, -w * 1.03), (r - h * .08, -w * .82), (r, -w * .64)]
+    bande = [(r, -w * .40), (r - .008, -w * .38), (r - .008, -w * .31), (r, -w * .29), (r, -w * .06), (r - .008, -w * .04)] if not crampons else [(r, -w * .1)]
+    av = [(a, -q * e) for a, q in flanc + bande]; ar = [(a, q * e) for a, q in dos + bande]; P = av + ar[::-1]; o = tour(P, 'gomme', min(n, 36), 'x', c, lisse=42, **K); o['net'] = 1
     if crampons:
         for i in range(crampons):
             a = 2 * math.pi * i / crampons
-            for s in ((-.55, .3), (0, .3), (.55, .3)) if larg < .16 else ((-.72, .36), (-.24, .3), (.24, .3), (.72, .36)):
-                aa = a + (math.pi / crampons if abs(s[0]) < .5 else 0); b = boite((0, 0, 0), (larg * s[1], .02 + r * .025, 2 * math.pi * r / crampons * .52), 'gomme', b=0, part=part, lod=0); bouge(b, s[0] * w, r + .003, 0); b.data.transform(Matrix.Translation(c) @ Matrix.Rotation(aa, 4, 'X'))
-    # jante : baquet, voile, bord
-    e = cote; prof = [(rj + .012, w * .74), (rj + .012, w * .66), (rj - .012, w * .6), (rj - .03, w * .2), (rj - .03, -w * .62), (rj - .008, -w * .66), (rj + .012, -w * .74)]
-    tour([(a, b * e) for a, b in prof], jante if style != 'baton' else 'jante', max(24, n - 8), 'x', c, lisse=40, **K); f = w * .42 * e
+            for s in ((-.55, .3), (0, .3), (.55, .3)) if larg < .16 else ((-.70, .40), (-.23, .36), (.23, .36), (.70, .40)):
+                aa = a + (math.pi / crampons if abs(s[0]) < .5 else 0); t = 2 * math.pi * r / crampons * .52; hh = .02 + r * .025; q = larg * s[1] / 2; ch = t * .30 * (1 if s[0] > 0 else -1) # pavé à flancs fuyants, taillé en biais ; ceux du bord descendent sur l'épaule
+                V = [(sx * q * k, sy * hh / 2 - (.35 * hh if abs(s[0]) > .5 and sx * s[0] > 0 and sy > 0 else 0), (sz * t / 2 + ch * sx * .5) * k) for sy, k in ((-1, 1.10), (1, .88)) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                b = objet(V, [(4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], 'gomme', part=part, lod=0, lisse=20); oriente(b, lambda q: (q.x, q.y + 1, q.z)); bouge(b, s[0] * w, r + .003, 0); b.data.transform(Matrix.Translation(c) @ Matrix.Rotation(aa, 4, 'X'))
+    # jante : baquet, bord roulé, voile. Coques ouvertes : le sens des faces est donné, sinon le voile disparaît vu de dehors
+    prof = [(rj + .014, w * .71), (rj + .018, w * .745), (rj + .010, w * .765), (rj - .004, w * .70), (rj - .012, w * .6), (rj - .03, w * .2), (rj - .03, -w * .62), (rj - .008, -w * .66), (rj + .012, -w * .74)]
+    b = tour([(a, q * e) for a, q in prof], jante if style != 'baton' else 'jante', max(24, n - 8), 'x', c, lisse=40, **K); oriente(b, creux); f = w * .42 * e
+    if style != 'baton' and style != 'nu': tube([(x + f * .9, y + rj - .034, z), (x + f * 1.45, y + rj - .05, z), (x + f * 1.65, y + rj - .052, z)], .0045, 'gomme', m=6, part=part, lod=0) # valve
     if style == 'tole': # tôle emboutie : voile bombé, ajours, enjoliveur
-        v = tour([(rj - .028, f * .6), (rj * .78, f * .25), (rj * .62, f * .95), (rj * .4, f * 1.0), (rj * .34, f * .7), (0, f * .7)], jante, 36, 'x', c, lisse=40, **K)
+        v = tour([(rj - .028, f * .6), (rj * .84, f * .30), (rj * .78, f * .25), (rj * .62, f * .95), (rj * .56, f * 1.02), (rj * .4, f * 1.0), (rj * .34, f * .7), (0, f * .7)], jante, 36, 'x', c, lisse=40, **K); oriente(v, ax)
         for i in range(10): a = 2 * math.pi * i / 10; disque(rj * .075, .01, 'noir', 'x', 10, part=part, lod=0, c=(x + f * .66, y + math.cos(a) * rj * .74, z + math.sin(a) * rj * .74))
-        tour([(rj * .34, f * .95), (rj * .33, f * 1.25), (rj * .24, f * 1.55), (0, f * 1.68)], 'chrome', 24, 'x', c, lisse=40, part=part, lod=1)
+        for i in range(4): a = 2 * math.pi * (i + .5) / 4; disque(.0095, .016, 'alu', 'x', 6, part=part, lod=0, c=(x + f * 1.02 + e * .006, y + math.cos(a) * rj * .47, z + math.sin(a) * rj * .47))
+        oriente(tour([(rj * .355, f * .95), (rj * .36, f * 1.06), (rj * .33, f * 1.22), (rj * .24, f * 1.50), (rj * .22, f * 1.50), (rj * .20, f * 1.60), (0, f * 1.68)], 'chrome', 28, 'x', c, lisse=40, part=part, lod=1), ax)
     elif style == 'etoile': # alliage à branches
         disque(rj * .3, .05, jante, 'x', 20, b=.008, part=part, lod=1, c=(x + f * .75, y, z)); disque(rj * .13, .02, 'noir', 'x', 14, b=.004, part=part, lod=0, c=(x + f * .75 + e * .032, y, z))
         for i in range(5):
             for d in (-.16, .16):
                 b = boite((0, 0, 0), (.034, rj * .82, rj * .13), jante, b=.008, seg=1, part=part, lod=1); bouge(b, f * .62, rj * .55, 0); b.data.transform(Matrix.Translation(c) @ Matrix.Rotation(2 * math.pi * i / 5 + d, 4, 'X'))
         for i in range(5): a = 2 * math.pi * (i + .5) / 5; disque(.011, .02, 'chrome', 'x', 6, part=part, lod=0, c=(x + f * .75 + e * .026, y + math.cos(a) * rj * .2, z + math.sin(a) * rj * .2))
-    elif style == 'camion':
-        tour([(rj - .028, f * .2), (rj * .74, -f * .2), (rj * .6, f * .8), (rj * .42, f * .9), (rj * .4, f * 1.9), (rj * .3, f * 2.2), (0, f * 2.2)], jante, 32, 'x', c, lisse=40, **K)
-        for i in range(8): a = 2 * math.pi * i / 8; disque(.024, .05, 'alu', 'x', 6, part=part, lod=0, c=(x + f * .95, y + math.cos(a) * rj * .5, z + math.sin(a) * rj * .5)); a += .39; disque(rj * .1, .012, 'noir', 'x', 10, part=part, lod=0, c=(x + f * .35, y + math.cos(a) * rj * .72, z + math.sin(a) * rj * .72))
+    elif style == 'camion': # disque embouti, moyeu, écrous sur leurs goujons, ajours bordés
+        oriente(tour([(rj - .028, f * .2), (rj * .90, -f * .12), (rj * .74, -f * .2), (rj * .66, f * .35), (rj * .6, f * .8), (rj * .57, f * .88), (rj * .42, f * .9), (rj * .41, f * 1.0), (rj * .40, f * 1.8), (rj * .37, f * 2.0), (rj * .3, f * 2.12), (rj * .28, f * 2.05), (0, f * 2.05)], jante, 32, 'x', c, lisse=36, **K), ax)
+        for i in range(8):
+            a = 2 * math.pi * i / 8; q = (y + math.cos(a) * rj * .5, z + math.sin(a) * rj * .5); disque(.030, .012, jante, 'x', 14, b=.003, part=part, lod=0, c=(x + f * .92 + e * .004, *q)); disque(.021, .034, 'alu', 'x', 6, b=.003, part=part, lod=0, c=(x + f * .95 + e * .012, *q)); disque(.009, .058, 'alu', 'x', 7, part=part, lod=0, c=(x + f * .95 + e * .022, *q))
+            a += .39; q = (y + math.cos(a) * rj * .76, z + math.sin(a) * rj * .76); disque(rj * .1, .012, 'noir', 'x', 14, part=part, lod=0, c=(x + f * -.10, *q)); tore(rj * .102, .004, jante, 'x', 14, 4, part=part, lod=0, c=(x + f * -.10 + e * .005, *q))
+        for i in range(6): a = 2 * math.pi * i / 6; disque(.008, .010, 'alu', 'x', 6, part=part, lod=0, c=(x + f * 2.05 + e * .003, y + math.cos(a) * rj * .2, z + math.sin(a) * rj * .2))
     elif style == 'baton': # moto : moyeu, rayons croisés
         tour([(.035, -.075), (.05, -.07), (.05, -.05), (.032, -.04), (.032, .04), (.05, .05), (.05, .07), (.035, .075)], 'alu', 18, 'x', c, lisse=40, **K)
         for i in range(28): a = 2 * math.pi * i / 28; s = 1 if i % 2 else -1; q = a + (.42 if i % 4 < 2 else -.42); tube([(x + s * .055, y + .048 * math.cos(a), z + .048 * math.sin(a)), (x + s * .008, y + (rj - .02) * math.cos(q), z + (rj - .02) * math.sin(q))], .0022, 'chrome', m=3, part=part, lod=1, bouts=False)
         disque(.135, .004, 'alu', 'x', 28, part=part, lod=1, c=(x - .07, y, z)); disque(.07, .012, 'noir', 'x', 16, part=part, lod=0, c=(x - .072, y, z))
+        for i in range(16): a = 2 * math.pi * i / 16; q = .095 + .018 * (i % 2); disque(.006, .0055, 'noir', 'x', 7, part=part, lod=0, c=(x - .07, y + q * math.cos(a), z + q * math.sin(a))) # trous du disque
     if style in ('etoile', 'tole'): disque(rj * .72, .012, 'alu', 'x', 28, part=part, lod=0, c=(x - f * .3, y, z))
     return o
 
@@ -217,13 +233,13 @@ def occlusion(P, N, bvh, n=56, dist=1.3):
             else: s += min(1, h[3] / dist) ** 1.5 * .7
         A[i] = s / n
     return A
-def exporter(nom, meta, cibles=(19500, 5400, 1200), sans=('verre',)):
+def exporter(nom, meta, cibles=(28000, 5400, 1200), sans=('verre',)):
     lods = []; allV = np.concatenate([np.array([v.co for v in o.data.vertices]) for o in PIECES]); box = np.array([allV.min(0) - .001, allV.max(0) + .001]); arb = None
     for l, cible in enumerate(cibles):
-        objs = [o for o in PIECES if o['lod'] >= l]; tot = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs); k = min(1, cible / tot); copies = []
+        objs = [o for o in PIECES if o['lod'] >= l]; pese = lambda L: sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in L); tot = pese(objs); fixe = pese([o for o in objs if l == 0 and o.get('net')]); k = min(1, (cible - fixe) / max(1, tot - fixe)) if l else max(.36, min(1, (cible - fixe) / max(1, tot - fixe))); print(nom, 'lod', l, 'avant allègement', tot, 'dont nets', fixe, 'part gardée', round(k, 2)); copies = []
         for o in objs:
             c = o.copy(); c.data = o.data.copy(); bpy.context.scene.collection.objects.link(c); nt = sum(len(p.vertices) - 2 for p in o.data.polygons)
-            if k < .97 and nt > 24 and not (l == 0 and o.get('part') == VOLANT and nt < 900): m = c.modifiers.new('d', 'DECIMATE'); m.ratio = max(k * (.8 if nt > 800 else 1.25), 12 / nt); m.use_collapse_triangulate = True; _mod(c, m)
+            if k < .97 and nt > 24 and not (l == 0 and (o.get('part') == VOLANT and nt < 900 or o.get('net'))): m = c.modifiers.new('d', 'DECIMATE'); m.ratio = max(k * (.8 if nt > 800 else 1.25), 12 / nt); m.use_collapse_triangulate = True; _mod(c, m)
             copies.append(c)
         V, N, M, P, UV = triangles(copies)
         if arb is None: arb = BVHTree.FromPolygons([tuple(v) for v, m in zip(V, M) if True], [(i, i + 1, i + 2) for i in range(0, len(V), 3) if M[i] != MAT['verre']])

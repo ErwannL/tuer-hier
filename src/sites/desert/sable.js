@@ -1,0 +1,41 @@
+// Sable posé du Site 12 (haute et ultra seulement) : langues contre les murs et les objets, coulées sur les dalles, traces de roues et de pas. Purement visuel : 27 cm au plus au pied d'un mur, on y enfonce.
+import * as THREE from 'three';
+import { noise2 } from '../../world/heightmap.js'; import { rng } from '../../world/shared.js';
+import { height, profils, occupied } from './relief.js'; import { courbe } from './trace.js'; import { LANGUES, REBORDS } from './langues.js';
+
+/** Range des morceaux en cases de `pas` mètres, pour le tri par lot. f(ajoute) : ajoute(x, z, r) ouvre le morceau suivant, rend { p, a, i, o }. */
+class Cases { constructor(pas, na) { this.pas = pas; this.na = na; this.M = new Map(); }
+  case(x, z) { const c = Math.floor(x / this.pas) + ',' + Math.floor(z / this.pas); let q = this.M.get(c); if (!q) this.M.set(c, q = { p: [], a: [], i: [] }); return q; }
+  geo(nom) { const P = [], A = [], I = [], cas = { n: 0, c: [], d: [], e: [0], s: [], f: [] }; for (const q of this.M.values()) { const o = P.length / 3; let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let v = 0; v < q.p.length; v++) { P.push(q.p[v]); lo[v % 3] = Math.min(lo[v % 3], q.p[v]); hi[v % 3] = Math.max(hi[v % 3], q.p[v]); } for (const v of q.a) A.push(v); cas.d.push(I.length); for (const v of q.i) I.push(v + o); cas.c.push((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2); cas.s.push(1e6); cas.f.push(I.length); cas.e.push(++cas.n); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute(nom, new THREE.Float32BufferAttribute(A, this.na)); g.setIndex(I); g.computeVertexNormals(); return { g, cas }; } }
+
+/** Langues : le profil d'un tas poussé contre un mur, longueur et bord irréguliers. */
+export function langues() {
+  const C = new Cases(48, 1); const grille = (q, nu, nv, f) => { const o = q.p.length / 3; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const [x, y, z, a] = f(i / nu * 2 - 1, j / nv); q.p.push(x, y, z); q.a.push(a); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = o + j * (nu + 1) + i; q.i.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1); } };
+  for (const [x, z, a, L, W, h, y] of LANGUES) { const t = a * Math.PI / 180, nx = Math.sin(t), nz = -Math.cos(t), nu = Math.max(6, Math.min(16, Math.round(L * 1.5))), dy = y - height(x + nx * .5, z + nz * .5), dalle = dy > .02;
+    grille(C.case(x, z), nu, 5, (u, v) => { const g = noise2((x + u * L / 2) * .7, z * .7 + a), r = (1 - .4 * u * u) * (1 + .45 * g), d = v * W * r - .12, X = x - nz * u * L / 2 + nx * d, Z = z + nx * u * L / 2 + nz * d, k = Math.max(0, 1 - u * u * (1.05 + .2 * g)) ** .8 * (1 - v) ** 1.6 * (.85 + .4 * g); return [X, (dalle ? y : height(X, Z)) + h * k - .035 * (1 - Math.min(1, k * (dalle ? 25 : 6))), Z, dalle ? k : Math.max(k, .3)]; }); }
+  for (const [x, z, a, L, W, h, y] of REBORDS) { const t = a * Math.PI / 180, nx = Math.sin(t), nz = -Math.cos(t), nu = Math.max(8, Math.round(L * 2)), nv = 8, D = 1.1; /* v : du bout de la coulée, sur la dalle, au sol nu */
+    grille(C.case(x, z), nu, nv, (u, v) => { const X0 = x - nz * u * L / 2, Z0 = z + nx * u * L / 2, w = W * Math.max(.06, 1 - u * u) * (.55 + .9 * Math.max(0, noise2(X0 * .8, Z0 * .8 + 3) + .35)), d = v < .625 ? -w * (1 - v / .625) : D * (v - .625) / .375, X = X0 + nx * d, Z = Z0 + nz * d, e = d < 0 ? 1 + d / w : 1 - d / D, k = Math.max(0, 1 - u ** 4) * Math.min(1, e * 1.4) ** .9, base = d <= 0 ? y : y + (height(X, Z) - y) * Math.min(1, d / D * 1.15); return [X, base + h * k * (.8 + .5 * noise2(X * 1.7, Z * 1.7)) - .02 * (1 - Math.min(1, k * 25)), Z, d < 0 ? k : Math.max(k, .3)]; }); }
+  return C.geo('aO');
+}
+
+/** Traces : [genre (0 quatre roues, 1 deux roues, 2 pas, 3 camion), points]. */
+const R0 = { 0: 2.3, 1: .7, 2: .7, 3: 3 }, TR = [
+  [0, [[4.6, -321], [6, -300], [16.5, -286], [19, -262], [18, -236], [17.4, -205]]], [3, [[-17, -330], [-19, -300], [-18, -262], [-17.4, -226]]], [2, [[2, -331], [6, -334], [15.6, -334], [22, -325], [27, -309]]], [2, [[-21, -306], [-17, -312], [-14, -322]]],
+  [1, [[-239, -124], [-225, -99], [-206, -98], [-180, -104], [-160, -109]]], [2, [[-246, -131], [-243, -126.5], [-236, -124], [-226, -118], [-219, -107], [-208, -101]]], [2, [[-240, -133], [-232, -139], [-222, -138], [-214, -128]]], [0, [[-262, -150], [-248, -112], [-222, -94], [-190, -92], [-162, -108]]], [3, [[-168, -138], [-196, -146], [-232, -152], [-262, -144]]],
+  [1, [[-180, 187], [-168, 182], [-150, 176], [-134, 172], [-118, 155], [-108, 138], [-106, 118], [-104, 100], [-88, 74]]], [2, [[-187, 190], [-182, 189.5], [-176, 186.5], [-166, 184.5], [-156, 178], [-146, 172], [-134, 168], [-124, 158]]], [2, [[-191, 186], [-187, 193], [-188, 198]]], [2, [[-104, 134], [-107, 122], [-107, 108], [-104, 96]]], [0, [[-240, 178], [-214, 186], [-196, 190], [-186, 193]]],
+  [0, [[250, 124.5], [243, 103], [222, 104], [205, 101], [196, 98]]], [2, [[254, 131.4], [249, 129], [243, 124], [236, 111], [226, 106.5], [212, 104]]], [0, [[262, 128], [252, 118], [240, 108], [216, 99], [190, 98]]], [3, [[221, 131], [226, 120], [226, 106], [212, 98]]],
+  [0, [[166, -250], [171, -240], [168, -226], [156, -213], [150, -211]]], [2, [[152, -221], [150, -217], [146, -215], [142, -216]]], [2, [[153, -223], [158, -217], [166, -216], [172, -222]]], [0, [[190, -62], [180, -60], [160, -58]]],
+  [2, [[-52, 284], [-50, 272], [-46, 258], [-40, 240]]], [3, [[-40, 283], [-28, 270], [-12, 250], [0, 238], [18, 222], [36, 208]]], [0, [[-46, 276], [-30, 262], [-10, 244], [8, 230]]], [3, [[-92, 300], [-88, 284], [-74, 274], [-52, 274], [-26, 280]]],
+  [3, [[84, 311], [90, 322], [82, 336]]], [2, [[74, 302], [72, 296], [70, 289], [63, 280], [59, 268]]], [2, [[76, 302], [83, 298], [88, 292], [84, 284], [78, 285]]], [0, [[98, 296], [88, 290], [80, 274], [72, 258], [60, 246]]],
+  [0, [[36, -128], [50, -136], [56, -146], [70, -158]]], [2, [[40, -140], [36, -134], [28, -128], [18, -128]]], [1, [[22, -120], [28, -133], [30, -146], [27, -160], [18, -170]]], [0, [[64, -106], [40, -112], [18, -100], [14, -80], [12, -56]]],
+  [1, [[47, 184], [52, 178], [58, 192], [54, 212]]], [0, [[196, -20], [186, 4], [168, 14], [140, 12], [112, 4], [92, -8]]], [2, [[60, 20], [80, 14], [96, 4], [110, -8]]], [0, [[-54, -30], [-60, -8], [-56, 20], [-52, 40]]], [2, [[-46, 8], [-54, 14], [-60, 28], [-58, 46]]],
+];
+export function traces() {
+  const C = new Cases(56, 4), r = rng(612), bande = (genre, L, dx = 0, w = R0[genre]) => { let l = 0, a = null, o = 0, n = 0, cle = null, q = null; const X = [-1, -.5, 0, .5, 1]; for (let i = 0; i < L.length; i++) { const p = L[i], b = L[Math.min(L.length - 1, i + 1)], m = L[Math.max(0, i - 1)], tx = b[0] - m[0], tz = b[1] - m[1], k = 1 / (Math.hypot(tx, tz) || 1); if (i) l += Math.hypot(p[0] - m[0], p[1] - m[1]); let t = Math.atan2(tx, tz); if (a !== null) { while (t - a > Math.PI) t -= 2 * Math.PI; while (t - a < -Math.PI) t += 2 * Math.PI; } a = t;
+    const cx = p[0] - tz * k * dx, cz = p[1] + tx * k * dx, ligne = () => { for (const u of X) { const x = cx - tz * k * u * w / 2, z = cz + tx * k * u * w / 2; q.p.push(x, height(x, z) + .022, z); q.a.push(u * w / 2, l, a, genre); } return q.p.length / 3 - 5; };
+    if (i % 24 === 0) { const s = q ? ligne() : 0; if (q) for (let j = 0; j < 4; j++) q.i.push(o + j, o + j + 1, s + j, o + j + 1, s + j + 1, s + j); q = C.case(cx, cz); o = ligne(); continue; } const s = ligne(); if (!occupied(cx, cz, .4) || Math.hypot(cx, cz) < 46) for (let j = 0; j < 4; j++) q.i.push(o + j, o + j + 1, s + j, o + j + 1, s + j + 1, s + j); o = s; } }; /* rien sous les murs ni les sacs */
+  for (const [genre, P] of TR) bande(genre, courbe(P, genre === 2 ? .7 : 1.1));
+  /* pistes de terre : des passages répétés, à peine décalés */ const pr = profils(); for (const [id, l] of [['relais', [-.3, .5]], ['ouest', [.2, -.6]], ['lacet', [-.9, .4]], ['canyon', [0]]]) for (const d of l) { const L = pr[id].filter(p => !p[3]).map(p => [p[0], p[1]]); if (L.length > 3) bande(r() < .3 ? 3 : 0, courbe(L.filter((_, i) => i % 3 === 0 || i === L.length - 1), 1.1), d); }
+  return C.geo('aR');
+}

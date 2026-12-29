@@ -3,7 +3,7 @@ import { SPAWNS, erasPretes } from '../world/layout.js';
 import { Recorder } from './recorder.js'; import { gestes, fantomeDe } from './rejeu.js'; import { ECART } from '../net/causality.js'; import { chargeNav } from '../nav/index.js';
 
 export function createMulti(ctx, game, k) {
-  const ERAS = erasPretes(), { events: ev, clock, player, actors, ui, post } = ctx, net = ctx.net, S = game.state, hud = ui.hud; const remotes = new Map(); let count = -1, done = false, parti = false, stun = 0, era = 0, loading = false;
+  const ERAS = erasPretes(), { events: ev, clock, player, actors, ui, post } = ctx, net = ctx.net, S = game.state, hud = ui.hud; const remotes = new Map(); let count = -1, done = false, parti = false, stun = 0, era = 0, loading = false, suite = Promise.resolve(), tour = 0, pourquoi = '';
   /** Un fantôme neuf pour cette ligne, sur son enregistrement. */
   function naitre(g) { actors.remove(g.actor); g.actor = actors.addGhost(g.rec, { color: g.color, label: g.label, owner: g.owner }); g.actor.netId = g.id; g.alive = true; g.struck = false; g.traj = null; }
   /**
@@ -27,9 +27,11 @@ export function createMulti(ctx, game, k) {
   }
   const active = () => S.mode === 'multi';
   function enter() { S.mode = 'multi'; S.finale = false; S.ghosts = []; actors.reset(); S.players = net.players; }
+  /** Le joueur a pu quitter l'écran pendant que le salon répondait : on raccroche au lieu de lui prendre son menu ou sa course. */
+  async function ouvrir(f) { const la = ui.current, r = await f(); if (!r.ok) return r; if (ui.current !== la || S.mode && !active()) { net.leave(); return { ok: false, why: 'Annulé.' }; } enter(); return r; }
   const api = {
-    async create(name) { const r = await net.create({ name }); if (r.ok) enter(); return r; },
-    async join(code, name) { const r = await net.join({ code, name }); if (r.ok) enter(); return r; },
+    create: name => ouvrir(() => net.create({ name })),
+    join: (code, name) => ouvrir(() => net.join({ code, name })),
     ready: b => net.setReady(b),
     start() { return net.startMatch({ era: ERAS[era++ % ERAS.length], rounds: 5 }); },
     leave() { if (!active()) return; net.leave(); out(); },
@@ -48,17 +50,24 @@ export function createMulti(ctx, game, k) {
       if (net.phase === 'run' || net.phase === 'count') net.sendState({ pos: player.pos, yaw: player.yaw, pitch: player.pitch, flags: player.flags, health: player.health, veh: ctx.vehicles.current });
     },
   };
-  function out() { remotes.clear(); stun = 0; S.players = []; }
+  function out() { remotes.clear(); stun = 0; post.state.glitch = 0; S.players = []; tour++; }
+  /** La manche est finie, l'écran passe à autre chose : ni engin, ni trace, ni consigne derrière. */
+  function vide() { stun = 0; post.state.glitch = 0; clock.running = false; player.enabled = false; game.paradoxe.fin(); ctx.vehicles.reset(); actors.reset(); remotes.clear(); S.ghosts = []; hud.objective(null); hud.subtitle(null, ''); hud.show(false); }
+  function ami(p) { if (p.me || p.spectator || !p.online || remotes.has(p.id)) return; const r = actors.addRemote(p.id, { name: p.name, color: p.color }); r.netId = p.id; remotes.set(p.id, r); }
   net.on('load', async ({ era: e, spawn, ghosts }) => {
-    if (!active()) return; k.bump(); done = parti = false; count = -1; remotes.clear(); hud.show(false); loading = true; try { await Promise.all([game.loadEra(e), chargeNav(e).catch(x => console.warn('[salon] trajets violets absents :', x))]); } finally { loading = false; } if (!active()) return;
+    if (!active()) return; k.bump(); done = parti = false; count = -1; remotes.clear(); hud.show(false); loading = true; const n = ++tour;
+    // deux manches lancées coup sur coup : l'une charge après l'autre, et seule la dernière est montée
+    const mien = suite = suite.catch(() => {}).then(() => n === tour ? Promise.all([game.loadEra(e), chargeNav(e).catch(x => console.warn('[salon] trajets violets absents :', x))]) : null); try { await mien; } finally { if (n === tour) loading = false; }
+    if (!active()) { loading = false; if (!S.mode && !ui.current) ui.show('multi', { why: pourquoi }); return; } if (n !== tour) { if (net.phase === 'lobby' && !ui.current) ui.show('lobby'); return; } // salon perdu pendant le chargement : l'écran de chargement s'est refermé, on rend un menu
     game.stage({ era: e, spawn, guards: .25, ghosts: ghosts.map(g => ({ rec: g.rec, label: g.label, color: g.color, owner: g.ownerId, id: g.id })) });
     for (const [i, g] of S.ghosts.entries()) { g.rec = ghosts[i].rec; g.owner = ghosts[i].ownerId; }
-    for (const p of net.players) if (!p.me && !p.spectator && p.online) { const r = actors.addRemote(p.id, { name: p.name, color: p.color }); r.netId = p.id; remotes.set(p.id, r); }
+    for (const p of net.players) ami(p);
     ui.hide(); k.setCam(null); player.lock(); player.lookEnabled = true; hud.show(true); hud.objective(SPAWNS[spawn].name, `Manche ${net.round} sur ${net.rounds}`); game.setPhase('countdown'); net.loaded(); if (net.phase === 'run') go(); // chargement plus long que le compte à rebours : le départ a déjà sonné
   });
   function go() { if (!active() || loading || net.me?.spectator) return; ev.emit('countdown', { n: 0 }); parti = true; k.newRecorder(new Recorder({ name: net.name, spawn: net.spawn, era: net.era })); clock.running = true; player.enabled = !ui.current; game.setPhase('run'); }
   net.on('go', go);
   net.on('state', ({ id, s }) => { const r = remotes.get(id); if (r) r.push(s); });
+  net.on('back', ({ player: p }) => { if (active() && !loading && /countdown|run/.test(S.phase)) ami(p); }); // absent au départ, revenu en pleine manche
   net.on('left', ({ player: { id } }) => { const r = remotes.get(id); if (r) { actors.remove(r); remotes.delete(id); } });
   net.on('ghostDead', ({ ghost }) => { const g = k.ghostRow(ghost?.id ?? ghost); if (g?.alive && g.actor.alive) g.actor.die({ by: 'remote', part: 'body' }); });
   net.on('desync', ({ me, ms }) => { if (!me) return; stun = ms / 1000; player.enabled = false; hud.toast('Désynchronisé'); });
@@ -68,9 +77,9 @@ export function createMulti(ctx, game, k) {
   net.on('rejected', ({ why }) => { console.warn('[salon] parcours refusé :', why); if (active()) hud.toast('Ton parcours n’a pas pu être validé', 4000); });
   net.on('deadline', () => { if (!done) hud.toast('Le premier est arrivé : 20 s pour finir', 4000); });
   net.on('result', ({ ranking, last }) => { if (!active()) return; k.endRun(); game.setPhase('won'); const me = net.me; if (me?.gain) hud.toast(`${me.place}e, +${me.gain} pts`, 4000); (ranking ?? []).slice(0, 4).forEach((p, i) => hud.killfeed(`${i + 1}. ${p.name}, ${p.score} pts`)); if (last) hud.toast('Dernière manche terminée', 3000); });
-  net.on('podium', ({ ranking }) => { if (!active()) return; hud.show(false); player.unlock(); actors.reset(); game.orbit(); game.setPhase('menu'); ui.show('podium', { ranking }); });
-  net.on('phase', () => { if (active() && net.phase === 'lobby' && ui.current !== 'lobby') { game.orbit(); ui.show('lobby'); } });
-  net.on('error', ({ why }) => { if (!active()) return; out(); S.mode = null; k.bump(); player.enabled = false; player.unlock(); hud.show(false); actors.reset(); game.orbit(); game.setPhase('menu'); ui.show('multi', { why }); });
+  net.on('podium', ({ ranking }) => { if (!active()) return; k.bump(); vide(); player.unlock(); game.orbit(); game.setPhase('menu'); ui.show('podium', { ranking }); });
+  net.on('phase', () => { if (active() && net.phase === 'lobby' && ui.current !== 'lobby') { k.bump(); vide(); player.unlock(); game.orbit(); game.setPhase('menu'); ui.show('lobby'); } });
+  net.on('error', ({ why }) => { if (!active()) return; pourquoi = why; const charge = loading; game.quit(); if (!charge) ui.show('multi', { why }); }); // même rangement que « Quitter »
   ev.on('remoteHit', ({ actor, point }) => { if (active()) net.hitPlayer(actor.netId, point); });
   ev.on('targetKilled', e => { if (!active() || S.phase !== 'run' || done || e.by !== 'player') return; done = true; const t = net.raceTime(); net.sendRecording(k.getRecorder().finish(t)); hud.toast('Cible abattue. On attend les autres.', 5000); player.enabled = false; });
   return api;

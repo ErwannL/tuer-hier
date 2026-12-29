@@ -16,11 +16,11 @@ function textures(ctx) {
  * nrm 0 polymère, 1 cuir (paume) et toile (dos de la main), 2 toile ; glow : lumière propre ; charge : cette lumière suit la charge du rail ; paint : reçoit la finition choisie ; heat : bobine.
  */
 const PAL = {
-  anodise: { color: 0x17181a, rough: .46, metal: .55, wear: .8, scratch: .3, bare: 0x7e8184, bareRough: .32, nScale: .16, nTile: 150, grime: .22, paint: 1 },
-  ardoise: { color: 0x26292d, rough: .43, metal: .5, wear: .8, scratch: .3, bare: 0x84878a, bareRough: .32, nScale: .15, nTile: 150, grime: .22, paint: 2 },
+  anodise: { color: 0x191a1c, rough: .40, metal: .3, wear: .8, scratch: .3, bare: 0x7e8184, bareRough: .32, nScale: .16, nTile: 150, grime: .22, paint: 1 },
+  ardoise: { color: 0x26292d, rough: .38, metal: .35, wear: .8, scratch: .3, bare: 0x84878a, bareRough: .32, nScale: .15, nTile: 150, grime: .22, paint: 2 },
   sable: { color: 0x6b5a40, rough: .7, metal: 0, wear: .6, scratch: .3, bare: 0x8c7a5c, bareRough: .5, bareMetal: 0, nScale: .42, nTile: 60, grime: .35, paint: 3 },
   acier: { color: 0x74777a, rough: .27, metal: 1, wear: .7, scratch: .6, bare: 0xd2d2cf, nScale: .07, nTile: 90, brosse: 1 },
-  noirci: { color: 0x141517, rough: .36, metal: .85, wear: .8, scratch: .3, bare: 0x7a7d7f, bareRough: .30, nScale: .10, nTile: 120, grime: .25, brosse: .5 },
+  noirci: { color: 0x26282b, rough: .33, metal: .6, wear: .8, scratch: .3, bare: 0x7a7d7f, bareRough: .30, nScale: .10, nTile: 120, grime: .25, brosse: .5 },
   polymere: { color: 0x1a1b1c, rough: .66, wear: .45, scratch: .15, bare: 0x3a3b3c, bareRough: .45, bareMetal: 0, nScale: .8, nTile: 32 },
   gomme: { color: 0x151617, rough: .86, wear: .3, bare: 0x2b2b2b, bareRough: .8, bareMetal: 0, nScale: .35, nTile: 26 },
   laiton: { color: 0xc4923f, rough: .28, metal: 1, wear: .5, scratch: .4, bare: 0xe8c47c, nScale: .05 },
@@ -38,7 +38,7 @@ const PAL = {
   plasma: { color: 0xff9440, rough: .3, glow: 1.25, charge: 1, grime: 0, nScale: 0 }, // accumulateur du rail : s'éteint au tir, se recharge
   filet: { color: 0x6fcbe8, rough: .3, glow: .55, grime: 0, nScale: 0 },
 };
-const NOMS = Object.keys(PAL), LENT = NOMS.indexOf('lentille'), RANG = 6, SANS_AO = 64;
+const NOMS = Object.keys(PAL), LENT = NOMS.indexOf('lentille'), MANCHE = NOMS.indexOf('manche'), RANG = 6, SANS_AO = 64;
 /** Clés de matière seules (hors navigateur : cuisson de l'occlusion). */
 export function matKeys() { const k = {}; NOMS.forEach((n, i) => { k[n] = { nom: n, mi: i, emissive: new THREE.Color(0), emissiveIntensity: 0 }; }); k.verre = { transparent: true }; k.marques = { transparent: true, uv: true }; return k; }
 
@@ -52,7 +52,7 @@ function table(out, patch = {}) {
 }
 
 const GLSL_TETE = `#include <common>
-uniform sampler2D tGrain, tPoly, tCuir, tToile; uniform highp sampler3D tAO; uniform vec4 uPal[${NOMS.length * RANG}]; uniform vec4 uF0, uF1, uF2, uF3; uniform vec3 uAOa, uAOb; uniform float uHeat;
+uniform sampler2D tGrain, tPoly, tCuir, tToile; uniform highp sampler3D tAO; uniform vec4 uPal[${NOMS.length * RANG}]; uniform vec4 uF0, uF1, uF2, uF3; uniform vec3 uAOa, uAOb; uniform float uHeat, uFin;
 varying vec3 vOP; varying vec3 vON; varying vec3 vWo; flat varying float vMi;
 #ifndef USE_NORMALMAP_OBJECTSPACE
 uniform mat3 normalMatrix;
@@ -82,6 +82,9 @@ float big = texture2D(tGrain, tp.zy * .23 + tp.x * .1).b; vec2 fp = bw.x > .5 ? 
 if (gLay == 1.) { // gant : panneau de cuir et panneau de toile, bord net et surpiqûre
   float z = vWo.z - .5, w = max(fwidth(z), 1e-4), dos = smoothstep(-w, w, z); diffuseColor.rgb = mix(diffuseColor.rgb, mB.rgb, dos); gSeam = exp(-z * z / .0016); gPli = casse(vOP * 1000.) * (.25 + 1.0 * vWo.x) * (1. - dos * .5); float fil = exp(-pow((abs(z) - .085) / .014, 2.)) * step(.36, fract((vOP.x + vOP.y * .6 + vOP.z) * 360.)); diffuseColor.rgb = mix(diffuseColor.rgb * (1. - gSeam * .6), vec3(.20, .185, .15), fil * .5); diffuseColor.rgb *= (1. + (gG.r - .5) * .3) * (1. - .35 * min(1., gPli)); gLay = dos > .5 ? 2. : 1.; }
 else diffuseColor.rgb = mix(diffuseColor.rgb, mB.rgb, vWo.z);
+if (uFin > .5 && mr == ${MANCHE * RANG}) { // manche : toile froissée entre les grands plis, deux coutures rabattues dans la longueur, trame qui accroche la poussière
+  vec3 q = vOP * 1000.; float x = q.x + (br(q * .05) - .5) * 4., b = exp(-x * x / 1.1), fil = exp(-pow((abs(x) - 3.2) / .5, 2.)) * step(.34, fract(q.z * .34)), l = clamp(1.5 - length(fwidth(q)) * 1.2, 0., 1.);
+  float c = casse(q * vec3(.7, .7, 1.7)); gPli = c * .6 * smoothstep(.40, .70, br(q * .045 + 7.)) + b * 2.4 - fil * .9; diffuseColor.rgb *= (1. - .42 * b - .05 * c) * (1. + (gG.r - .5) * .55 + (br(q * .06 + 4.) - .5) * .30); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.15, .15, .115), fil * .55 * l); }
 if (mF.y > .5 && uF0.x > .5) finition(fp, diffuseColor.rgb, mF.y);
 // arêtes : un poli discret partout, le métal nu par éclats là où ça frotte ; rayures fines
 float us = gLay > .5 && vWo.z > 0. ? 0. : gLay > .5 ? vWo.x * .5 : vWo.x, zone = smoothstep(.40, .72, big * .8 + gG.b * .3), gfin = texture2D(tGrain, (bw.x > .5 ? tp.zy : bw.y > .5 ? tp.xz : tp.xy) * 3.3 + .17).r, tissu = step(.5, gLay);
@@ -111,7 +114,7 @@ function uber(ctx, U) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 { vec3 q = vOP * mE.y, dx = dFdx(q), dy = dFdy(q); vec3 a = nTap(q.zy, dx.zy, dy.zy), b = nTap(q.xz, dx.xz, dy.xz), c = nTap(q.xy, dx.xy, dy.xy); float k = mD.w * (1. - gW * .8);
 vec3 o = normalize(vec3(a.xy * k + oN.zy, oN.x).zyx * bw.x + vec3(b.xy * k + oN.xz, oN.y).xzy * bw.y + vec3(c.xy * k + oN.xy, oN.z) * bw.z); normal = normalize(normalMatrix * o);
-if (gSeam + gPli > .02) { float h = -gSeam * .0005 - gPli * .0007; vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); } }`)
+if (gSeam + gPli > .02) { float loin = clamp(1.4 - length(fwidth(vOP)) * 1400., .25, 1.), h = -gSeam * .0005 - gPli * .00045 * loin; /* pli plus fin que l'image : il s'efface au lieu de grésiller sous l'éclair du tir */ vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); normal = normalize(abs(det) * normal - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2)); } }`)
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= gAO * gAO; reflectedLight.directSpecular *= mix(.4, 1., gAO);\nif (gLay > 1.5) { float fd = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.); reflectedLight.indirectDiffuse *= 1. + fd * .5; reflectedLight.directDiffuse *= 1. + fd * .4; reflectedLight.directSpecular *= .4; reflectedLight.indirectSpecular *= .5; }\n{ float l = dot(reflectedLight.indirectDiffuse, vec3(.2126, .7152, .0722)); reflectedLight.indirectDiffuse = mix(vec3(l), reflectedLight.indirectDiffuse, .6); l = dot(reflectedLight.indirectSpecular, vec3(.2126, .7152, .0722)); reflectedLight.indirectSpecular = mix(vec3(l), reflectedLight.indirectSpecular, .65); }');
   };
   m.customProgramCacheKey = () => 'arme2'; m.userData.uniforms = u; return m;
@@ -120,7 +123,7 @@ const VIDE = new THREE.Data3DTexture(new Uint8Array([255]), 1, 1, 1); VIDE.forma
 
 /** Matières des armes et des bras. k.arme(nom) : matériau d'une arme, avec son volume d'occlusion ; k.finition(skin) : change la peinture. */
 export function createMats(ctx) {
-  const k = matKeys(), vec = () => ({ value: new THREE.Vector4() }), U = { uPal: { value: NOMS.flatMap(() => Array.from({ length: RANG }, () => new THREE.Vector4())) }, uF0: vec(), uF1: vec(), uF2: vec(), uF3: vec(), uHeat: { value: 0 } };
+  const k = matKeys(), vec = () => ({ value: new THREE.Vector4() }), U = { uPal: { value: NOMS.flatMap(() => Array.from({ length: RANG }, () => new THREE.Vector4())) }, uF0: vec(), uF1: vec(), uF2: vec(), uF3: vec(), uHeat: { value: 0 }, uFin: { value: 1 } }; k.fin = q => { U.uFin.value = q === 'low' || q === 'medium' ? 0 : 1; }; k.fin(ctx.settings?.quality);
   table(U.uPal.value); const par = {};
   k.arme = nom => par[nom ?? ''] ??= uber(ctx, U); k.bras = k.arme('');
   /** La chaleur des bobines vient de cuivre.emissiveIntensity, réglée par viewmodel.js. */

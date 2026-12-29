@@ -6,7 +6,7 @@ const loin = (c, n) => c.D > n, abattre = 'Tue la cible', coupes = c => c.relais
 export const ETAPES = {
   simple: { L: ['Rejoins la cible : suis le repère rouge', abattre], i: c => +!loin(c, 30) },
   libre: { L: ['Rejoins la cible : suis le repère rouge', 'Tue-la avant toutes tes traces'], i: c => +!loin(c, 30) },
-  finale: { L: ['Rejoins la cible sur la terrasse : suis le repère rouge', 'Approche-toi encore : la cible a quelque chose à te montrer', 'Tire, ou maintiens X (B à la manette) pour poser ton arme'], i: c => c.fin === 'nu' ? 2 : +!loin(c, 14) },
+  finale: { L: ['Rejoins la cible sur la terrasse : suis le repère rouge', 'Approche-toi encore : la cible a quelque chose à te montrer', 'Tire, ou maintiens {poser} pour poser ton arme'], i: c => c.fin === 'nu' ? 2 : +!loin(c, 14) },
   premier: { L: ['Rejoins la cible dans la cour, au pied de la tour', 'Avance jusqu’à elle'], i: c => +!loin(c, 22) },
   alarme: { L: ['Tue la cible. Un garde te voit ? Abats-le avant l’alarme', court], suite: false, i: c => +(c.E.tA != null) },
   effondrement: { L: ['Tire sur les vannes : chacune te rend 12 secondes', 'Tue la cible avant l’effondrement'], suite: false, i: c => +!loin(c, 40) },

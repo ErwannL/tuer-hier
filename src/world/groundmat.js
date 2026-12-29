@@ -160,7 +160,7 @@ const PARS = /* glsl */`
         if ( w4 > 0.0 ) { float s2 = 0.55 + ( N.y - 0.58 ) * 1.35 + ( fh - 0.5 ) * 0.62 + ( cou - 0.5 ) * 0.95 + vire * 0.34 + ( sn - 1.0 ) * 0.42; w = mix( w, smoothstep( 0.50, 0.565, s2 ), w4 ); sMir *= 1.0 - w; } // bord net : la neige tient sur les vires, la roche perce
       #endif
       #ifdef TERRAIN
-        w *= 1.0 - 0.35 * path * smoothstep( 0.45, 0.7, n2.g ); w *= 1.0 - smoothstep( 0.9, 0.2, p.y ) * step( 150.0, p.z );
+        w *= 1.0 - 0.35 * path * smoothstep( 0.45, 0.7, n2.g ); w *= 1.0 - smoothstep( 0.9, 0.2, p.y ) * step( 150.0, p.z ) * ( 1.0 - uSnow );
       #endif
       S s = tap2( 4.0, p.xz, gx.xz, gy.xz, 0.21, k );
       vec3 sc3 = mix( vec3( 0.66, 0.72, 0.80 ), vec3( 0.88, 0.9, 0.93 ), smoothstep( 0.2, 0.7, n2.r * 0.6 + n1.g * 0.4 ) );

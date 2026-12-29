@@ -1,5 +1,5 @@
 // Matières naturelles du Site 12 : sable ridé, croûte craquelée, cailloutis, grès lité, chaussée brûlée. Un seul nuancier pour le relief, les parois, les blocs et les routes.
-// kind : 'terrain' (normales lues dans near/far-desert.webp), 'paroi' (maillage des falaises, occlusion par sommet), 'bloc' (rochers instanciés), 'route' (rubans).
+// kind : 'terrain' (normales lues dans near/far-desert.webp), 'tas' (congères et langues de sable, normales du maillage), 'trace' (roues et pas : le même sol, creusé), 'paroi' (maillage des falaises, occlusion par sommet), 'bloc' (rochers instanciés), 'route' (rubans).
 import * as THREE from 'three';
 import { U, GLSL_MICRO } from '../../world/shared.js'; import { GLSL_GRAIN } from '../../world/groundmat.js'; import { pixels } from '../../core/ressources.js'; import { souffle } from '../../core/souffle.js'; import { rng } from '../../world/shared.js';
 
@@ -33,10 +33,10 @@ const PARS = /* glsl */`
     uniform sampler2D uMask;
   #endif
   varying vec3 vWp;
-  #ifdef PAROI
+  #if defined( PAROI ) || defined( TAS )
     varying float vO;
   #endif
-  #ifdef ROUTE
+  #if defined( ROUTE ) || defined( TRACE )
     varying vec4 vR;
   #endif
   float sRough, sAO, sChaud = 0.0; vec3 sN; vec3 gx, gy;
@@ -47,6 +47,15 @@ const PARS = /* glsl */`
   S sol2( float l, vec2 p, vec2 dx, vec2 dy, float sc, float k ) { const mat2 R = mat2( 0.8, 0.6, -0.6, 0.8 ); S a = tap( l, p * sc, dx * sc, dy * sc ), b = tap( l, R * p * sc * 0.41 + 0.31, R * dx * sc * 0.41, R * dy * sc * 0.41 ); vec2 q = b.n.xz; b.n.xz = vec2( 0.8 * q.x + 0.6 * q.y, -0.6 * q.x + 0.8 * q.y ); return mixS( a, b, k ); }
   /** Sable : les rides restent en travers du vent (vent d'ouest). */
   S sable( vec2 p, vec2 dx, vec2 dy, float k, float dist ) { p += 0.9 * vec2( sin( p.y * 0.07 + p.x * 0.031 ), 0.0 ); float s1 = 0.40, s2 = 0.115; S a = tap( 0.0, p.yx * s1, dx.yx * s1, dy.yx * s1 ), b = tap( 0.0, p.yx * s2 + 0.37, dx.yx * s2, dy.yx * s2 ); a.n.xz = a.n.zx; b.n.xz = b.n.zx; S r = mixS( a, b, 0.45 ); r.n = a.n * 0.75 * mix( 1.0, 0.45, k ) + b.n * 0.85; return r; }
+  #ifdef TRACE
+  /** Creux des traces (m, négatif dans le creux). p : écart à l'axe, abscisse ; genre 0 : quatre roues, 1 : deux roues, 2 : pas, 3 : camion. */
+  float pas1( vec2 q ) { float a = length( ( q - vec2( 0.0, 0.048 ) ) / vec2( 0.056, 0.112 ) ), b = length( ( q + vec2( 0.0, 0.088 ) ) / vec2( 0.043, 0.066 ) ); float m = min( a, b ); return - 0.019 * ( 1.0 - smoothstep( 0.25, 1.15, m ) ) + 0.0022 * exp( - pow( ( m - 1.35 ) / 0.30, 2.0 ) ); }
+  float creux( vec2 q, float g, float sculpte ) {
+    if ( g > 1.5 && g < 2.5 ) { float c = floor( q.y / 0.74 ), s = mod( c, 2.0 ) * 2.0 - 1.0, h = fract( sin( c * 12.9 ) * 43758.5 ), a = s * ( 0.10 + 0.14 * h ); vec2 l = vec2( q.x - s * 0.115 - ( h - 0.5 ) * 0.05, ( fract( q.y / 0.74 ) - 0.5 ) * 0.74 - ( h - 0.5 ) * 0.10 ); l = vec2( l.x * cos( a ) - l.y * sin( a ), l.x * sin( a ) + l.y * cos( a ) ); return pas1( l ); }
+    float e = g < 0.5 ? 0.76 : 0.92, w = g < 0.5 ? 0.115 : g < 1.5 ? 0.055 : 0.21, d = g > 0.5 && g < 1.5 ? q.x + 0.07 * sin( q.y * 0.9 ) : abs( q.x ) - e; float a = abs( d ), c = - ( g > 2.5 ? 0.050 : 0.034 ) * ( 1.0 - smoothstep( w * 0.72, w * 1.15, a ) ) + 0.014 * exp( - pow( ( a - w * 1.42 ) / ( w * 0.30 ), 2.0 ) );
+    if ( sculpte > 0.01 && a < w ) c += sculpte * 0.0055 * smoothstep( -0.25, 0.25, sin( ( q.y + a * 0.9 ) * 6.2832 / ( g > 2.5 ? 0.17 : 0.105 ) ) ); return c;
+  }
+  #endif
   /** Grès lité, projeté selon les trois axes. */
   void gres( vec3 p, vec3 N, float dist, out vec3 col, out vec3 dn, out float rr, out float cav ) {
     vec4 n1 = texture2D( uNoise, p.xz * 0.0071 + p.y * 0.003 ), n2 = texture2D( uNoise, p.xz * 0.043 + p.y * 0.031 );
@@ -64,6 +73,10 @@ const PARS = /* glsl */`
     float joint = 0.0; { vec2 q = ( abs( N.x ) > abs( N.z ) ? p.zy : p.xy ) + ( n2.rg - 0.5 ) * 2.6; float c = texture2D( uNoise, vec2( q.x * 0.045, q.y * 0.012 ) ).b; joint = smoothstep( 0.62, 0.97, c ) * haut01 * ( 1.0 - smoothstep( 120.0, 320.0, dist ) ); }
     float cr = ( abs( N.x ) > abs( N.z ) ? p.z : p.x ), st = texture2D( uNoise, vec2( cr * 0.13, p.y * 0.011 + 0.2 ) ).g, st2 = texture2D( uNoise, vec2( cr * 0.034, p.y * 0.006 ) ).r;
     float ver = smoothstep( 0.50, 0.78, st * 0.55 + st2 * 0.55 ) * haut01 * ( 0.35 + 0.65 * B.a ); col = mix( col, col * vec3( 0.34, 0.30, 0.31 ), ver * 0.72 ); // vernis du désert
+    if ( dist < 90.0 ) { float pr = 1.0 - smoothstep( 25.0, 90.0, dist ), cs = ( B.a > 0.5 ? 0.16 : -0.10 ) * ( p.x + p.z * 0.6 ), l3 = texture2D( uNoise, vec2( ( yy + cs * smoothstep( 0.4, 0.6, n1.b ) ) * 0.62 + n2.r * 0.16 + n1.a * 0.3, 0.17 + p.x * 0.021 + p.z * 0.017 ) ).b, l4 = texture2D( uNoise, vec2( yy * 2.1 + n2.b * 0.5, 0.63 + p.z * 0.043 - p.x * 0.037 ) ).r, ou = smoothstep( 0.38, 0.62, n2.a * 0.6 + n1.r * 0.45 ); // litage entrecroisé, puis feuillets
+      float fe = smoothstep( 0.30, 0.46, l3 ), w = pr * haut01 * ( 0.25 + 0.75 * ou ), pf = 1.0 - smoothstep( 6.0, 26.0, dist ); col *= 1.0 - w * ( 0.30 * ( 1.0 - fe ) + 0.16 * ( 1.0 - smoothstep( 0.28, 0.52, l4 ) ) * pf ); dn.y += w * ( ( l3 - 0.5 ) * 0.9 + ( l4 - 0.5 ) * 0.45 * pf );
+      float al = texture2D( uNoise, vec2( cr * 0.21 + p.y * 0.02, p.y * 0.23 ) ).a, tr = smoothstep( 0.70, 0.80, al * 0.75 + n2.a * 0.35 ) * w * ( 1.0 - B.a ) ; col *= 1.0 - 0.55 * tr; dn.y -= tr * 0.7; } // alvéoles des bancs tendres
+    float pou = smoothstep( 0.34, 0.80, N.y + ( n2.g - 0.5 ) * 0.5 ) * 0.62; col = mix( col, vec3( 0.60, 0.40, 0.25 ) * ( 0.75 + 0.5 * lum ), pou ); // sable retenu sur les replats
     col *= 1.0 - 0.55 * joint; dn.y += ( lam - 0.5 ) * 1.1 * haut01 + ( lam2 - 0.5 ) * 0.5 * haut01; rr = 0.80 + 0.16 * lum - 0.14 * ver; cav = clamp( 0.45 + 0.9 * lum - joint * 0.5, 0.0, 1.0 ); col *= uRockTint;
   }
   void surface( inout vec3 albedo ) {
@@ -72,13 +85,19 @@ const PARS = /* glsl */`
     #ifdef TERRAIN
       vec2 e = abs( p.xz ); inN = 1.0 - smoothstep( uMonde.x * 0.5 - 10.0, uMonde.x * 0.5 - 1.0, max( e.x, e.y ) ); vec3 t = texture2D( uLoin, p.xz / 3072.0 + 0.5 ).xyz; if ( inN > 0.0 ) t = mix( t, texture2D( uNear, p.xz / uMonde.x + 0.5 ).xyz, inN );
       N.xz = t.xy * 2.0 - 1.0; N.y = sqrt( max( 0.02, 1.0 - dot( N.xz, N.xz ) ) ); N = normalize( N ); sAO = pow( t.z, 1.1 );
+      #ifdef TAS
+        N = normalize( ( vec4( vNormal, 0.0 ) * viewMatrix ).xyz ); N *= sign( N.y + 1e-5 ); sAO = 1.0;
+      #endif
       float gn = uMonde.x / uMonde.y; if ( inN > 0.0 ) m = mix( vec4( 0.0, 0.0, smoothstep( 0.45, 0.6, n1.g ), 0.6 ), texture2D( uMask, ( ( p.xz / uMonde.x + 0.5 ) * gn + 0.5 ) / ( gn + 1.0 ) ), inN );
+      #ifdef TAS
+        { float g = texture2D( uNoise, p.xz * 2.3 ).a, l = n2.g * 0.5 + texture2D( uNoise, p.zx * 0.19 ).r * 0.5; if ( vO < ( l - 0.34 ) * 0.62 + ( g - 0.5 ) * 0.10 ) discard; m = mix( m, vec4( 0.0, 0.0, 1.0, 0.0 ), smoothstep( 0.02, 0.28, vO + ( n2.g - 0.5 ) * 0.10 ) ); } // le bord s'effiloche en grains
+      #endif
     #else
       { vec3 fl = normalize( cross( gx, gy ) ), vn = normalize( ( vec4( vNormal, 0.0 ) * viewMatrix ).xyz ); fl *= sign( dot( fl, vn ) + 1e-5 ); 
       #ifdef PAROI
        float dur = 0.2; /* maille large : à facettes franches, le pied des falaises paraissait taillé en triangles */
       #else
-       float dur = 0.62;
+       float dur = 0.30;
       #endif
       N = normalize( mix( vn, fl, dur * ( 1.0 - smoothstep( 40.0, 110.0, dist ) ) ) ); }
       #ifdef PAROI
@@ -89,7 +108,9 @@ const PARS = /* glsl */`
     #endif
     float k = mix( smoothstep( 0.35, 0.65, n2.g ), 1.0, far01 * 0.75 ), rr = 0.94, cav = 1.0; vec3 col = vec3( 0.0 ), dn = vec3( 0.0 );
     float wob = ( n2.r - 0.5 ) * 0.22 + ( n1.a - 0.5 ) * 0.10;
-    #ifdef TERRAIN
+    #if defined( TAS ) || defined( TRACE )
+      float meuble = 1.0;
+    #elif defined( TERRAIN )
       float meuble = smoothstep( 0.76, 0.87, N.y + wob );
     #elif defined( PAROI )
       float meuble = smoothstep( 0.80, 0.93, N.y + wob * 0.8 ) * 0.92;
@@ -100,16 +121,20 @@ const PARS = /* glsl */`
     #endif
     if ( meuble < 0.99 ) gres( p, N, dist, col, dn, rr, cav );
     if ( meuble > 0.01 ) {
-      float rid = 1.0 - smoothstep( 60.0, 260.0, dist ); S s = sable( p.xz, gx.xz, gy.xz, k, dist ); s.n *= mix( 0.35, 1.0, rid ) * mix( 0.55, 1.0, m.b ); s.c.rgb *= mix( vec3( 0.95, 0.90, 0.86 ), vec3( 1.07, 1.02, 0.96 ), n1.g ) * mix( 1.0, 0.9 + 0.2 * n3.r, 0.8 );
+      float rid = 1.0 - smoothstep( 60.0, 260.0, dist ); S s = sable( p.xz, gx.xz, gy.xz, k, dist ); { float li = texture2D( uNoise, p.xz * vec2( 0.017, 0.029 ) + 0.4 ).b * 0.65 + texture2D( uNoise, p.zx * 0.083 ).r * 0.35, ri = smoothstep( 0.42, 0.62, li ); s.n *= mix( 0.22, 1.12, ri ); s.c.a = mix( 0.56, s.c.a, mix( 0.30, 1.0, ri ) ); s.c.rgb = mix( vec3( dot( s.c.rgb, vec3( 0.40, 0.40, 0.20 ) ) ) * vec3( 1.22, 0.96, 0.70 ), s.c.rgb, mix( 0.45, 1.0, ri ) ) * ( 0.93 + 0.14 * li ); } /* des plages lisses entre les rides */ s.n *= mix( 0.35, 1.0, rid ) * mix( 0.55, 1.0, m.b ); s.c.rgb *= mix( vec3( 0.95, 0.90, 0.86 ), vec3( 1.07, 1.02, 0.96 ), n1.g ) * mix( 1.0, 0.9 + 0.2 * n3.r, 0.8 );
       float roux = smoothstep( 0.38, 0.72, n3.g * 0.6 + n1.r * 0.45 ); s.c.rgb *= mix( vec3( 1.0 ), vec3( 1.02, 0.87, 0.75 ), roux * ( 1.0 - 0.7 * m.b ) ); // poussière de grès, plus rouge loin des dunes
       #if ( defined( TERRAIN ) || defined( PAROI ) ) && ! defined( LOWQ )
-      float gc = m.a * ( 1.0 - m.b ) * ( 1.0 - m.g ); if ( gc > 0.02 ) { S c = sol2( 2.0, p.xz, gx.xz, gy.xz, 0.42, k ); c.c.rgb *= mix( vec3( 1.0 ), vec3( 1.03, 0.89, 0.79 ), roux ) * ( 0.85 + 0.3 * n1.a ); float b = smoothstep( 0.30, 0.62, gc * 0.85 + ( c.c.a - 0.45 ) * 0.7 + ( n2.r - 0.5 ) * 0.75 ); s = mixS( s, c, b ); s.n *= 1.0 + 0.25 * b; }
+      float gc = m.a * ( 1.0 - m.b ) * ( 1.0 - m.g ); if ( gc > 0.02 ) { S c = sol2( 2.0, p.xz, gx.xz, gy.xz, 0.66, k * 0.8 ); c.c.rgb *= mix( vec3( 1.0 ), vec3( 1.03, 0.89, 0.79 ), roux ) * ( 0.85 + 0.3 * n1.a ); float b = smoothstep( 0.40, 0.55, gc * 0.66 + ( c.c.a - 0.46 ) * 1.15 + ( n2.r - 0.5 ) * 0.95 + ( n1.b - 0.5 ) * 0.5 ); c.c.rgb = mix( c.c.rgb, s.c.rgb, 0.30 ); /* pierres à demi enfouies, poudrées du sable voisin */ s = mixS( s, c, b ); s.n *= 1.0 + 0.25 * b; }
       if ( m.g > 0.02 ) { S c = sol2( 1.0, p.xz, gx.xz, gy.xz, 0.36, k * 0.6 ); c.c.rgb *= mix( vec3( 1.08, 1.02, 0.95 ), vec3( 0.95, 0.86, 0.78 ), n1.b ) * ( 0.9 + 0.2 * n2.a ); float b = smoothstep( 0.30, 0.60, m.g + ( n2.g - 0.5 ) * 0.7 + ( c.c.a - 0.6 ) * 0.25 ); s = mixS( s, c, b ); s.n *= 1.0 + 0.3 * b; }
       #endif
       if ( m.r > 0.01 ) { float b = smoothstep( 0.2, 0.75, m.r + ( n2.a - 0.5 ) * 0.4 ); vec3 tr = s.c.rgb * vec3( 0.86, 0.83, 0.80 ) * ( 0.9 + 0.2 * n2.b ); s.c.rgb = mix( s.c.rgb, tr, b ); s.n *= 1.0 - 0.55 * b; }
       float q = smoothstep( 0.25, 0.75, meuble + ( s.c.a - 0.5 ) * 0.3 ); col = mix( col, s.c.rgb * uGroundTint * ( 0.74 + 0.40 * s.c.a ), q ); dn = mix( dn, s.n * 1.25, q ); rr = mix( rr, 0.95, q ); cav = mix( cav, 0.72 + 0.45 * s.c.a, q );
       if ( dist < 16.0 ) { float sp = texture2D( uNoise, p.xz * 7.7 ).a * texture2D( uNoise, p.zx * 5.3 + 0.3 ).a; rr = mix( rr, 0.32, q * smoothstep( 0.60, 0.72, sp ) * ( 1.0 - dist / 16.0 ) ); } // paillettes de quartz
     }
+    #ifdef TRACE
+    { float g = vR.w, us = smoothstep( 0.30, 0.52, texture2D( uNoise, vec2( vR.y * 0.021, g * 0.31 + p.x * 0.003 ) ).g * 0.7 + n2.r * 0.35 ) * ( 1.0 - smoothstep( 70.0, 120.0, dist ) ) * smoothstep( 0.0, 3.0, vR.y ), sc = 1.0 - smoothstep( 3.0, 13.0, dist ); vec2 q = vec2( vR.x + ( n2.b - 0.5 ) * 0.10, vR.y ), T = vec2( sin( vR.z ), cos( vR.z ) ), D = vec2( - T.y, T.x ); const float E = 0.006;
+      float h = creux( q, g, sc ), hu = creux( q + vec2( E, 0.0 ), g, sc ) - h, hl = sc > 0.0 ? creux( q + vec2( 0.0, E ), g, sc ) - h : 0.0; if ( us < 0.02 || abs( h ) < 0.0006 && abs( hu ) < 0.00002 ) discard; vec2 pen = - ( D * hu + T * hl ) / E * us; float fo = clamp( - h * ( g > 1.5 && g < 2.5 ? 60.0 : 26.0 ), 0.0, 1.0 ) * us; dn = mix( dn, dn * 0.35, fo ); dn.xz += clamp( pen, -1.6, 1.6 ) * 1.5; col *= 1.0 - 0.30 * fo; col *= 1.0 + clamp( h * 14.0, 0.0, 0.14 ) * us; cav *= 1.0 - 0.45 * fo; }
+    #endif
     if ( dist < 14.0 ) { float w = 1.0 - smoothstep( 5.0, 14.0, dist ); vec4 q = texture2D( uNoise, ( abs( N.y ) > 0.6 ? p.xz : abs( N.x ) > abs( N.z ) ? p.zy : p.xy ) * 1.3 ); col *= 1.0 + ( q.a - 0.5 ) * 0.42 * w; }
     #ifndef LOWQ
     ${GLSL_GRAIN}
@@ -137,18 +162,18 @@ export async function matieres(ctx, { layers, textures }) {
   const near = textures.load('assets/world/near-desert.webp', { repeat: false }), loin = textures.load('assets/world/far-desert.webp', { repeat: false }); await textures.ready();
   const V = { uAlb: layers.uA, uDet: layers.uB, uSolC: { value: c }, uSolN: { value: n }, uNoise: U.uNoise, uBancs: { value: texBancs() }, uNear: { value: near }, uLoin: { value: loin }, uMask: U.uMask, uMonde: U.uMonde, tMic: U.tMic, uNet: U.uNet, uTime: U.uTime, uHaut: U.uHaut, uMirage: { value: 0 }, uCiel: { value: new THREE.Color() }, uGroundTint: U.uGroundTint, uRockTint: U.uRockTint };
   const faire = (kind, opt = {}) => {
-    const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...opt }); m.defines = { STANDARD: '', ...({ terrain: { TERRAIN: '' }, paroi: { PAROI: '' }, route: { ROUTE: '' }, bloc: {} }[kind]), ...(q === 'low' ? { LOWQ: '' } : {}) }; m.name = 'desert:' + kind;
+    const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...opt }); m.defines = { STANDARD: '', ...({ terrain: { TERRAIN: '' }, paroi: { PAROI: '' }, route: { ROUTE: '' }, tas: { TERRAIN: '', TAS: '' }, trace: { TERRAIN: '', TRACE: '' }, bloc: {} }[kind]), ...(q === 'low' ? { LOWQ: '' } : {}) }; m.name = 'desert:' + kind;
     m.onBeforeCompile = s => { Object.assign(s.uniforms, V);
-      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;\n#ifdef PAROI\nattribute float aO; varying float vO;\n#endif\n#ifdef ROUTE\nattribute vec4 aR; varying vec4 vR;\n#endif`).replace('#include <project_vertex>', `#include <project_vertex>
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWp;\n#if defined( PAROI ) || defined( TAS )\nattribute float aO; varying float vO;\n#endif\n#if defined( ROUTE ) || defined( TRACE )\nattribute vec4 aR; varying vec4 vR;\n#endif`).replace('#include <project_vertex>', `#include <project_vertex>
         vec4 wpT = vec4( transformed, 1.0 );
         #ifdef USE_INSTANCING
           wpT = instanceMatrix * wpT;
         #endif
         vWp = ( modelMatrix * wpT ).xyz;
-        #ifdef PAROI
+        #if defined( PAROI ) || defined( TAS )
           vO = aO;
         #endif
-        #ifdef ROUTE
+        #if defined( ROUTE ) || defined( TRACE )
           vR = aR;
         #endif`);
       s.fragmentShader = s.fragmentShader.replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>\n' + PARS).replace('#include <map_fragment>', '').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 1.0;')
@@ -156,5 +181,5 @@ export async function matieres(ctx, { layers, textures }) {
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= sAO; reflectedLight.indirectSpecular *= sAO * sAO; reflectedLight.directDiffuse *= mix( 1.0, sAO, 0.25 );')
         .replace('#include <opaque_fragment>', 'if ( uMirage > 0.0 ) outgoingLight = mix( outgoingLight, uCiel, mirage() );\n #include <opaque_fragment>'); };
     m.customProgramCacheKey = () => 'desert-' + kind + (q === 'low' ? 'L' : ''); return m; };
-  return { V, reserve: [c, n, V.uBancs.value], terrain: faire('terrain'), paroi: faire('paroi'), bloc: faire('bloc'), route: faire('route', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }) };
+  return { V, reserve: [c, n, V.uBancs.value], terrain: faire('terrain'), paroi: faire('paroi'), bloc: faire('bloc'), tas: faire('tas'), trace: faire('trace', { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), route: faire('route', { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }) };
 }

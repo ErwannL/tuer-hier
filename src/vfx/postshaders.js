@@ -61,8 +61,11 @@ void main(){
 /** Œil : luminance moyenne (logarithme, centre pondéré) lue dans le plus petit étage du halo, puis adaptation lente. Un seul pixel. */
 export const EXPO = /* glsl */`
 varying vec2 vUv;uniform sampler2D tA,tB;uniform vec4 uEye;uniform float uRate;
-void main(){float s=0.,W=0.;for(int j=0;j<4;j++)for(int i=0;i<5;i++){vec2 u=(vec2(i,j)+.5)/vec2(5.,4.);vec2 d=u-vec2(.5,.45);float k=exp(-dot(d,d)*3.);s+=k*log(clamp(dot(texture2D(tA,u).rgb,vec3(.2126,.7152,.0722)),.0005,6.));W+=k;}
- float a=exp(s/W),g=clamp(pow(uEye.x/a,uEye.y),uEye.z,uEye.w);gl_FragColor=vec4(mix(texture2D(tB,vec2(.5)).r,g,uRate),a,0.,1.);}`;
+void main(){vec2 av=texture2D(tB,vec2(.5)).rg;bool saute=uRate>=1.||!(av.g>0.);float s=0.,W=0.;vec2 bo=saute?vec2(.0005,6.):vec2(max(av.g*.05,.0005),min(av.g*9.,6.)); // un éclair de tir ou un néon proche ne ferme pas l'œil
+ for(int j=0;j<4;j++)for(int i=0;i<5;i++){vec2 u=(vec2(i,j)+.5)/vec2(5.,4.);vec2 d=u-vec2(.5,.45);float k=exp(-dot(d,d)*3.);s+=k*log(clamp(dot(texture2D(tA,u).rgb,vec3(.2126,.7152,.0722)),bo.x,bo.y));W+=k;}
+ float a=exp(s/W),g=clamp(pow(uEye.x/a,uEye.y),uEye.z,uEye.w);
+ if(!saute){float r=log2(g/max(av.r,.01));r=sign(r)*max(abs(r)-.05,0.);g=av.r*exp2(r*clamp(uRate*(r<0.?1.35:.8),0.,1.));a=mix(av.g,a,clamp(uRate*3.,0.,1.));} // petite zone morte : il ne respire pas à chaque pas ; il se ferme plus vite qu'il ne s'ouvre
+ gl_FragColor=vec4(g,a,0.,1.);}`;
 
 export const DOWN = /* glsl */`
 varying vec2 vUv;uniform sampler2D tA;uniform vec2 uPx;
@@ -88,7 +91,7 @@ export const UBER = /* glsl */`
 varying vec2 vUv;varying float vAuto;uniform sampler2D tScene,tDepth,tVmDepth,tBloom,tFlou;uniform vec2 uRes;uniform float uAsp,uT,uExp;uniform mat4 uInvVP,uPrevVP;
 uniform float uMB,uBloom,uCA,uFlouOn;uniform vec4 uShock[6];uniform vec2 uShockW[6];uniform vec4 uHeat[4];uniform vec4 uFrac;uniform float uFracAge;
 uniform float uHealth,uFocus,uSpeed,uGlitch,uRewind,uScope,uDanger,uHush,uSoftFx;
-uniform vec3 uLift,uGamma,uGain,uTint;uniform vec2 uSat;uniform float uVig;
+uniform vec3 uLift,uGamma,uGain,uTint;uniform vec2 uSat;uniform float uVig,uLocal;
 ${MOBILES}
 ${NOISE}
 vec3 agxC(vec3 x){vec3 a=x*x,b=a*a;return 15.5*b*a-40.14*b*x+31.96*b-6.868*a*x+.4298*a+.1191*x-.00232;}
@@ -135,10 +138,16 @@ void main(){
   #if TAPS>5
   {float lb=dot(bl,vec3(.3,.5,.2))*uExp*vAuto;if(lb>.45){vec2 g=vUv*asp*7.,n=floor(g),o=h22(n+3.);float r=.08+.30*o.x*o.y,e=length(fract(g)-.5-(o-.5)*.45);float di=smoothstep(r,r*.55,e)*step(.55,h12(n+9.))*.7;g=vUv*asp*23.+4.;n=floor(g);o=h22(n);di+=smoothstep(.16*o.x+.03,.0,length(fract(g)-.5-(o-.5)*.6))*step(.7,o.y)*.6;di+=vn(vUv*asp*vec2(5.,2.)+vn(vUv*asp*9.)*2.)*.30;c+=bl*di*smoothstep(.45,3.,lb)*.10;}} // poussière sur l'objectif, seulement face à une lumière forte
   #endif
+  #if TAPS>5
+  {vec3 h=max(bl-c,0.);c+=h*vec3(.050,.014,.004)*smoothstep(.35,2.2,dot(bl,vec3(.3,.5,.2))*uExp*vAuto);} // halo de pellicule : la lumière forte rougit à son bord
+  #endif
   c+=addc*.8/max(uExp,.05)*.7;
   // étalonnage en lumière linéaire, avant la courbe
   c*=uExp*vAuto*uTint;float lu=dot(c,vec3(.2126,.7152,.0722));
   float sat=1.-.74*uFocus-.55*uHealth-.45*uHush-.65*uRewind;vec3 g=mix(vec3(lu),c,sat*uSat.x);
+  #if TAPS>5
+  g*=clamp(pow((dot(bl,vec3(.2126,.7152,.0722))*uExp*vAuto+.02)/.17,-uLocal),.84,1.55); // exposition locale : l'ombre d'une porte garde sa matière, le ciel et la neige gardent leur dessin
+  #endif
   g=mix(g,g*vec3(.62,.93,1.30),clamp(uFocus*.9+uRewind*.9+gl*.35,0.,1.));g=max(g,0.);
   g=.18*pow(g/.18+1e-5,vec3(uSat.y+.10*uFocus+.14*uHush+.1*uHealth));
   float v=1.-uVig*smoothstep(.12,1.05,rr*1.25);v*=1.-uFocus*.55*smoothstep(.12,.8,rr);v*=1.-uHush*.45*smoothstep(.05,.8,rr);g*=v*dark;
@@ -147,7 +156,11 @@ void main(){
   if(uSpeed>0.){float an=atan(cc.y,cc.x)/6.2832,l=length(cc),s=0.;for(int i=0;i<2;i++){float K=90.+80.*float(i),a=an*K,id=floor(a),h=h12(vec2(mod(id,K),floor(uT*22.)+float(i)*7.));float w=.5-abs(fract(a)-.5);s+=step(.80,h)*smoothstep(.0,.35,w*l)*smoothstep(.42+.5*fract(h*37.),1.0,l);}g+=vec3(.75,.9,1.)*s*uSpeed*.16*(1.-vm);}
   vec3 t=agx(g);t=pow(max(t*uGain+uLift*(1.-t),0.),uGamma);
   if(uRewind>0.)t*=1.-uRewind*(.16+.10*sin(vUv.y*uRes.y*3.14159*.5));
-  t=oetf(clamp(t,0.,1.));gl_FragColor=vec4(t,dot(t,vec3(.299,.587,.114)));
+  t=oetf(clamp(t,0.,1.));
+  #if TAPS>1
+  {vec2 q=gl_FragCoord.xy+mod(floor(uT*60.),64.)*5.588;t+=(fract(52.9829189*fract(dot(q,vec2(.06711056,.00583715))))-.5)/255.;} // l'image passe ici en 8 bits : une demi-marche de bruit, sinon le ciel et la brume font des bandes
+  #endif
+  gl_FragColor=vec4(t,dot(t,vec3(.299,.587,.114)));
 }`;
 
 /** Passe d'affichage à la résolution de l'écran : netteté adaptative (CAS), FXAA en qualité basse, image d'encre, éclat, grain. */

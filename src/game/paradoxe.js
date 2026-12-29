@@ -147,7 +147,7 @@ export function createParadoxe(ctx, game) {
     debut(gardesPosees, lire) {
       rec = lire; casse = new Map(); morts = new Map(); bris = new Set(); vus = new Set(); postes = new Map(gardesPosees.map(g => [g.actor, g.poste.id])); gardes = new Map(gardesPosees.map(g => [g.poste.id, g.actor])); base = origine = cause = dernierFut = null; chaine = []; n = fissure = gel = 0; gelMax = 1; tic = -9; S.paradoxe = { total: 0, max: 0 }; hud.paradoxe(0); cache(); manques = new Set(); oublie();
     },
-    fin() { cache(); oublie(); base = null; chaine = []; fissure = 0; hud.paradoxe(0); },
+    fin() { cache(); oublie(); base = null; chaine = []; n = fissure = gel = 0; gelMax = 1; post.state.rewind = 0; hud.paradoxe(0); },
     update(t) {
       if (multi() && S.phase === 'run') { rejoueSalon(t); ondule(clock.real); deroule(clock.real); return tendus(clock.real); } if (!solo()) return; const now = clock.real; if (clock.flows) { rejoue(t); if (player.alive) passages(t); } ondule(now); if (enCourse()) deroule(now);
       if (base && now >= due) compare(); if (chaine.length && now >= pas) { pas = now + PAS; maillon(chaine.shift()); } if (n && !chaine.length && now - tic > 3.2) { n = 0; hud.paradoxe(0); }
@@ -160,6 +160,7 @@ export function createParadoxe(ctx, game) {
       tendus(now);
     },
   };
+  ev.on('phase', e => { if (e.phase === 'dead') api.fin(); }); // mourir en pleine réaction : le jeu n'appelle plus update(), rien ne doit rester figé à l'écran
   function oublie() { courses.length = 0; morte = null; ondes.length = partants.length = 0; lies.clear(); }
   function cache() { for (const m of [...anneaux, ...fils]) m.visible = false; if (clock.hold) clock.hold = 0; }
   return api;

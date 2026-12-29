@@ -93,7 +93,7 @@ export function createPlayer(ctx) {
     if (player.lookEnabled && player.alive) { const k = .0022 * (s.sens ?? 1) * z; dx = -input.lookX * k; dy = -input.lookY * k * (s.invertY ? -1 : 1); if (input.padX || input.padY) { const a = aimAssist(rdt); dx -= input.padX * DEG * .55 * (s.sens ?? 1) * z * a; dy -= input.padY * DEG * .55 * (s.sens ?? 1) * z * a * (s.invertY ? -1 : 1); } }
     if (player.lookEnabled && player.alive && input.tactile && !input.usingPad && (dx || dy || input.held('fire'))) { const a = aimAssist(rdt); dx *= a; dy *= a; } // au doigt, la visée est aidée comme à la manette
     input.lookX = input.lookY = 0;
-    if (dy < 0 && r.tp > 0) { const c = Math.min(r.tp, -dy); r.tp -= c; r.p -= c; dy += c; } // le joueur compense le recul : on ne le redescend pas une seconde fois
+    if (dy < 0 && r.tp > 0) { const c = Math.min(r.tp, -dy); r.tp -= c; r.p -= c; dy += c; } if (dx * r.ty < 0) { const c = Math.sign(r.ty) * Math.min(Math.abs(r.ty), Math.abs(dx)); r.ty -= c; r.y -= c; dx += c; } // le joueur compense le recul : on ne le redescend pas une seconde fois
     player.yaw += dx; player.pitch = clamp(player.pitch + dy, -1.52, 1.52); if (rdt > 0) { player.lookVel.x = damp(player.lookVel.x, dx / rdt, 24, rdt); player.lookVel.y = damp(player.lookVel.y, dy / rdt, 24, rdt); }
   }
   /** Manette : freine le regard près d'une cible visible et l'accompagne un peu. Renvoie le facteur de vitesse. */
@@ -120,7 +120,7 @@ export function createPlayer(ctx) {
   function step(dt, on) {
     const ph = ctx.physics; if (!ph) return; basis(); const mx = on ? input.moveX : 0, my = on ? input.moveY : 0, wasG = b.grounded;
     wish.copy(fwd).multiplyScalar(my).addScaledVector(right, mx); const wl = Math.min(1, wish.length()); if (wl > .001) wish.divideScalar(wish.length());
-    buffer -= dt; coyote -= dt; slideCool -= dt; wallLock -= dt; wallTouch -= dt; b.noSnap -= dt; dashK = Math.max(0, dashK - dt * 4);
+    if (!(mantleT > mantleDur * .35)) buffer -= dt; /* saut demandé pendant qu'on se hisse : gardé jusqu'au bord */ coyote -= dt; slideCool -= dt; wallLock -= dt; wallTouch -= dt; b.noSnap -= dt; dashK = Math.max(0, dashK - dt * 4);
     if (player.dashCharges < M.dashCharges) { player.dashRecharge += dt / M.dashRecharge; if (player.dashRecharge >= 1) { player.dashRecharge = 0; player.dashCharges++; } }
     grap.tick(dt); if (mantleT > 0) { mantleStep(dt); return; }
     const crouchKey = on && input.held('crouch'); let hs = Math.hypot(vel.x, vel.z);

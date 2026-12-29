@@ -26,31 +26,32 @@ const ZONES = [
 const ELEC = [[-8, 3, 169.8], [-126.6, 15, -113.2], [-70, 15, -96], [-90, 15, -100], [36.5, 51, -163.4], [34, 51, -162.2], [177.4, 31, -35.6], [121, 13, 137.6], [148.8, 13, 121.4], [-171.4, 23, 51.4], [-82, 6, 144.6], [-90, 6, 159.4], [131, 39, -134.2], [119.6, 39, -131], [0, 27, 9.4], [0, 27, -9.4]].map(a => new Vector3(...a));
 // Vie du lieu : [son, poids, volume, distance mini, maxi]. Époque d'abord, puis zone.
 const VIE = {
-  sables: { gap: [6, 15], l: [['tole', 3, .7, 25, 60], ['grince', 2.4, .8, 24, 60], ['cable', 1, .5, 14, 30], ['sirene', .4, .5]] },
+  sables: { gap: [6, 15], l: [['tole', 3, .7, 25, 60], ['grince', 2.4, .8, 24, 60], ['cable', 1, .5, 14, 30], ['sirene', .4, .5], ['rapace', 1.6, 1, 50, 95], ['craque', .7, .6, 16, 34]] },
   tempete: { gap: [4, 10], l: [['tole', 4, 1.1, 14, 45], ['grince', 3, 1.2, 16, 50], ['tonnerre_loin', 2, .6], ['cable', 2, 1, 10, 26], ['sirene', 1, .9]] },
-  nuit: { gap: [6, 14], l: [['tonnerre_loin', 3, .6], ['grince', 3, 1, 22, 60], ['craque', 1, 1, 12, 30], ['sirene', 1.2, 1]] },
-  crepuscule: { gap: [6, 13], l: [['grince', 3, 1, 22, 60], ['sirene', 2, .8], ['craque', 1.5, .8, 12, 30], ['tole', 1, .8, 25, 50]] },
+  nuit: { gap: [6, 14], l: [['tonnerre_loin', 3, .6], ['grince', 3, 1, 22, 60], ['craque', 1, 1, 12, 30], ['sirene', 1.2, 1], ['goutte', 2, .8, 4, 12]] },
+  crepuscule: { gap: [6, 13], l: [['grince', 3, 1, 22, 60], ['sirene', 2, .8], ['corbeau', 2.2, 1, 30, 75], ['craque', 1.5, .8, 12, 30], ['tole', 1, .8, 25, 50]] },
   zenith: { gap: [6, 15], l: [['oiseau', 4, 1, 22, 60], ['tole', 1, .5, 30, 60], ['craque', .7, .6, 14, 30]] },
-  neige: { gap: [6, 14], l: [['glace', 4, 1, 22, 60], ['craque', 2, .9, 12, 34], ['oiseau', .5, .5, 40, 70]] },
-  aube: { gap: [2, 7], l: [['oiseau', 8, 1, 22, 60], ['craque', .7, .5, 14, 30]] },
-  averse: { gap: [5, 13], l: [['tonnerre_loin', 3, .7], ['goutte', 3, .8, 4, 12], ['gresille', 1.5, .5, 8, 18], ['tram', 2, .7, 40, 80], ['cloche', .7, .7]] },
-  soir: { gap: [4, 11], l: [['oiseau', 5, .8, 18, 50], ['tram', 2.5, .8, 35, 75], ['cloche', 1.4, 1], ['craque', .4, .4, 14, 30]] },
+  neige: { gap: [6, 14], l: [['glace', 4, 1, 22, 60], ['craque', 2, .9, 12, 34], ['corbeau', 1.6, .9, 35, 80], ['oiseau', .5, .5, 40, 70]] },
+  aube: { gap: [2, 7], l: [['oiseau', 8, 1, 22, 60], ['corbeau', .5, .6, 45, 80], ['craque', .7, .5, 14, 30]] },
+  averse: { gap: [5, 13], l: [['tonnerre_loin', 3, .7], ['goutte', 3, .8, 4, 12], ['gresille', 1.5, .5, 8, 18], ['tram', 2, .7, 40, 80], ['voiture_loin', 3, 1, 45, 90], ['chien', .8, .8, 50, 90], ['corne', .8, .8], ['choc_port', .8, .7, 60, 110], ['cloche', .7, .7]] },
+  soir: { gap: [4, 11], l: [['oiseau', 3, .8, 18, 50], ['martinet', 4, 1, 22, 50], ['mouette', 2, .9, 30, 75], ['voiture_loin', 2.5, 1, 45, 90], ['chien', 1.4, 1, 45, 90], ['corne', .7, .8], ['tram', 2.5, .8, 35, 75], ['cloche', 1.4, 1], ['craque', .4, .4, 14, 30]] },
 };
 const VIE_ZONE = {
-  hangar: { nuit: [['tole', 3, 1, 9, 22], ['goutte', 3, 1, 4, 14], ['grince', 2, 1.4, 12, 24], ['gresille', 2, .8, 6, 16]], crepuscule: [['tole', 3, 1, 9, 22], ['grince', 2, 1.4, 12, 24], ['gresille', 1, .7, 6, 16]], '*': [['tole', 2, .8, 9, 22], ['goutte', 1, .7, 5, 14], ['grince', 1, 1, 12, 24]] },
-  beton: { nuit: [['goutte', 6, 1, 3, 12], ['grince', 1, 1.2, 10, 25], ['gresille', 1.5, .8, 6, 14]], neige: [['goutte', 3, .8, 3, 12], ['glace', 2, 1.2, 10, 25]], '*': [['goutte', 4, .8, 3, 12], ['tole', 1, .6, 10, 25]] },
+  hangar: { averse: [['choc_port', 2, 1, 25, 50], ['tole', 2, .9, 9, 22], ['goutte', 3, 1, 4, 14], ['tram', 1, .7, 30, 60]], soir: [['choc_port', 1.5, .8, 25, 50], ['tole', 2, .7, 9, 22], ['mouette', 2, .8, 20, 40]], nuit: [['tole', 3, 1, 9, 22], ['goutte', 3, 1, 4, 14], ['grince', 2, 1.4, 12, 24], ['gresille', 2, .8, 6, 16]], crepuscule: [['tole', 3, 1, 9, 22], ['grince', 2, 1.4, 12, 24], ['gresille', 1, .7, 6, 16]], '*': [['tole', 2, .8, 9, 22], ['goutte', 1, .7, 5, 14], ['grince', 1, 1, 12, 24]] },
+  beton: { averse: [['metro_passe', 3, 1, 25, 45], ['goutte', 5, 1, 3, 12], ['gresille', 1.5, .7, 6, 14], ['grince', 1, 1, 14, 30]], soir: [['metro_passe', 4, 1, 25, 45], ['goutte', 3, .7, 3, 12], ['gresille', 1, .6, 6, 14]], nuit: [['goutte', 6, 1, 3, 12], ['grince', 1, 1.2, 10, 25], ['gresille', 1.5, .8, 6, 14]], neige: [['goutte', 3, .8, 3, 12], ['glace', 2, 1.2, 10, 25]], '*': [['goutte', 4, .8, 3, 12], ['tole', 1, .6, 10, 25]] },
   cables: { '*': [['cable', 4, 1, 8, 24], ['tole', 1, .8, 10, 25]] },
   foret: { nuit: [['hibou', 3, 1, 18, 45], ['craque', 4, 1.2, 7, 22]], crepuscule: [['hibou', 2, .8, 20, 45], ['craque', 4, 1.2, 7, 22]], neige: [['craque', 5, 1.2, 7, 22]], '*': [['oiseau', 5, 1.2, 12, 35], ['craque', 2, 1, 7, 22]] },
   barrage: { '*': [['goutte', 2, 1, 4, 14], ['grince', 2, 1.2, 14, 30], ['gresille', 1, .7, 6, 14]] },
-  eau: { nuit: [['grince', 2, 1.2, 12, 30], ['cable', 1.5, .8, 8, 20]], '*': [['cable', 2, .7, 8, 20], ['oiseau', 2, 1, 18, 45], ['craque', 1, .8, 8, 20]] },
+  eau: { averse: [['corne', 2, 1], ['choc_port', 3, 1, 35, 80], ['mouette', 2, .7, 25, 60], ['cable', 2, .8, 8, 20]], soir: [['mouette', 5, 1, 15, 50], ['corne', 1.6, 1], ['choc_port', 2, .8, 40, 80], ['cable', 1.5, .7, 8, 20]], nuit: [['grince', 2, 1.2, 12, 30], ['cable', 1.5, .8, 8, 20]], '*': [['cable', 2, .7, 8, 20], ['oiseau', 2, 1, 18, 45], ['craque', 1, .8, 8, 20]] },
 };
 const DUREE = { vise_garde: .42, vise_drone: .4, vise_tourelle: .6 }, FINI = /end|off|stop|out|fin|done|clos/i;
 
 export function createMonde(m) {
-  const { ctx, on, play, loop, kill, later, now, ear, S, mus, ton, V, isMe, voile, duckMusique } = m, tmp = new Vector3(), COEUR = new Vector3(0, 30, 0);
+  const { ctx, on, play, loop, kill, later, now, ear, S, mus, ton, V, isMe, voile, duckMusique, air } = m, tmp = new Vector3(), COEUR = new Vector3(0, 30, 0);
 
   // ---------- zones et vie du lieu ----------
-  const zones = ZONES.map(z => ({ ...z, h: null, k: 0, vide: 0 })); let zoneT = 0, elec = null, elecP = null, forte = null, forteK = 0, dernier = '', sireneT = 0, clocheT = 20;
+  const mob = { v: null, p: new Vector3(), d: new Vector3(), fin: 0 }, MOBILE = { voiture_loin: 16, mouette: 7, martinet: 15, rapace: 5, corbeau: 6, metro_passe: 14, tram: 9 };
+  const zones = ZONES.map(z => ({ ...z, h: null, k: 0, vide: 0 })); let zoneT = 0, elec = null, elecP = null, forte = null, forteK = 0, dernier = '', sireneT = 0, corneT = 8, clocheT = 20;
   function lieux(dt) {
     if ((zoneT -= dt) > 0) return; zoneT = .12; forte = null; forteK = .35;
     const ici = siteDe(ctx.era).id; for (const z of zones) {
@@ -62,13 +63,16 @@ export function createMonde(m) {
     if (best !== elecP) { elec?.stop(.3); elecP = best; elec = best ? loop('boucle_elec', { pos: best, ref: 2, fade: .3, bus: 'lieu', send: .1 }) : null; }
     if (elec) { const q = voile(elecP); elec.lp(q > .7 ? 700 : q > .2 ? 2600 : 15000); }
   }
-  function tirer(l) { let s = 0; for (const e of l) if (e[0] !== dernier) s += e[1]; s *= Math.random(); for (const e of l) if (e[0] !== dernier && (s -= e[1]) <= 0) return e; return l[0]; }
+  const VENTEUX = new Set(['tole', 'cable', 'craque', 'grince']), poids = (e, r) => e[0] === dernier ? 0 : e[1] * (VENTEUX.has(e[0]) ? .3 + 1.8 * r : 1);
+  function tirer(l, r) { let s = 0; for (const e of l) s += poids(e, r); s *= Math.random(); for (const e of l) { const k = poids(e, r); if (k && (s -= k) <= 0) return e; } return l[0]; }
   function vie(dt) {
-    if (!S.era || (S.spot -= dt) > 0) return; const E = VIE[S.era], zl = forte && VIE_ZONE[forte.id], l = zl && Math.random() < .3 + .5 * forteK ? zl[S.era] ?? zl['*'] : E.l, [nom, , vol, a = 0, b = 0] = tirer(l); S.spot = rnd(...E.gap) * (forte ? .75 : 1); dernier = nom;
+    if (mob.v) { if (mob.v.dead || now() > mob.fin) mob.v = null; else if (mob.v.pan?.positionX) { mob.p.addScaledVector(mob.d, dt); mob.v.pan.positionX.value = mob.p.x; mob.v.pan.positionY.value = mob.p.y; mob.v.pan.positionZ.value = mob.p.z; } }
+    const raf = air?.rafale ?? .3; if (!S.era || (S.spot -= dt * (raf > .7 ? 2.2 : 1)) > 0) return; /* la rafale réveille la tôle, le bois et les câbles */ const E = VIE[S.era], zl = forte && VIE_ZONE[forte.id], l = zl && Math.random() < .3 + .5 * forteK ? zl[S.era] ?? zl['*'] : E.l, [nom, , vol, a = 0, b = 0] = tirer(l, raf); S.spot = rnd(...E.gap) * (forte ? .75 : 1); dernier = nom;
     if (nom === 'sirene') { if (now() < sireneT) return; sireneT = now() + 55; tmp.set(ear.x - 160, ear.y + 20, ear.z + 170); play(nom, { pos: tmp, vol: vol * (S.enc > .5 ? .5 : 1), lp: S.enc > .5 ? 450 : undefined, occlude: false }); return; }
     if (nom === 'cloche') { if (now() < clocheT) return; clocheT = now() + 70; tmp.set(-60, 52, -189); for (let i = 0; i < 3; i++) play(nom, { pos: tmp, vol: vol * (S.enc > .5 ? .5 : 1), ref: 40, delay: i * 1.9, lp: S.enc > .5 ? 500 : undefined, occlude: false }); return; }
+    if (nom === 'corne') { if (now() < corneT) return; corneT = now() + 80; tmp.set(120, 8, 330); play(nom, { pos: tmp, vol: vol * (S.enc > .5 ? .5 : 1), lp: S.enc > .5 ? 380 : undefined, occlude: false }); return; }
     if (!b) { play(nom, { vol }); return; }
-    const an = rnd(0, 6.283), r = rnd(a, b), pres = b < 26; tmp.set(ear.x + Math.cos(an) * r, ear.y + (nom === 'goutte' ? rnd(-1.5, 1) : rnd(-2, pres ? 4 : 14)), ear.z + Math.sin(an) * r); play(nom, { pos: tmp, vol, bus: pres ? 'lieu' : undefined, occlude: false });
+    const an = rnd(0, 6.283), r = rnd(a, b), pres = b < 26; tmp.set(ear.x + Math.cos(an) * r, ear.y + (nom === 'goutte' ? rnd(-1.5, 1) : rnd(-2, pres ? 4 : 14)), ear.z + Math.sin(an) * r); const v = play(nom, { pos: tmp, vol: VENTEUX.has(nom) ? vol * (.7 + .5 * raf) : vol, bus: pres ? 'lieu' : undefined, occlude: false }), vit = MOBILE[nom]; if (v && vit) { mob.v = v; mob.p.copy(tmp); const s = Math.random() < .5 ? 1 : -1; mob.d.set(-Math.sin(an) * vit * s, 0, Math.cos(an) * vit * s); mob.fin = now() + 5; } // ce qui passe se déplace vraiment
   }
 
   // ---------- machines et fantômes : boucles spatialisées ----------
@@ -115,10 +119,15 @@ export function createMonde(m) {
     const p = V(e.point); if (!p) return; if (e.kind === 'vitre') play('bris_vitre', { pos: p, vol: 1.1 }); else if (e.kind === 'fenetre') play('bris_vitre', { pos: p, vol: .8, rate: 1.18 });
     else { play('gresille', { pos: p, vol: e.kind === 'ecran' ? 1.5 : 1, rate: e.kind === 'ecran' ? .85 : 1.2 }); if (e.kind === 'ecran') play('gresille', { pos: p, vol: .6, delay: rnd(.4, .8) }); }
   });
-  on('explosion', e => { const p = V(e.point); if (!p) return; if (e.kind === 'vehicule') { play('fut', { pos: p, vol: 1.15, rate: .72 }); play('explosion', { pos: p, vol: .8, rate: .85, delay: .02 }); play('bris_vitre', { pos: p, delay: .12 }); } else if (e.kind === 'fut') play('fut', { pos: p, vol: e.chain ? .7 : 1, delay: .04, rate: e.chain ? rnd(1.05, 1.25) : 1 }); play('tole', { pos: p, delay: rnd(.35, .6), vol: .8 }); S.sourd = Math.max(S.sourd ?? 0, ss(15, 4, p.distanceTo(ear))); }); // trop près : l'oreille se bouche un instant
+  on('explosion', e => { const p = V(e.point); if (!p) return; if (e.kind === 'vehicule') { play('fut', { pos: p, vol: 1.15, rate: .72 }); play('explosion', { pos: p, vol: .8, rate: .85, delay: .02 }); play('bris_vitre', { pos: p, delay: .12 }); } else if (e.kind === 'fut') play('fut', { pos: p, vol: e.chain ? .7 : 1, delay: .04, rate: e.chain ? rnd(1.05, 1.25) : 1 }); else if (e.kind === 'citerne') { play('fut', { pos: p, vol: 1.2, rate: .62 }); play('panneau', { pos: p, vol: 1, rate: .7, delay: .1 }); } if (e.kind) play('tole', { pos: p, delay: rnd(.35, .6), vol: .8 }); });
 
   /** Une course effacée saute de point en point, de plus en plus aigu, puis d'un grand coup. */
-  on('courseSaute', e => { const p = V(e.point); if (!p) return; play('explosion', { pos: p, vol: e.fin ? 1.2 : .6, rate: e.fin ? .8 : 1 + (e.n % 12) * .04 }); play('gresille', { pos: p, vol: .8, rate: 1.2 }); if (e.fin) { play('fut', { pos: p, vol: 1 }); play('tonnerre_pres', { vol: .5, rate: .8 }); } });
+  on('courseSaute', e => {
+    const p = V(e.point); if (!p) return; const n = e.n | 0, d = p.distanceTo(ear); if (n === 0) { play('tonnerre_loin', { vol: .8, rate: 1.15, offset: .5 }); duckMusique(.45, 1.2, .8); }
+    play('explosion', { pos: p, vol: e.fin ? 1.25 : .55 + Math.min(.25, n * .02), rate: e.fin ? .8 : .95 + (n % 12) * .045 }); play('gresille', { pos: p, vol: .8, rate: 1.2 }); if (d < 60 && n % 2 === 0 || e.fin) play('retombee', { pos: p, vol: e.fin ? 1.2 : .6, delay: .25 });
+    if (!e.fin) play(n % 10 > 4 ? 'combo_haut' : 'combo_bas', { rate: ton(mus.step(1 + n % 10) - (n % 10 > 4 ? 12 : 0)), vol: .55, exact: true }); // la course remonte la gamme du morceau, point après point
+    else { play('fut', { pos: p, vol: 1 }); play('tonnerre_pres', { vol: .55, rate: .8 }); play('combo_fin', { rate: ton(), vol: .9, delay: .06 }); S.sourd = Math.max(S.sourd, .6 * ss(18, 5, d)); }
+  });
 
   // ---------- paradoxe : chaque maillon monte d'un cran, puis le temps repart ----------
   on('paradoxe', e => {
@@ -164,8 +173,10 @@ export function createMonde(m) {
     battre(q - t, u);
   }
 
+  /** Avance du fantôme le plus gênant : 1 loin devant, -1 tous derrière, 0 sans fantôme. Les plus proches comptent le plus. */
+  function duel() { let r = -2; for (const [a, e] of em) if (a.kind === 'ghost') r = Math.max(r, e.av * (e.d < 60 ? 1 : .6)); return r < -1 ? 0 : r; }
   return {
-    stop, avance,
+    stop, avance, duel,
     reset() { for (const h of anos.values()) h.stop(.2); anos.clear(); etape = 0; radioT = 4; },
     /** Plus de musique sous les pieds quand l'époque change : les zones repartent de zéro. */
     era() { S.spot = 3; },

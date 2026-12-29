@@ -1,0 +1,3 @@
+// Sommets sans normale (noirs en jeu), par matière et par endroit : node dev/level/normales.mjs <époque>…
+import { buildKit } from '../../src/level/index.js';
+for (const e of process.argv.slice(2)) { const k = buildKit(e), L = new Map(); for (const b of k.buckets.values()) { const q = b.n.a, p = b.p.a; for (let i = 0; i < b.n.n; i += 3) if (!q[i] && !q[i + 1] && !q[i + 2]) { const c = b.zone + '|' + b.mat + ' ' + [0, 1, 2].map(j => Math.round(p[i + j])).join(' '); L.set(c, (L.get(c) ?? 0) + 1); } } console.log('--', e, [...L.values()].reduce((a, b) => a + b, 0)); for (const [c, n] of [...L].sort((a, b) => b[1] - a[1]).slice(0, 14)) console.log('  ', n, c); }

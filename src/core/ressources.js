@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { unzlibSync } from 'three/addons/libs/fflate.module.js';
 import { souffle } from './souffle.js';
-/* global __PAQUETS__ */
+import { deranger } from './rangement.js';
+/* global __PAQUETS__, __OUVRIER__ */
 const P = typeof __PAQUETS__ === 'undefined' ? null : __PAQUETS__, ou = new Map(Object.entries(P ?? {}).flatMap(([n, x]) => x.url ? x.f.map(f => [f[0], n]) : [])), dedans = ou, ENVERS = /^assets\/(actors\/|world\/(near|far)\.)/; // ENVERS : textures lues sans retournement (flipY = false)
 const etats = new Map(); export const enPaquets = !!P, SOL = /^assets\/tex\/(rock|mossrock|grassrock|forest|snow|sandstone)_/; // SOL : images seulement recomposées en couches, jamais envoyées telles quelles
 const depart = new Set(['jeu']); /** Avancée des paquets du départ. */ export const progres = { get total() { let n = 0; for (const x of depart) n += P?.[x]?.t ?? 0; return n; }, get recu() { let n = 0; for (const x of depart) n += etats.get(x)?.n ?? 0; return n; } };
@@ -38,7 +39,15 @@ const servis = new Set(); let menage = 0;
 /** Rend la mémoire des paquets entièrement reçus, une fois tout distribué ; relus plus tard, ils sortent du cache du navigateur. */
 export function oublier(delai = 0) { clearTimeout(menage); menage = setTimeout(() => { for (const [nom, E] of etats) if (E.fini && E.n === P[nom].t && !(E.pris > 0)) { servis.add(nom); etats.delete(nom); } }, delai); }
 async function gonfler(b) { if (typeof DecompressionStream === 'undefined') return unzlibSync(b).buffer; return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer(); }
-const octets = (nom, k) => { const E = ouvrir(nom), x = E.M.get(k); E.pris = (E.pris ?? 0) + 1; return x.p.then(b => x.z ? gonfler(b) : b).finally(() => { if (--E.pris === 0 && pret) oublier(15000); }); };
+/** Maillages rangés serré (tools/ranger.mjs) : remis à plat par un ouvrier, hors du fil principal ; sur place s'il est refusé ou s'il tombe. */
+let ouvrier = null; const attente = new Map(); let ticket = 0;
+const lache = () => { ouvrier?.terminate?.(); ouvrier = false; for (const [n, x] of attente) { attente.delete(n); x.ici(); } };
+function etaler(b) {
+  if (ouvrier === null) try { ouvrier = new Worker(__OUVRIER__, { type: 'module' }); ouvrier.onerror = lache; ouvrier.onmessage = ({ data: [n, r] }) => { const x = attente.get(n); if (!x) return; attente.delete(n); if (r) x.ok(r); else x.ici(); }; } catch { ouvrier = false; }
+  const surPlace = () => gonfler(b).then(deranger); if (!ouvrier) return surPlace();
+  return new Promise((ok, ko) => { const n = ++ticket; attente.set(n, { ok, ici: () => surPlace().then(ok, ko) }); ouvrier.postMessage([n, b.slice()]); });
+}
+const octets = (nom, k) => { const E = ouvrir(nom), x = E.M.get(k); E.pris = (E.pris ?? 0) + 1; return x.p.then(b => x.z === 2 ? etaler(b) : x.z ? gonfler(b) : b).finally(() => { if (--E.pris === 0 && pret) oublier(15000); }); };
 let pret = false; /** Le jeu est là : à partir de maintenant les paquets se referment tout seuls. */ export const installer = () => { pret = true; oublier(); }; const petit = k => octets(ou.get(k), k);
 /** Contenu d'un fichier de paquet, ou null s'il n'en fait pas partie. */
 export function fichier(q) { const k = P && chemin(q); return k && dedans.has(k) && !/\.hdr$/.test(k) ? petit(k) : null; }

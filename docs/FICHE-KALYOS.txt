@@ -2,7 +2,7 @@ FICHE KALYOS
 
 Nom : TUER HIER
 Slug : tuer-hier
-Nouveau ou mise à jour : nouveau (ou mise à jour si une version précédente est déjà en ligne)
+Nouveau ou mise à jour : mise à jour
 Voie : C (jeu avec serveur Node, pour le multijoueur)
 Statut : En cours
 Genre : action 3D, plateforme, tir, contre-la-montre, solo et multijoueur (8 max par salon)
@@ -11,7 +11,7 @@ Couleur : #ff4b1f
 Source : tuer-hier-sources.zip (projet complet, à reconstruire avec npm install, node tools/build.mjs, node tools/livrer.mjs)
 Adresse https existante : aucune sur un domaine à part
 À servir : le dossier dist/ (index.html). Toutes les adresses sont relatives, rien ne vient d'un autre site.
-Version et taille : 0.6.10, 50 Mo de fichiers ; jouable après environ 14 Mo, le reste (autres cartes, images en pleine taille) arrive ensuite
+Version et taille : 0.7.0, 43 Mo de fichiers ; jouable après environ 14 Mo, le reste (autres cartes, images en pleine taille) arrive ensuite
 Serveur : Node 22, un seul fichier, sans npm install : node server/server.mjs
   Il sert la page et les salons. Mémoire mesurée : 99 Mo avec 96 joueurs simulés.
   Réglages : HOST, PORT, BASE, DATA (voir .env.example). État : api/info répond 200.
@@ -27,6 +27,8 @@ Mises à jour : remplacer tout le dossier et relancer le serveur. Les sauvegarde
 Nouveautés 0.4 : trois cartes (l'Institut, la ville basse, le désert du Site 12), 9 chapitres et 36 missions, véhicules conduisibles
   (berline, 4x4, moto, camion, motoneige) que les fantômes conduisent aussi, nouveau rendu avec réglage jusqu'à la 4K, nouvelle scène de fin.
   Une ancienne sauvegarde terminée ouvre directement le chapitre 6.
+Nouveautés 0.7 : décors, objets, véhicules, effets et sons enrichis sur les trois cartes ; contrats, sceaux, temps par tronçon et relance immédiate ;
+  corrections de bugs (fin de l'acte I au téléphone, contrats perdus, sauvegardes abîmées).
 Déjà essayé : page servie dans le sous-dossier /tuer-hier/ par son vrai serveur avec règles de sécurité strictes ;
   les 9 époques chargées en vrai jeu ; la carrière entière rejouée par un robot sans faute ; la scène de fin au clavier, à la souris, à la manette et au doigt.
 Encore à corriger / pas encore essayé :

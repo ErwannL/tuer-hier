@@ -1,5 +1,7 @@
 // Voitures du décor, tirées des modèles des engins qu'on conduit : berline, break et fourgonnette garés en ville, épaves du désert.
 import { modele, mouler, rond, decoupe, arrondi, boudin, feu, tourne, lerp, clamp, bruit } from './atelier.js';
+import * as THREE from 'three';
+import { rng } from '../builder.js';
 import { brut } from '../../vehicles/moules.js';
 import { TRAITS } from '../../vehicles/livree.js';
 
@@ -46,12 +48,20 @@ export function garee(k, col, genre = 0, o = {}) {
   mouler(k, `garee${genre}:${col}`, K => { K.teintes = [col, col]; K.at(0, 0, 0, 0, () => { K.M.scale({ x: E0, y: E0, z: E0 }); formes[genre](K); const n = 4100 + Math.round((col[0] * 71 + col[1] * 37 + genre * 13) * 97) % 5000; plaque(K, 0, .37, 2.345, n + ' 75', .075); plaque(K, 0, .632, -2.306, n + ' 75', .075, Math.PI); }); }, { ao: 0, sale: .42, haut: 1.35 });
   if (o.feux) for (const s of [-1, 1]) for (const x of [.455, .625]) k.at(s * x * E0, .56 * E0, 2.255 * E0, 0, () => k.lathe('lamp', 0, 0, [[.07, 0], [.04, .012], [0, .014]], 12, { col: [1, .85, .55, 1] }), Math.PI / 2);
 }
+/** Rouille à bords francs : éclats irréguliers posés au milieu des faces de tôle, plus nombreux en bas et sur le dessus. */
+function cloques(k, n, taille) {
+  const B = [...k.buckets.values()].find(b => b.mat === 'laque'); if (!B) return; const P = B.p.out, N = B.n.out, I = B.i.out, r = rng(77), T = I.length / 3, v = [0, 1, 2].map(() => new THREE.Vector3()), a = new THREE.Vector3(), b = new THREE.Vector3(), f = new THREE.Vector3(), L = [];
+  for (let j = 0, m = 0; j < n * 60 && m < n; j++) { const q = (r() * T | 0) * 3; for (let e = 0; e < 3; e++) v[e].fromArray(P, I[q + e] * 3); a.subVectors(v[1], v[0]); b.subVectors(v[2], v[0]); f.crossVectors(a, b); const s = f.length(); if (s < .004 || r() > s * 14) continue; f.multiplyScalar(1 / s); const i0 = I[q] * 3; if (f.x * N[i0] + f.y * N[i0 + 1] + f.z * N[i0 + 2] < 100 || f.y < -.3) continue; /* face plate seulement : l'éclat y colle */
+    const y = (v[0].y + v[1].y + v[2].y) / 3; if (y > .75 && f.y < .5 && r() < .55) continue; const l = Math.max(a.length(), b.length(), b.sub(a).length()), R = s / l * .5; if (R < .012) continue; a.normalize(); L.push([v[0].clone().add(v[1]).add(v[2]).divideScalar(3).addScaledVector(f, .0016), f.clone(), a.clone(), Math.min(.085, R * (1.0 + r())) * taille]); m++; }
+  const inv = k.M.clone().invert(); for (const [p, n, u, R] of L) { p.applyMatrix4(inv); /* les sommets lus sont déjà placés */ const w = new THREE.Vector3().crossVectors(n, u), g = .62 + .5 * r(), S = R * (.22 + .78 * r() ** 2.2), tache = (x, y, s, m) => { const B = k.bucket('rust'), V = []; for (let i = 0; i < m; i++) { const A = i / m * 6.2832, q = s * (.45 + .55 * r()) * (i & 1 ? 1 : .72), X = x + Math.cos(A) * q, Y = y + Math.sin(A) * q * .7; V.push(k.vert(B, p.x + u.x * X + w.x * Y, p.y + u.y * X + w.y * Y, p.z + u.z * X + w.z * Y, n.x, n.y, n.z, [1.05 * g, .72 * g, .55 * g], .85 + .3 * r())); } const c = k.vert(B, p.x + u.x * x + w.x * y, p.y + u.y * x + w.y * y, p.z + u.z * x + w.z * y, n.x, n.y, n.z, [.8 * g, .52 * g, .4 * g]); for (let i = 0; i < m; i++) k.tri(B, c, V[i], V[(i + 1) % m]); };
+    tache(0, 0, S, 11); for (let i = 0, m = 2 + r() * 3; i < m; i++) { const A = r() * 6.2832, d = S * (.8 + r() * 1.3); tache(Math.cos(A) * d, Math.sin(A) * d * .7, S * (.07 + .22 * r() * r()), 5); } }
+}
 /** Voiture abandonnée au désert. o : { col, van, casse } ; roues : [gardée ?] × 4 (gauche avant, gauche arrière, droite avant, droite arrière). */
 export function abandonnee(k, o, roues) {
   const col = o.col || [.40, .20, .12], t = o.van ? '4x4' : 'berline', X = o.casse === 1, e = o.van ? .93 : .95; const R = [2, 4, 1, 3]; // os : 1, 3 côté gauche du modèle, avant vers -z, donc à droite ici
   mouler(k, `abandon${t}${X}${roues.map(Number).join('')}:${col}`, K => K.at(0, 0, 0, 0, () => { K.M.scale({ x: e, y: e, z: e });
     const q = X ? p => { const c = sm(1.0, 1.4, p.y); p.y -= c * .07 * sm(-1.5, .2, p.z) + .02 * bruit(p.x * 3, p.y * 3 + 5, p.z * 3) * sm(.5, .9, p.y); p.x += (bruit(p.x * 2 + 9, p.y * 3, p.z * 2.4) - .5) * .05 * sm(.3, .5, p.y); if (p.z > 1.9) p.z -= .09 * bruit(p.x * 2.4, p.y * 3, 4) * (p.x > -.2 ? 1 : .2); } : null;
     modele(K, t, { teintes: [col, col.map(v => v * .8)], f: q ? p => p.y > .33 && q(p) : null, fam: (f, x, y, z, s) => { if (s > 0 && s < 5) return roues[R.indexOf(s)] ? undefined : f === 5 && Math.abs(x) < .72 ? ['steel', [.42, .3, .22]] : false; if (f === 15 && y < .3) return false; if (X) { if (f === 19) return z > .3 || x > .3 || z < -1 ? false : undefined; if (f === 9 && x > 0) return ['dark', [.5, .5, .5]]; if (f === 2) return ['steel', [.7, .62, .55]]; if (f === 6 || f === 7) return ['sack', [.34, .22, .14]]; } return f === 14 ? ['sack', [.42, .36, .26]] : undefined; } });
-    jours(K, t); if (X) { for (let i = 0; i < 7; i++) boudin(K, 'gomme', [[-.5 + i * .13, .9, .7], [-.52 + i * .14, .86 + .03 * (i % 3), .62], [-.5 + i * .13, .8, .55]], .004, 3); }
+    jours(K, t); cloques(K, X ? 120 : 55, X ? 1 : .7); if (X) { for (let i = 0; i < 7; i++) boudin(K, 'gomme', [[-.5 + i * .13, .9, .7], [-.52 + i * .14, .86 + .03 * (i % 3), .62], [-.5 + i * .13, .8, .55]], .004, 3); }
   }), { ao: 0, sale: X ? 1 : .8, haut: 1.5, rouille: X ? .62 : .34 });
 }

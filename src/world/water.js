@@ -34,7 +34,7 @@ export function buildWater() {
         body = mix( body, iceC * ( uAmb * 1.25 + uSunCol * lit * 0.32 ), ice );
         vec3 c = mix( body, refl, F ) + uSunCol * sp * mix( 1.6, 0.12, ice );
         float foam = smoothstep( 0.28, 0.0, dep + ( texture2D( uNoise, p * 0.4 + t * 3.0 ).r - 0.5 ) * 0.35 + 0.05 * sin( uTime * 1.2 + p.x * 0.6 ) ) * ( 1.0 - ice ); c = mix( c, ( uAmb + uSunCol * lit * 0.3 ) * 0.7, foam * 0.4 );
-        gl_FragColor = vec4( c, max( smoothstep( 0.0, 0.75, dep ), max( ice, F ) * smoothstep( 0.0, 0.15, dep ) ) );
+        gl_FragColor = vec4( c, max( smoothstep( 0.0, 0.75, dep ), max( ice * smoothstep( 0.0, 0.02, dep ), F * smoothstep( 0.0, 0.15, dep ) ) ) );
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>

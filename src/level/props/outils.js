@@ -3,15 +3,18 @@ import * as THREE from 'three';
 import { TAU, cassant } from '../builder.js';
 import { C } from '../parts.js';
 import { bloc, pave } from './fin.js';
+import { tour, boulon } from './fins.js';
 
 export const ORANGE = [.62, .27, .05], JAUNE = [.62, .43, .06], CREME = [.70, .68, .60], GRIS = [.42, .44, .45], ROUGE = [.52, .05, .03], BLEU = [.10, .19, .28], VERT = [.12, .22, .16], KAKI = [.24, .24, .15];
 
 /** Roue à crampons, axe selon x, centre en (x, r, z). s : côté de la jante (+1 ou -1). */
 export function roue(k, x, r, z, w, s = 1, o = {}) {
+  const g = [.052, .052, .056], n = 20, col = o.col || GRIS, f = [[.56, -.40, .4], [.60, -.47, .7], [.66, -.5], [.68, -.485], [.80, -.53], [.82, -.545], [.84, -.53], [.91, -.48], [.95, -.40], [.958, -.18]];
   k.at(x, o.y ?? r, z, 0, () => {
-    k.lathe('dark', 0, 0, [[r * .56, -w / 2], [r * .9, -w / 2], [r, -w * .32], [r, w * .32], [r * .9, w / 2], [r * .56, w / 2]], 14);
-    for (let i = 0; i < 12; i++) { const a = i * TAU / 12; k.box('dark', Math.sin(a) * r, -w * .4, Math.cos(a) * r, .07, w * .8, .05, { ry: a, col: [.8, .8, .8] }); }
-    k.at(0, 0, 0, 0, () => { k.lathe('paint', 0, 0, [[r * .58, w * .5], [r * .52, w * .3], [r * .2, w * .26], [r * .2, w * .44], [0, w * .44]], 14, { col: o.col || GRIS }); for (let i = 0; i < 6; i++) { const a = i * TAU / 6; k.cyl('steel', Math.sin(a) * r * .33, w * .27, Math.cos(a) * r * .33, .025, .05, { seg: 5, col: C.dark }); } }, 0, s > 0 ? Math.PI : 0);
+    tour(k, 'gomme', [...f, ...f.map(([a, b, c]) => [a, -b, c]).reverse()].map(([a, b, c]) => [a * r, b * w, c ?? 1]), 36, { col: g, vif: .6 });
+    for (let i = 0; i < n * 2; i++) { const e = i & 1 ? 1 : -1, a = i * TAU / n / 2; k.at(Math.sin(a) * r * .965, e * w * .245, Math.cos(a) * r * .965, a, () => k.box('gomme', 0, -w * .235, 0, r * .17, w * .47, r * .085, { c: r * .014, col: g, g: .7 }), 0, e * .22); }
+    k.at(0, 0, 0, 0, () => { tour(k, 'laque', [[r * .60, w * .46, .8], [r * .60, w * .50], [r * .565, w * .505], [r * .55, w * .44], [r * .53, w * .24], [r * .47, w * .15, .7], [r * .40, w * .17], [r * .30, w * .30], [r * .19, w * .31], [r * .18, w * .315]], 32, { col }); tour(k, 'steel', [[r * .17, w * .30, .5], [r * .165, w * .44], [r * .14, w * .48], [0, w * .49]], 20, { col: C.dark }); tour(k, 'laque', [[0, -w * .02], [r * .2, -w * .02], [r * .24, -w * .10], [r * .52, w * .02], [r * .575, -w * .1], [r * .575, -w * .42], [r * .60, -w * .46]], 28, { col: col.map(v => v * .7) }); tour(k, 'laque', [[r * .575, w * .44, .5], [r * .575, -w * .42, .5]], 28, { col: col.map(v => v * .5) });
+      for (let i = 0; i < 6; i++) { const a = i * TAU / 6; boulon(k, Math.sin(a) * r * .245, w * .305, Math.cos(a) * r * .245, r * .035, 'y', { rondelle: 1, tige: r * .03 }); k.cyl('dark', Math.sin(a + .52) * r * .43, w * .162, Math.cos(a + .52) * r * .43, r * .045, .004, { seg: 12 }); } }, 0, s > 0 ? Math.PI : 0);
   }, 0, Math.PI / 2);
 }
 /** Vitre sombre à reflets (pièce éteinte), quatre points vus de face. */

@@ -74,7 +74,7 @@ void main(){vec3 N=gl_FrontFacing?vN:-vN;float nv=abs(dot(N,vV)),k=softDepth(vZ,
   float contact=(1.-k)*step(.001,k); // liseré à l'intersection avec le décor
   float fade=smoothstep(1.,.9,x);float gl=pow(max(dot(reflect(-vV,normalize(N+(fn-.5)*.5)),uSunDir),0.),40.);
   c=ice*(fr*(.35+1.7*fn*fn)+.02+.30*cr*(.18+fr)*(.3+1.4*fn)*(1.+4.*crack)+.10*smoothstep(.55,.85,fn)*(.3+fr))*uEmis+uAmb*fn*.22*(.25+fr)+uSunCol*gl*.5+ice*contact*1.6;a=clamp(.04+fr*.35*fn+cr*.10,0.,.6);k=mix(k,1.,contact*.6)*step(.001,k);c*=grow*fade;a*=grow*fade;
- }else{float x=uAge/uLife,f=pow(1.-nv,7.)*(1.-x)*(1.-x)*(1.-x);c=(uAmb*1.2+vec3(.10))*f;a=f*.08;}
+ }else{float x=uAge/uLife,f=pow(1.-nv,5.)*(1.-x)*(1.-x)*(1.-x)*smoothstep(1.,.25,nv)*.28;c=(uAmb*1.2+vec3(.10))*f;a=f*.08;}
  gl_FragColor=vec4(c*k,a*k);}` });
   const list = []; for (let i = 0; i < n; i++) { const o = hidden(g, mk(), 4); o.userData.r = 1; list.push(o); } let k = 0;
   return { list, fire(p, r, life, mode) { const o = list[k = (k + 1) % n], u = o.material.uniforms; o.position.copy(p); o.userData.r = r; u.uAge.value = 0; u.uLife.value = life; u.uMode.value = mode; o.scale.setScalar(.01); o.visible = true; return o; }, update(dt) { for (const o of list) if (o.visible) { const u = o.material.uniforms; u.uAge.value += dt; const x = u.uAge.value / u.uLife.value; if (x >= 1) { o.visible = false; continue; } o.scale.setScalar(o.userData.r * (u.uMode.value < .5 ? 1 - Math.exp(-u.uAge.value * 14) : 1 - (1 - x) ** 3)); } }, clear() { for (const o of list) o.visible = false; } };

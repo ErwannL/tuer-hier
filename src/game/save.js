@@ -1,7 +1,7 @@
 // Sauvegarde locale. Tout est relu avec méfiance : un stockage vide, refusé ou abîmé donne une partie neuve.
 import { ACTES, CHAPTERS, ENDINGS } from '../story/story.js';
 import { cleanKills, validRecording } from './recorder.js'; import { cleanActs } from './causalite.js';
-import { RINGS, ringTimes } from './splits.js'; import { cleanAgent, emptyAgent } from './medals.js'; import { cleanDaily, emptyDaily } from './daily.js';
+import { RINGS, cleanTroncons, joindre, mieux, ringTimes, troncons } from './splits.js'; import { RETICULES, cleanAgent, emptyAgent } from './medals.js'; import { cleanSceaux } from './maitrise.js'; import { cleanDaily, emptyDaily } from './daily.js';
 const K = 'tuer-hier.sauvegarde', KS = 'tuer-hier.reglages';
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
@@ -13,7 +13,7 @@ export const DEFAULTS = { quality: 'high', resolution: 'auto', qualityFrom: '', 
   palette: 'origine', hudScale: 1, cross: 'arme', crossColor: 'os', crossSize: 1, crossAlpha: 1, subSize: 1 }; // affichage
 /** Bornes et choix permis : une valeur abîmée ou trop ancienne revient à l'origine. */
 const RANGE = { sens: [.05, 5], sensAim: [.2, 2.5], sensPad: [.2, 2.5], sensTact: [.2, 3], tailleTact: [.7, 1.3], fov: [70, 120], padDeadL: [0, .4], padDeadR: [0, .4], rumble: [0, 1], shake: [0, 1], hudScale: [.7, 1.5], crossSize: [.5, 2], crossAlpha: [.2, 1], subSize: [1, 1.6], volMaster: [0, 1], volSfx: [0, 1], volMusic: [0, 1] };
-const ONE_OF = { resolution: ['auto', '1080', '1440', '2160'], clavier: ['auto', 'azerty', 'qwerty'], vueVehicule: ['dedans', 'poursuite'], padCurve: ['douce', 'normale', 'directe'], palette: ['origine', 'jaune', 'magenta'], cross: ['arme', 'croix', 'point', 'cercle', 'rien'], crossColor: ['os', 'vert', 'jaune', 'cyan', 'rose'] };
+const ONE_OF = { resolution: ['auto', '1080', '1440', '2160'], clavier: ['auto', 'azerty', 'qwerty'], vueVehicule: ['dedans', 'poursuite'], padCurve: ['douce', 'normale', 'directe'], palette: ['origine', 'jaune', 'magenta'], cross: ['arme', 'croix', 'point', 'cercle', 'rien', ...RETICULES.map(r => r.id)], crossColor: ['os', 'vert', 'jaune', 'cyan', 'rose'] };
 
 export function loadSettings() {
   const s = read(KS) ?? {}, o = { ...DEFAULTS, keys: {} };
@@ -28,8 +28,9 @@ export function emptySave() { return { v: 1, chapters: CHAPTERS.map(() => ({ loo
 export function loadSave() {
   const s = read(K), o = emptySave(); if (s?.v !== 1) return o;
   CHAPTERS.forEach((C, c) => C.loops.forEach((_, l) => {
-    const x = s.chapters?.[c]?.loops?.[l]; if (!x || !num(x.time)) return;
-    o.chapters[c].loops[l] = { time: x.time, rank: /^[SABC]$/.test(x.rank) ? x.rank : 'C', stability: num(x.stability, 1), ghostKills: num(x.ghostKills, 0), rec: validRecording(x.rec) ? x.rec : null }; const n = o.chapters[c].loops[l], r = n.rec; if (Array.isArray(x.cercles) && x.cercles.length === RINGS.length) n.cercles = x.cercles.map(q => num(q)); if (!r) return;
+    const x = s.chapters?.[c]?.loops?.[l]; if (!x || !(x.time > 0 && x.time < 600)) return; /* un temps nul, négatif ou infini serait un record imbattable */
+    o.chapters[c].loops[l] = { time: x.time, rank: /^[SABC]$/.test(x.rank) ? x.rank : 'C', stability: num(x.stability, 1), ghostKills: num(x.ghostKills, 0), rec: validRecording(x.rec) ? x.rec : null }; const n = o.chapters[c].loops[l], r = n.rec; if (Array.isArray(x.cercles) && x.cercles.length === RINGS.length) n.cercles = x.cercles.map(q => num(q));
+    const T = cleanTroncons(x.troncons) ?? (n.cercles ? mieux(null, troncons(n.cercles, n.time)) : null); if (T) n.troncons = T; /* avant la 0.7 : ceux du record */ const sc = cleanSceaux(x.sceaux, n.rank); if (sc) n.sceaux = sc; if (!r) return;
     if (r.departs !== undefined) { const D = r.departs, o2 = {}; for (let i = 0; i < l; i++) { const q = D?.['b' + i]; if (Number.isFinite(q) && q >= 0 && q < 300) o2['b' + i] = q; } r.departs = o2; }
     if (r.acts) r.acts = cleanActs(r.acts);
     if (r.kills) r.kills = cleanKills(r.kills);
@@ -46,6 +47,7 @@ export function loadSave() {
 export const storeSave = s => write(K, s);
 /** Une boucle rejouée ne fait jamais perdre : le meilleur temps, ses passages, le meilleur rang et la course la plus propre restent acquis. La trace, elle, est toujours la dernière course : ce qu'on vient de faire est ce qui se rejoue dans les boucles suivantes. */
 export function mergeLoop(o, n) {
+  const tr = joindre(o?.troncons, n.troncons), sceaux = (o?.sceaux ?? 0) | (n.sceaux ?? 0);
   if (!o) return n; const b = n.time < o.time ? n : o, cercles = b.cercles ?? (b.rec ? ringTimes(b.rec) : undefined);
-  return { ...b, rec: n.rec ?? o.rec, ...(cercles ? { cercles } : null), rank: 'SABC'.indexOf(o.rank) >= 0 && 'SABC'.indexOf(o.rank) < 'SABC'.indexOf(n.rank) ? o.rank : n.rank, ghostKills: Math.min(o.ghostKills ?? 0, n.ghostKills), stability: Math.max(o.stability ?? 0, n.stability) };
+  return { ...b, rec: n.rec ?? o.rec, ...(cercles ? { cercles } : null), ...(tr ? { troncons: tr } : null), ...(sceaux ? { sceaux } : null), rank: 'SABC'.indexOf(o.rank) >= 0 && 'SABC'.indexOf(o.rank) < 'SABC'.indexOf(n.rank) ? o.rank : n.rank, ghostKills: Math.min(o.ghostKills ?? 0, n.ghostKills), stability: Math.max(o.stability ?? 0, n.stability) };
 }

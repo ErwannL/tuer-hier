@@ -145,13 +145,15 @@ function glove(mats, pose, geos) {
 const TOURS = 96, RANGS = 168, HAUT = 26;
 function forearm(mats, left, plis) {
   const K = new Kit(mats), L = 470, sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const seg = TOURS, ring = 150, P = [], W = [], I = [], lu = (i, j) => plis[Math.max(0, Math.min(RANGS - 1, i)) * TOURS + (j + TOURS) % TOURS] / 255 * HAUT;
+  const seg = TOURS, ring = 150, P = [], W = [], I = [], Q = [], lu = (i, j) => plis[Math.max(0, Math.min(RANGS - 1, i)) * TOURS + (j + TOURS) % TOURS] / 255 * HAUT;
   const haut = (s, j) => { if (!plis) return 6; const q = s / L * (RANGS - 1), i = Math.floor(q), f = q - i; j = left ? j : TOURS - 1 - j; return lu(i, j) * (1 - f) + lu(i + 1, j) * f; };
   for (let i = 0; i <= ring; i++) for (let j = 0; j < seg; j++) {
     const s = (i / ring) ** 1.25 * L, u = s / L, t = j / seg * Math.PI * 2, bras = 27 + 13 * sm(.05, .42, u) + 7 * u, h = haut(s, j), k = sm(20, 44, s), libre = bras + .5 + h * 1.35, col = 33 + (s < 3 ? s * .7 : 2.1) - (s > 24 ? 2 : 0) + .25 * Math.sin(t * 7);
-    const r = col * (1 - k) + libre * k; let c = 0; for (const [a, b] of [[7, 0], [-7, 0], [0, 4], [0, -4]]) c += haut(Math.max(0, Math.min(L, s + a)), j + b) - h; const ao = 1 - k * Math.max(-.12, Math.min(.78, c * .16)); // creux : plus bas que ses voisins
-    P.push(Math.cos(t) * r, Math.sin(t) * r * .95, s); W.push(k * Math.max(0, Math.min(1, -c * .16 - .1)), Math.min(1, ao) * (s > 24 && s < 32 ? .6 : 1), 1 - sm(24, 27, s));
+    const r = col * (1 - k) + libre * k; let c = 0; for (const [a, b] of [[7, 0], [-7, 0], [0, 4], [0, -4]]) c += haut(Math.max(0, Math.min(L, s + a)), j + b) - h; Q.push(k * Math.max(-.6, Math.min(1.1, c * .14))); // creux : plus bas que ses voisins
+    P.push(Math.cos(t) * r, Math.sin(t) * r * .95, s); W.push(0, s > 24 && s < 32 ? .6 : 1, 1 - sm(24, 27, s));
   }
+  for (let n = 0; n < 3; n++) for (const pas of [1, seg]) { const o = Q.slice(); for (let i = 0; i <= ring; i++) for (let j = 0; j < seg; j++) { const q = i * seg + j, a = pas === 1 ? i * seg + (j + seg - 1) % seg : Math.max(j, q - seg), b = pas === 1 ? i * seg + (j + 1) % seg : Math.min(ring * seg + j, q + seg); Q[q] = o[q] * .5 + (o[a] + o[b]) * .25; } } // lissé sur ses voisins : l'ombre d'un pli est douce, sans dents
+  for (let q = 0; q < Q.length; q++) { W[q * 3] = Math.max(0, Math.min(.8, -Q[q] * 1.1 - .06)); W[q * 3 + 1] *= Math.min(1, 1 - Math.min(.62, Q[q] * .8)); }
   for (let i = 0; i < ring; i++) for (let j = 0; j < seg; j++) { const a = i * seg + j, b = i * seg + (j + 1) % seg; I.push(a, b, a + seg, b, b + seg, a + seg); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('wo', new THREE.Float32BufferAttribute(W, 3)); g.setIndex(I); g.computeVertexNormals(); K.add(mats.manche, g.toNonIndexed()); K.lathe(mats.trou, [[31, -4], [0, -4]], { seg: 20 });
   K.at([0, 0, -15], [0, 0, 0], () => { K.plate(mats.sangle, [[-9, -26, 2], [9, -26, 2], [9, 14, 5], [-9, 14, 5]], 3, { axis: 'y', x: 34, c: .8 }); K.plate(mats.gomme, [[-7, 4, 2], [7, 4, 2], [7, 12, 4], [-7, 12, 4]], 1.6, { axis: 'y', x: 35.8, c: .4 }); }); // patte

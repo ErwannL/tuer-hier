@@ -3,7 +3,7 @@ import { h, dec } from './dom.js';
 import { DEFAULT_KEYS, DEFAULT_PAD, ACTION_NAMES } from '../player/input.js';
 import { DEFAULTS } from '../game/save.js';
 import { firstPad, keyName, onLayout, padName } from './keys.js';
-import { CROSS, legende } from './look.js';
+import { CROSS, legende } from './look.js'; import { RETICULES, ouvert } from '../game/medals.js';
 import { enPlein, pleinPossible } from './souris.js'; import { ecran } from '../core/ecran.js';
 const pc = v => Math.round(v * 100) + ' %';
 
@@ -72,7 +72,7 @@ export function settingsScreen(ui, data) {
       bool('Viser', null, 'aimToggle', ['Bascule', 'Maintenir']), bool('S’accroupir', null, 'crouchToggle', ['Bascule', 'Maintenir']),
       bool('Inverser l’axe vertical', null, 'invertY')]],
     ['Réticule', [vue,
-      pick('Forme', '« Selon l’arme » change à chaque arme.', 'cross', [['arme', 'Selon l’arme'], ['croix', 'Croix'], ['point', 'Point'], ['cercle', 'Cercle'], ['rien', 'Aucun']]),
+      pick('Forme', '« Selon l’arme » change à chaque arme. D’autres s’ouvrent avec ton niveau.', 'cross', [['arme', 'Selon l’arme'], ['croix', 'Croix'], ['point', 'Point'], ['cercle', 'Cercle'], ['rien', 'Aucun'], ...RETICULES.filter(r => ouvert(RETICULES, r.id, ctx.game?.save?.agent.xp ?? 0) || get('cross') === r.id).map(r => [r.id, r.name])]),
       pick('Couleur', null, 'crossColor', Object.entries({ os: 'Blanc', vert: 'Vert', jaune: 'Jaune', cyan: 'Cyan', rose: 'Rose' }).map(([k, t]) => [k, t, CROSS[k]])),
       range('Taille', null, 'crossSize', .5, 2, .1, pc), range('Opacité', null, 'crossAlpha', .2, 1, .05, pc)]],
     ['Affichage', [
