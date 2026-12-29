@@ -44,6 +44,6 @@ export function firstPad() { try { for (const g of navigator.getGamepads?.() ?? 
 export function padName(i) { if (Array.isArray(i)) i = i[0]; const id = firstPad()?.id ?? ''; return (/054c|sony|dual|playstation/i.test(id) ? SONY : XBOX)[i] ?? '—'; }
 
 /** Touche d'une action, telle que le joueur l'a réglée, clavier ou manette, à pied ou au volant. */
-export function toucheDe(ctx, action) { const I = ctx.player?.input; return I?.tactile && !I.usingPad ? nomTactile(action, I.volant) : I?.usingPad ? padName(I.volant && I.padVolant?.[action] || I.padMap?.[action] || DEFAULT_PAD[action]) : keyName([].concat(ctx.settings?.keys?.[action] ?? DEFAULT_KEYS[action])[0]); }
+export function toucheDe(ctx, action) { const I = ctx.player?.input; return I?.tactile && !I.usingPad ? nomTactile(action, I.volant) : action === 'poser' ? I?.usingPad ? padName(1) : keyName('KeyX') /* choix final : touche fixe */ : I?.usingPad ? padName(I.volant && I.padVolant?.[action] || I.padMap?.[action] || DEFAULT_PAD[action]) : keyName([].concat(ctx.settings?.keys?.[action] ?? DEFAULT_KEYS[action])[0]); }
 /** « Fige-les avec {grenade} » : texte et touches encadrées. */
 export const avecTouches = (ctx, t, touche) => t.split(/(\{\w+\})/).filter(Boolean).map(x => x[0] === '{' ? touche(toucheDe(ctx, x.slice(1, -1))) : x);

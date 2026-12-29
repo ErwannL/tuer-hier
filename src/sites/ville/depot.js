@@ -3,6 +3,7 @@ import { cassant } from '../../level/builder.js';
 import { C, rail, pipe, hvac, crate } from '../../level/parts.js';
 import { futRouge, vitre } from '../../level/props/outils.js';
 import { futs, casiers, bureau, chariot, vannes, armoireOuverte, projecteur, malles, touret, bonbonnes } from '../../level/props/objets.js';
+import { papiers } from './details.js';
 import { immeuble } from './immeuble.js';
 import { enseigne, lueur, vitrage, balustrade, travees, matRoutier, NOIR, FONTE, PIERRE, GRIS, CHAUD, BLANC, SODIUM, T0, sol } from './outils.js';
 import { RUPTURES } from './relief.js';
@@ -13,8 +14,9 @@ const X0 = 122, X1 = 203, Z0 = 38, Z1 = 108, Y0 = 8 + T0, H = 8.4, VOIES = [135,
 export function depot(k) {
   k.zone('depot'); const r = k.r, L = Z1 - Z0, W = X1 - X0, pente = Math.atan2(y(Z1) - y(62), Z1 - 62), yt = Y0 + H, AC = [.20, .27, .25];
   // --- sol de béton huilé, rails
-  const dalle = (z0, z1) => k.quad('floor', [X0, y(z1) + .015, z1], [X1, y(z1) + .015, z1], [X1, y(z0) + .015, z0], [X0, y(z0) + .015, z0], { col: [.80, .78, .74], surf: 'concrete' }); k.inside(() => { dalle(Z0, 62); dalle(62, 85); dalle(85, Z1); }); for (const x of VOIES) for (const s of [-.72, .72]) for (const [a, b] of [[44, 62], [62, Z1 + 2.4]]) k.beam('steel', [x + s, y(a) + .02, a], [x + s, y(b) + .02, b], .07, .03, { col: C.light });
+  const dalle = (z0, z1) => k.quad('chape', [X0, y(z1) + .015, z1], [X1, y(z1) + .015, z1], [X1, y(z0) + .015, z0], [X0, y(z0) + .015, z0], { col: [.80, .78, .74], surf: 'concrete' }); k.inside(() => { dalle(Z0, 62); dalle(62, 85); dalle(85, Z1); }); for (const x of VOIES) for (const s of [-.72, .72]) for (const [a, b] of [[44, 62], [62, Z1 + 2.4]]) k.beam('steel', [x + s, y(a) + .02, a], [x + s, y(b) + .02, b], .07, .03, { col: C.light });
   for (const x of VOIES) k.casse('borne', { tenue: 20000, masse: 600, mat: 'metal' }, () => k.box('paint', x, y(44) + .02, 43.6, 2, .7, .4, { c: .04, col: [.62, .42, .05], surf: 'metal' }));
+  papiers(k, 151.5, Y0 + .018, 56, 3.4, 8); papiers(k, 140, Y0 + .018, 50, 3, 5);
   // --- murs de brique à pilastres et baies
   const pan = (u0, u1, zc, baie, yb) => { k.box('brique', (u0 + u1) / 2, yb - 1, 0, u1 - u0, baie ? 2.6 : yt - yb + 1, .4, { col: BR, surf: 'concrete' }); if (!baie) return; k.box('brique', (u0 + u1) / 2, yb + 5.4, 0, u1 - u0, yt - yb - 5.4, .4, { col: BR, surf: 'concrete' }); chassis(k, u0, u1, yb + 1.6, yb + 5.4, 0, 4, 4); k.cbox('glass', (u0 + u1) / 2, yb + 1.6, 0, u1 - u0, 3.8, .1); k.box('pierre', (u0 + u1) / 2, yb + 1.5, 0, u1 - u0, .12, .56, { col: PIERRE }); void zc; };
   const pil = (u, yb) => k.box('brique', u, yb - 1, 0, .8, yt - yb + 1.3, .62, { col: BR.map(v => v * .9), surf: 'concrete' });

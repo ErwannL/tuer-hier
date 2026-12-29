@@ -217,14 +217,14 @@ def _(i):
     return fade(sat(mix(s, (nwave(.6), .9), (norm(filt(noise(s), 1200) * dec(s, .006, .0001)), .9), (norm(filt(noise(s), 380, 3800) * dec(s, .05, .0005)), .9), (norm(f), .8), (chirp(s, 190 * v, 70, .02) * dec(s, .045), .4), (norm(verb(s, .12, 200, 2200)), .16, .02), (K('impact-sounds/impactPunch_medium_00%d' % i, 1.5), .2)), 1.8), 0, .15)
 @snd('tir_drone', 4)
 def _(i): # décharge électrique : claquement, chute de ton, petit coup sourd
-    s = .26; v = R.uniform(.94, 1.06)
+    s = .26; v = [.86, .96, 1.05, 1.15][i]
     corps = sat(mix(s, (chirp(s, 2700 * v, 380, .022) * dec(s, .034), .6), (chirp(s, 1330 * v, 170, .02) * dec(s, .05), .55), (detone(s, [(900 * v, 3, .7), (2100 * v, 4, .5)], .01, 500, 7000), .6), (poids(s, 190, 82, .014, .045), .95)), 1.8)
     return fade(mix(s, (corps, .75), (claque(s, .35, .0018, 3000), .8), (K('sci-fi-sounds/laserSmall_00%d' % i, .8), .14, .004)), 0, .05)
 def _(i):
     s = .28; return fade(sat(mix(s, (chirp(s, 2900 + 300 * i, 420, .035) * dec(s, .05), .55), (chirp(s, 1430, 160, .03) * dec(s, .07), .5), (filt(noise(s), 900, 7000) * dec(s, .025, .0002), .55), (chirp(s, 150, 60, .02) * dec(s, .05), .7), (nwave(.5), .5)), 1.6), 0, .06)
 @snd('tir_tourelle', 4, br=112)
 def _(i): # gros calibre sur affût : tôle, recul, coup dans le sol
-    s = .5; v = R.uniform(.95, 1.05)
+    s = .5; v = [.88, .97, 1.05, 1.12][i]
     corps = sat(mix(s, (detone(s, [(210 * v, 2, 1), (520 * v, 2.5, .7), (1300 * v, 3, .7), (2700 * v, 4, .45)], .028, 120, 5500), 1.3), (poids(s, 210 * v, 66, .024, .065), .8), (K('sci-fi-sounds/explosionCrunch_00%d' % i, 2.0), .25)), 2.3)
     return fade(mix(s, (corps, .68), (claque(s, 1.0, .0035, 1800), 1.05), (K('impact-sounds/impactPlate_heavy_00%d' % i, 1.1), .38, .006), (K('impact-sounds/impactMetal_heavy_00%d' % i, .8), .3, .075)), 0, .12)
 def _(i):
@@ -355,7 +355,7 @@ def _(i): # tout est avalé : souffle à l'envers et glissando vers le haut, cou
     s = 1.25; u = T(s) / s; ch = []
     for c in (0, 1): ch.append(fade(mix(s, (norm(sweepbp(noise(s), lambda x: 180 + 2600 * x ** 2.2, .55) * (np.exp(4.2 * u) - 1)), .75), (np.sin(2 * np.pi * np.cumsum(73.4 * 2 ** (u ** 2 * 2)) / SR) * u ** 2.5, .55), (norm(verb(s, .3, 120, 4000)[::-1]), .4), (sum(np.sin(2 * np.pi * np.cumsum(f * 2 ** (u ** 2 * .5)) / SR + c) for f in (587, 880, 1175)) * u ** 4, .07)), .02, .006))
     return np.stack(ch)
-@snd('montee', br=96)
+@snd('montee', br=72)
 def _(i): # les dernières secondes avant le fantôme : montée sans fin de 8 s (gamme de Shepard), pouls qui se resserre
     s = 8.0; t = T(s); u = t / s; y = np.zeros(len(t))
     for k in range(7):
@@ -398,20 +398,21 @@ snd('pas_water', 4)(pas(lambda i: splash(.32, .9), lambda i: (K('impact-sounds/f
 def _(i): return fade(filt(K('rpg-audio/cloth%d' % (1 + i), 1.3), 250), 0, .05)
 @snd('saut', 2)
 def _(i): s = .3; return fade(mix(s, (K('rpg-audio/cloth%d' % (2 + i), 1.2), .7), (K('impact-sounds/footstep_carpet_00%d' % i), .5), (norm(sweepbp(noise(s), lambda u: 500 + 900 * u, .5) * hump(s, .3)), .25)), 0, .06)
-@snd('saut_double')
-def _(i): s = .45; return fade(mix(s, (norm(sweepbp(noise(s), lambda u: 350 + 2600 * u ** .7, .5) * hump(s, .22, 1.8)), .7), (chirp(s, 110, 330) * hump(s, .15, 2.5), .45), (K('impact-sounds/impactSoft_medium_002', 1.2), .5), (modes(s, [880, 1319], [.1, .08], [.2, .15]), .15, .02)), 0, .1)
-@snd('saut_mur')
-def _(i): s = .4; return fade(mix(s, (K('impact-sounds/footstep_concrete_002', .8), .8), (K('impact-sounds/impactSoft_medium_003'), .6), (K('rpg-audio/cloth1', 1.2), .4), (norm(sweepbp(noise(s), lambda u: 600 + 1500 * u, .5) * hump(s, .25)), .4), grit(.3, (900, 5000), .25)), 0, .08)
-@snd('atterrit', 2)
-def _(i): s = .35; return fade(mix(s, (K('impact-sounds/impactSoft_heavy_00%d' % i, 1.4), .8), (K('impact-sounds/footstep_concrete_00%d' % (i + 1)), .5), (K('rpg-audio/cloth3', 1.3), .3)), 0, .08)
-@snd('atterrit_lourd', 2)
-def _(i): s = .8; return fade(sat(mix(s, (K('impact-sounds/impactSoft_heavy_00%d' % (i + 2), .8), .9), (chirp(s, 120, 45, .05) * dec(s, .11), .55), (K('impact-sounds/impactPlank_medium_00%d' % i, .8), .5), (debris(s, (600, 4000), .14, 130, .15), .25, .03), (norm(filt(noise(s), 160, 1600) * dec(s, .06, .002)), .6)), 1.5), 0, .2)
-@snd('dash', 2)
-def _(i): s = .6; return fade(sat(mix(s, (norm(sweepbp(noise(s), lambda u: 300 + 4200 * np.exp(-((u - .16) / .13) ** 2), .6) * hump(s, .16, 1.6)), .85), (chirp(s, 260, 48, .05) * dec(s, .14, .003), .8), (norm(verb(s, .1, 400, 4500)), .12, .08), (K('impact-sounds/impactPunch_heavy_003', 1.3), .35)), 1.3), 0, .15)
-@snd('mantle')
-def _(i): s = .55; return fade(mix(s, (K('impact-sounds/impactSoft_medium_004'), .7), (K('impact-sounds/footstep_concrete_003', .9), .4, .02), (K('rpg-audio/cloth2'), .6, .1), (K('rpg-audio/clothBelt', 1.2), .2, .12), (K('impact-sounds/footstep_concrete_004'), .5, .36)), 0, .08)
-@snd('glisse_debut')
-def _(i): s = .45; return fade(mix(s, (K('rpg-audio/cloth3'), .6), (norm(filt(noise(s), 500, 4500) * hump(s, .15, 1.4)), .5), (K('impact-sounds/impactSoft_medium_001'), .5)), 0, .12)
+@snd('saut_double', 2)
+def _(i): s = .45; return fade(mix(s, (norm(sweepbp(noise(s), lambda u: (350 + 90 * i) + (2600 - 700 * i) * u ** .7, .5) * hump(s, .22 + .06 * i, 1.8)), .7), (K('rpg-audio/cloth%d' % (2 + i), 1.35), .3), (chirp(s, 110, 330) * hump(s, .15, 2.5), .45), (K('impact-sounds/impactSoft_medium_002', 1.2), .5), (modes(s, [880, 1319], [.1, .08], [.2, .15]), .15, .02)), 0, .1)
+@snd('saut_mur', 3)
+def _(i): s = .4; return fade(mix(s, (K('impact-sounds/footstep_concrete_00%d' % (2 + i), .8 + .07 * i), .8), (K('impact-sounds/impactSoft_medium_00%d' % (3 - i), 1 + .1 * i), .6), (K('rpg-audio/cloth%d' % (1 + i), 1.2), .4), (norm(sweepbp(noise(s), lambda u: 600 + 1500 * u, .5) * hump(s, .25)), .4), grit(.3, (900, 5000), .25)), 0, .08)
+@snd('atterrit', 3)
+def _(i): # deux talons jamais ensemble, genoux qui plient, sangles
+    s = .42; v = [1, .84, 1.16][i]; return fade(mix(s, (K('impact-sounds/impactSoft_heavy_00%d' % i, 1.4 * v), .8), (K('impact-sounds/footstep_concrete_00%d' % (i + 1), v), .5), (K('impact-sounds/footstep_concrete_00%d' % ((i + 3) % 5), .9 * v), .38, .028 + .016 * i), (K('rpg-audio/cloth%d' % (1 + i), 1.2), .34, .05), (filt(K('rpg-audio/beltHandle%d' % (1 + i % 2), 1.3), 900), .1, .07)), 0, .1)
+@snd('atterrit_lourd', 3)
+def _(i): s = .8; v = [1, .87, 1.12][i]; return fade(sat(mix(s, (K('impact-sounds/impactSoft_heavy_00%d' % (i + 2), .8 * v), .9), (K('rpg-audio/dropLeather', 1.1 * v), .3, .06 + .02 * i), (chirp(s, 120 * v, 45, .05) * dec(s, .11), .55), (K('impact-sounds/impactPlank_medium_00%d' % i, .8), .5), (debris(s, (600, 4000), .14, 130, .15), .25, .03), (norm(filt(noise(s), 160, 1600) * dec(s, .06, .002)), .6)), 1.5), 0, .2)
+@snd('dash', 3)
+def _(i): s = .6; v = [1, .8, 1.2][i]; return fade(sat(mix(s, (K('rpg-audio/cloth%d' % (1 + i), 1.4), .3), (norm(sweepbp(noise(s), lambda u: 300 + 4200 * v * np.exp(-((u - .16) / (.11 + .03 * i)) ** 2), .6) * hump(s, .16, 1.6)), .85), (chirp(s, 260, 48, .05) * dec(s, .14, .003), .8), (norm(verb(s, .1, 400, 4500)), .12, .08), (K('impact-sounds/impactPunch_heavy_003', 1.3), .35)), 1.3), 0, .15)
+@snd('mantle', 2)
+def _(i): s = .55; return fade(mix(s, (K('impact-sounds/impactSoft_medium_00%d' % (4 - 2 * i), 1 - .12 * i), .7), (K('impact-sounds/footstep_concrete_003', .9), .4, .02), (K('rpg-audio/cloth%d' % (2 + i)), .6, .1), (K('rpg-audio/clothBelt', 1.2), .2, .12), (K('impact-sounds/footstep_concrete_004'), .5, .36)), 0, .08)
+@snd('glisse_debut', 2)
+def _(i): s = .45; return fade(mix(s, (K('rpg-audio/cloth%d' % (3 - 2 * i), 1 + .1 * i), .6), (norm(filt(noise(s), 500, 4500) * hump(s, .15, 1.4)), .5), (K('impact-sounds/impactSoft_medium_001'), .5)), 0, .12)
 @snd('blessure', 3)
 def _(i): s = .45; return fade(sat(mix(s, (K('impact-sounds/impactPunch_heavy_00%d' % (i + 1), .95), 1), (chirp(s, 150, 42, .035) * dec(s, .12), 1), (filt(noise(s), 500, 3500) * dec(s, .012, .0003), .55), (modes(s, [3400], [.14], [1]), .05)), 1.6), 0, .1)
 @snd('mort_joueur')
@@ -423,8 +424,8 @@ def _(i): s = .5; return fade(sat(mix(s, (chirp(.2, 82, 44, .03) * dec(.2, .05, 
 def _(i): s = .9; return fade(mix(s, (modes(s, [440, 660, 990], [.35, .3, .2], [.4, .3, .15]) * np.clip(T(s) / .05, 0, 1), .5), (breath(.7, True), .2)), .01, .2)
 
 # ===== ENNEMIS =====
-@snd('alerte')
-def _(i): s = .55; t = T(s); y = np.sin(2 * np.pi * 740 * t) * (t < .09) + np.sin(2 * np.pi * 988 * t) * ((t > .12) & (t < .3)); return fade(mix(s, (sat(filt(y, 400, 3000), 2.2) * .5, .8), (filt(noise(s), 700, 2800) * ((t < .34) * .12), 1), (chirp(s, 130, 50, .05) * dec(s, .12), .8), (K('interface-sounds/switch_002'), .4)), 0, .1)
+@snd('alerte', 2)
+def _(i): s = .55 + .1 * i; t = T(s); y = np.sin(2 * np.pi * 740 * t) * (t < .09) + np.sin(2 * np.pi * 988 * t) * ((t > .12) & (t < .3 - .1 * i)) + i * np.sin(2 * np.pi * 988 * t) * ((t > .25) & (t < .4)); return fade(mix(s, (sat(filt(y, 400, 3000), 2.2) * .5, .8), (filt(noise(s), 700, 2800) * ((t < .34) * .12), 1), (chirp(s, 130, 50, .05) * dec(s, .12), .8), (K('interface-sounds/switch_002'), .4)), 0, .1)
 @snd('drone_alerte')
 def _(i): s = .5; t = T(s); return fade(sat(mix(s, (np.sin(2 * np.pi * np.cumsum(620 + 700 * (np.floor(t / .07) % 2)) / SR) * dec(s, .2, .003), .5), (chirp(s, 90, 260) * hump(s, .5, 1), .5)), 1.7), 0, .08)
 @snd('tourelle_verrou')
@@ -454,7 +455,15 @@ def _(i):
 def _(i): s = 1.5; pre = norm(verb(.8, .2, 200, 6000))[::-1]; return fade(mix(s, (pre, .5), (chirp(.8, 60, 240) * np.linspace(0, 1, N(.8)) ** 2, .4), (chirp(.7, 170, 32, .05) * dec(.7, .22), 1.1, .8), (filt(noise(.7), 300, 6000) * dec(.7, .03), .6, .8), (modes(.7, [880, 1319, 1976], [.2, .16, .1], [.3, .25, .15]), .3, .8)), .02, .2)
 @snd('stase')
 def _(i): s = 1.8; t = T(s); y = filt(noise(s), 200, 5000) * dec(s, .05, .0004); sh = sum(np.sin(2 * np.pi * f * (1 - .3 * np.exp(-t * 3)) * t + f) for f in (293, 440, 659, 987)) * (.7 + .3 * np.sin(2 * np.pi * 7 * t)) * dec(s, .6, .03) / 4; return fade(sat(mix(s, (y, .8), (chirp(s, 40, 130, .5) * dec(s, .5, .003), .9), (sh, .6), (shatter(s, 60, .3), .16, .03)), 1.4), 0, .4)
-@snd('explosion', 2)
+def tombe(x, tau): return x * np.exp(-np.arange(len(x)) / SR / tau)  # éteint une couche avant sa coupure
+def explosion_07(i):
+    """Trois temps : claquement qui déchire, coup de poing grave (45 à 90 Hz) qui pousse l'air, puis la boule de feu qui roule et s'assombrit."""
+    s = 2.7; v = [1, .86, 1.13][i]; t = T(s)
+    feu = sweepbp(noise(s), lambda u: 220 + 2300 * v * np.exp(-u * s / .22), 1.1) * dec(s, .34, .012) + .5 * sweepbp(noise(s), lambda u: 120 + 500 * np.exp(-u * s / .5), .9) * dec(s, .75, .05)
+    roule = norm(feu) * (1 + .45 * filt(noise(s), None, 11) * 14)
+    choc = mix(s, (claque(s, 2.6, .006, 1300), 1.7), (norm(filt(noise(s), 140, 5000) * dec(s, .045, .0004)), 1.0), (poids(s, 150 * v, 41 * v, .05, .27), 1.25), (chirp(s, 62 * v, 33, .3) * dec(s, .55, .02), .55))
+    return fade(sat(mix(s, (choc, 1), (roule, .62, .012), (tombe(K('sci-fi-sounds/explosionCrunch_00%d' % [1, 3, 0][i], [1, .85, 1.1][i]), .2), .62), (tombe(K('sci-fi-sounds/lowFrequency_explosion_00%d' % (i % 2), .9 * v), .4), .4, .03), (debris(s, (400, 4200), .45, 150, .12), .2, .16)), 2.2), 0, .9)
+snd('explosion', 3, br=72)(explosion_07)
 def _(i): s = 2.4; return fade(sat(mix(s, (nwave(3), 1.3), (norm(filt(noise(s), 150, 4500) * dec(s, .12, .0006)), 1.2), (norm(filt(noise(s), 90, 900) * dec(s, .5, .004)), .75), (chirp(s, 140, 30, .11) * dec(s, .38), .8), (K('sci-fi-sounds/explosionCrunch_00%d' % (1 + i * 2)), .7), (debris(s, (500, 5000), .5, 160, .15), .3, .12)), 2.4), 0, .7)
 @snd('ramasse')
 def _(i): s = .6; return fade(mix(s, (K('rpg-audio/bookFlip1'), .5), (modes(s, [880, 1319], [.16, .2], [.3, .3]), .4, .05)), 0, .12)
@@ -474,7 +483,7 @@ def _(i): s = .2; return fade(sat(filt(noise(s), 500, 3000) * dec(s, .045, .001)
 def _(i):  # riser de l'approche du fantôme gagnant
     s = 2.0; u = T(s) / s; return fade(mix(s, (norm(sweepbp(noise(s), lambda v: 300 + 4500 * v * v, .5)) * u ** 2, .5), (chirp(s, 55, 220) * u ** 2, .5)), .05, .01)
 # ===== CIEL =====
-@snd('tonnerre_pres', 2, br=112)
+@snd('tonnerre_pres', 2, br=80)
 def _(i):
     s = 6.0; ch = []
     st = [(0, 1), (.05, .8), (.13, .65), (.28 + i * .06, .5)]
@@ -512,97 +521,28 @@ def per(s, k, ph=0): return np.sin(2 * np.pi * np.round(k * s) / s * T(s) + ph) 
 def cbp(x, lo, hi, o=2): return filt(x, lo, hi, o, True)
 def gust(s, a=.5, seed=0): return 1 - a + a * (.5 + .25 * per(s, 1 / s, seed) + .15 * per(s, 3 / s, seed * 2.1) + .1 * per(s, 5 / s, seed * 3.7))
 def whistle(s, f, c): return sum(norm(reso(cn(s), q * (1 + .01 * c), 30, True)) * (np.maximum(0, per(s, k / s, k * 1.7 + c * .4)) ** 2) for q, k in f)
-@snd('amb_sables', loop=True, br=64)
-def _(i):  # plein soleil : air lourd, sable qui glisse, tôle qui se dilate au loin
-    s = 14; o = []
-    for c in (0, 1): o.append(cbp(cn(s), 45, 260) * .62 * gust(s, .75, 1 + c * .3) + cbp(cn(s), 380, 1500, 1) * .07 * gust(s, .9, 3 + c * .2) + cbp(cn(s), 4200, 11000, 1) * .085 * gust(s, .95, 5 + c * .5) + grains(s, 1.6, (1400, 3600), (.004, .02), None, .9, True, (.05, .3)) * .12 + (per(s, 58.3) + .6 * per(s, 116.8, c)) * .012)
-    return np.stack(o)
-@snd('amb_tempete', loop=True, br=64)
-def _(i):  # tempête : grondement, sable qui crible, haubans qui hurlent
-    s = 15; o = []
-    for c in (0, 1):
-        g = gust(s, .7, 1.3 + c * .25); o.append(cbp(cn(s), 30, 190) * 1.0 * gust(s, .5, 2 + c * .2) + cbp(cn(s), 190, 900, 1) * .34 * g + cbp(cn(s), 2600, 10500, 1) * .20 * g ** 1.6 + grains(s, 260, (2500, 9000), (.0006, .003), None, .12, True, (.03, .4)) * .22 * g + whistle(s, ((294, 2), (392, 3), (441, 5), (588, 7)), c) * .13)
-    return np.stack(o)
-@snd('amb_nuit', loop=True, br=80)
-def _(i):
-    s = 18; o = []
-    for c in (0, 1):
-        rain = cbp(cn(s), 900, 9500, 1) * .16 * gust(s, .35, 1) + cbp(cn(s), 250, 1400, 1) * .1
-        drops = grains(s, 95, (900, 4200), (.002, .012), None, .55, True, (.02, .35)); drip = grains(s, 5, (500, 1500), (.01, .03), None, .95, True, (.1, .5))
-        o.append(rain + drops * .32 + drip * .22 + cbp(cn(s), 45, 330) * .5 * gust(s, .75, 2 + c * .3) + whistle(s, ((520, 2), (690, 3)), c) * .03)
-    return np.stack(o)
-@snd('amb_crepuscule', loop=True, br=80)
-def _(i):
-    s = 18; o = []
-    for c in (0, 1): o.append(cbp(cn(s), 38, 300) * .9 * gust(s, .7, 1 + c * .3) + cbp(cn(s), 300, 1700, 1) * .05 * gust(s, .8, 2) + grains(s, 9, (1200, 6500), (.001, .006), None, .15, True, (.03, .5)) * .35 + whistle(s, ((233, 2), (349, 3), (466, 5)), c) * .06 + (per(s, 36.7) * .5 + per(s, 55, c)) * .035)
-    return np.stack(o)
-@snd('amb_zenith', loop=True, br=80)
-def _(i):
-    s = 16; o = []
-    for c in (0, 1):
-        ins = sum(norm(reso(cn(s), f, 60, True)) * np.clip(.5 + .5 * per(s, r, c), 0, 1) ** 3 * np.maximum(0, per(s, k / s, k + c * .8)) for f, r, k in ((4650, 23, 2), (5230, 31, 3), (6100, 17, 1)))
-        o.append(cbp(cn(s), 60, 420) * .42 * gust(s, .8, 2 + c * .3) + cbp(cn(s), 900, 5200, 1) * .055 * gust(s, .8, 3 + c * .2) + ins * .028)
-    return np.stack(o)
-@snd('amb_neige', loop=True, br=80)
-def _(i):
-    s = 18; o = []
-    for c in (0, 1): o.append(cbp(cn(s), 40, 230) * .8 * gust(s, .7, 1 + c * .25) + cbp(cn(s), 250, 900, 1) * .11 * gust(s, .85, 4) + whistle(s, ((587, 2), (784, 3), (880, 5)), c) * .075 + grains(s, 60, (3500, 9000), (.0008, .003), None, .1, True, (.02, .2)) * .12)
-    return np.stack(o)
-@snd('amb_aube', loop=True, br=80)
-def _(i):
-    s = 18; o = []
-    for c in (0, 1): o.append(cbp(cn(s), 60, 380) * .35 * gust(s, .6, 1 + c * .3) + cbp(cn(s), 700, 3800, 1) * .05 * gust(s, .7, 2) + cbp(cn(s), 350, 1900, 1) * .06 + grains(s, 2.2, (800, 2100), (.02, .05), None, .98, True, (.1, .4)) * .16)
-    return np.stack(o)
-# --- la ville basse : averse sur les pavés et les stores, gouttières, néon ; soir : rumeur des terrasses, martinets, couverts
-def rumeur(s, c):
-    """Voix lointaines mêlées, sans un mot : des souffles formantiques qui s'allument et s'éteignent."""
-    y = np.zeros(N(s))
-    for k in range(9):
-        f = R.uniform(260, 620); syl = np.clip(per(s, R.uniform(2.6, 4.4), R.uniform(0, 6)) * .6 + per(s, R.uniform(5, 7), R.uniform(0, 6)) * .4 + .1, 0, 1); tour = np.clip(per(s, R.integers(1, 4) / s, R.uniform(0, 6)) * 1.4, 0, 1)
-        y += (norm(reso(cn(s), f, 5, True)) + .5 * norm(reso(cn(s), f * R.uniform(2.4, 3.4), 7, True))) * syl * tour * R.uniform(.4, 1)
-    return y
-@snd('amb_averse', loop=True, br=80)
-def _(i):
-    s = 18; o = []; neon = (per(s, 100) * .5 + per(s, 200, 1) * .3 + per(s, 300, 2) * .2) * (.6 + .4 * np.clip(per(s, 7 / s) * 3, 0, 1))
-    for c in (0, 1):
-        pluie = cbp(cn(s), 1400, 11000, 1) * .15 * gust(s, .4, 1) + cbp(cn(s), 300, 1500, 1) * .12 * gust(s, .3, 2)
-        paves = grains(s, 170, (1300, 5200), (.001, .007), None, .45, True, (.02, .35)); store = grains(s, 26, (180, 520), (.008, .02), None, .6, True, (.1, .6)); gout = grains(s, 7, (420, 1300), (.015, .04), None, .97, True, (.2, .7)) * (.5 + .5 * per(s, 3 / s, c))
-        filet = norm(reso(cn(s), 760, 4, True) + reso(cn(s), 1180, 6, True)) * (.6 + .4 * cbp(cn(s), None, 9) / 3)
-        o.append(pluie + paves * .30 + store * .26 + gout * .24 + filet * .035 + cbp(cn(s), 40, 180) * .4 * gust(s, .5, 3 + c * .3) + neon * .006)
-    return np.stack(o)
-@snd('amb_soir', loop=True, br=80)
-def _(i):
-    s = 18; o = []; t0 = [(R.uniform(0, s - 2), R.uniform(3600, 5200), R.uniform(-1, 1)) for _ in range(11)]
-    for c in (0, 1):
-        mart = np.zeros(N(s))
-        for t, f, pan in t0: L = R.uniform(.5, .9); tt = T(L) / L; ff = f * (1 + .18 * np.sin(np.pi * tt) + .03 * np.sin(2 * np.pi * 34 * tt * L)); mart = mix(s, (mart, 1), (np.sin(2 * np.pi * np.cumsum(ff) / SR) * np.sin(np.pi * tt) ** 2 * (.6 + .4 * np.sin(2 * np.pi * 34 * tt * L)), (.5 + .45 * pan * (1 if c else -1)) * R.uniform(.3, 1), t))
-        couverts = grains(s, 2.6, (2600, 6400), (.02, .07), None, 1, True, (.05, .5))
-        o.append(rumeur(s, c) * .05 + cbp(cn(s), 60, 380) * .28 * gust(s, .6, 1 + c * .3) + cbp(cn(s), 900, 4200, 1) * .03 * gust(s, .7, 2) + filt(mart, 1500, 6000, 1, True) * .022 + couverts * .05)
-    return np.stack(o)
 @snd('cloche', br=64)
 def _(i): # l'église, à deux rues : fondamentale, prime mineure, quinte, octave, et la rue qui répond
     s = 4.6; f = 262; y = modes(s, [f * .5, f, f * 1.19, f * 1.5, f * 2, f * 2.51, f * 3.02, f * 4.1], [2.4, 1.7, 1.3, 1.0, .8, .5, .35, .2], [.5, .7, .5, .35, .6, .3, .25, .15], .002); y = filt(y, 90, 3200); return fade(norm(y + .35 * np.roll(y, N(.19)) * (T(s) > .19) + .25 * np.roll(y, N(.41)) * (T(s) > .41)), .001, 1.2)
 @snd('tram', br=64)
 def _(i): # le tram annonce le carrefour : deux coups de timbre, roulement qui s'éloigne
     s = 2.6; d = lambda: modes(1.4, [1318, 2650, 3990, 5400], [.42, .24, .14, .07], [1, .5, .3, .15]); return fade(mix(s, (d(), .5), (d(), .42, .24), (norm(filt(noise(s), 60, 420) * hump(s, .35, 1.4)), .28), (norm(reso(noise(s), 1750, 26)) * hump(s, .5, 3), .07)), 0, .7)
-@snd('boucle_vent', loop=True)
-def _(i): s = 6; return np.stack([cbp(cn(s), 180, 2400, 1) * .5 * gust(s, .3, c) + cbp(cn(s), 60, 400) * .5 for c in (0, 1)])
-@snd('boucle_glisse', loop=True)
+@snd('boucle_glisse', loop=True, br=64)
 def _(i): s = 2.5; return cbp(cn(s), 350, 3800, 1) * .4 * (.75 + .25 * per(s, 11)) + grains(s, 260, (700, 5000), (.001, .007), None, .1, True) * .4 + cbp(cn(s), 80, 260) * .3
-@snd('boucle_mur', loop=True)
+@snd('boucle_mur', loop=True, br=64)
 def _(i): s = 2.5; return cbp(cn(s), 700, 6500, 1) * .3 * (.7 + .3 * per(s, 7.2)) + grains(s, 180, (1500, 7000), (.001, .005), None, .1, True) * .4 + cbp(cn(s), 150, 700) * .25
-@snd('boucle_drone', loop=True)
+@snd('boucle_drone', loop=True, br=56)
 def _(i):
     s = 4; y = 0
     for f, p in ((91, 0), (92.75, 1), (95.25, 2), (97, 3)): y = y + sum(per(s, f * k, p * k) / k ** .9 for k in range(1, 12))
     return y * .09 * (1 + .1 * per(s, 6)) + sum(per(s, f, f) for f in (2380, 2405, 3560)) * .025 + cbp(cn(s), 700, 5000, 1) * .12
-@snd('boucle_tourelle', loop=True)
+@snd('boucle_tourelle', loop=True, br=56)
 def _(i): s = 4; return sum(per(s, 50 * k, k) / k for k in (1, 2, 3, 4, 6)) * .3 + (per(s, 640) + .5 * per(s, 1280)) * .06 * (.6 + .4 * per(s, 12)) + cbp(cn(s), 900, 3000, 1) * .06
 @snd('boucle_rail', loop=True)
 def _(i): s = 3; return (sum(per(s, 220 * k, k) / k ** 1.3 for k in (1, 2, 3, 5)) * (.75 + .25 * per(s, 16)) * .3 + (per(s, 1760) + per(s, 1764)) * .05 + cbp(cn(s), 3500, 9000, 1) * .05)
-@snd('boucle_noyau', loop=True)
+@snd('boucle_noyau', loop=True, br=48)
 def _(i): s = 10; return (sum(per(s, f, f) * g for f, g in ((36.7, .35), (55.1, .6), (73.4, .8), (110.2, .7), (146.6, .5), (220.3, .22))) * .3 * (.8 + .2 * per(s, .4)) + whistle(s, ((587, 1), (880, 2), (1174, 3)), 0) * .06 + cbp(cn(s), 60, 260) * .2)
-@snd('boucle_stase', loop=True)
+@snd('boucle_stase', loop=True, br=56)
 def _(i): s = 4; return sum(per(s, f, f) for f in (293.5, 440, 441.25, 659.25, 988)) * .12 * (.75 + .25 * per(s, 5)) + cbp(cn(s), 1500, 6000, 1) * .08
 
 # ===== LIEUX (0.3) : couches de zone, à ajouter à l'ambiance de l'époque ; mono, 56 kb/s =====
@@ -610,17 +550,17 @@ def secteur(s, f=50, n=9, a=1.1, ph=0): return norm(sum(per(s, f * k, k * 1.7 + 
 def coup(y, x, t, g):
     """Pose un son bref dans une boucle, en repliant la fin sur le début."""
     np.add.at(y, (N(t) + np.arange(len(x))) % len(y), x * g); return y
-@snd('zone_hangar', loop=True, br=56)
+@snd('zone_hangar', loop=True, br=48)
 def _(i): # grande halle : air lourd, tôles qui vibrent sous le vent, néons
     s = 8; vent = gust(s, .8, 1.3); y = norm(cbp(cn(s), 45, 240)) * .5 * vent + norm(reso(cn(s), 87, 9, True) + .7 * reso(cn(s), 131, 11, True)) * .22 * vent ** 2 + norm(reso(cn(s), 412, 24, True) + reso(cn(s), 655, 28, True) * .6) * .07 * vent ** 3 + secteur(s) * .09 + norm(cbp(cn(s), 800, 3500, 1)) * .025
     for t, f, g in ((1.3, 212, .16), (3.9, 171, .12), (4.15, 238, .07), (6.6, 196, .14)): y = coup(y, modes(.9, [f, f * 1.58, f * 2.74, f * 4.3], [.16, .12, .07, .03], [.5, .4, .3, .2], .02), t, g)
     return y
-@snd('zone_beton', loop=True, br=56)
+@snd('zone_beton', loop=True, br=48)
 def _(i): # couloirs : le vent siffle dans les ouvertures, souffle creux, gouttes au loin
     s = 8; v = gust(s, .9, 2.2); y = norm(cbp(cn(s), 40, 170)) * .42 + norm(reso(cn(s), 118, 12, True) + reso(cn(s), 177, 14, True) * .8 + reso(cn(s), 262, 18, True) * .5) * .3 * v + norm(whistle(s, ((523, 1), (392, 2)), 1)) * .05
     for t, f in ((.8, 1650), (2.9, 1310), (5.2, 1840), (7.1, 1490)): g = chirp(.05, f * .8, f) * dec(.05, .012); y = coup(y, mix(.75, (g, .5), (conv(g, norm(verb(.7, .18, 400, 3500))), .05)), t, .22)
     return y
-@snd('zone_cables', loop=True, br=56)
+@snd('zone_cables', loop=True, br=48)
 def _(i): # haubans : sons éoliens qui montent et descendent avec la rafale, claquement de drisse
     s = 8; t = T(s); y = np.zeros(N(s))
     for f, k, ph in ((174.6, 1, 0), (220, 2, 1.4), (293.7, 1, 2.6), (440, 3, .7), (587, 2, 3.5)):
@@ -628,16 +568,16 @@ def _(i): # haubans : sons éoliens qui montent et descendent avec la rafale, cl
     y = norm(y) * .3 + norm(cbp(cn(s), 300, 2600, 1)) * .16 * gust(s, .9, 1.4) + norm(cbp(cn(s), 50, 260)) * .4 * gust(s, .8, 1.4)
     for a, g in ((1.1, .2), (1.52, .13), (4.7, .22), (5.05, .16), (5.5, .09)): y = coup(y, modes(.25, [1180, 2430, 3920], [.05, .035, .02], [.5, .4, .3], .02), a, g)
     return y
-@snd('zone_foret', loop=True, br=56)
+@snd('zone_foret', loop=True, br=48)
 def _(i): # houle dans les aiguilles, branches qui frottent, petit bois
     s = 8; v = gust(s, .85, .6); y = norm(cbp(cn(s), 350, 5200, 1)) * .36 * v ** 1.6 + norm(cbp(cn(s), 90, 500)) * .32 * v + norm(reso(cn(s), 310, 16, True) * np.maximum(0, per(s, 3 / s, 1)) ** 4) * .05
     y += norm(grains(s, 14, (900, 4200), (.002, .008), None, .25, True, (.04, .6))) * .16
     return y
-@snd('zone_barrage', loop=True, br=56)
+@snd('zone_barrage', loop=True, br=48)
 def _(i): # turbine sous le béton et déversoir
     s = 8; y = norm(cbp(cn(s), 70, 700, 1)) * .5 * gust(s, .15, 1) + norm(cbp(cn(s), 500, 4500, 1)) * .17 * gust(s, .2, 3) + secteur(s, 25, 12, .9) * .22 * (.85 + .15 * per(s, 3.125)) + (per(s, 375) + .5 * per(s, 750)) * .028 * (.8 + .2 * per(s, 12.5))
     return y
-@snd('zone_eau', loop=True, br=56)
+@snd('zone_eau', loop=True, br=48)
 def _(i): # clapot contre le quai, chaînes
     s = 8; y = norm(cbp(cn(s), 200, 1500, 1)) * .1 + norm(cbp(cn(s), 40, 180)) * .2 * gust(s, .7, 1)
     for t, g in ((.2, 1), (1.9, .7), (3.1, .9), (4.4, .6), (5.8, 1), (7.0, .75)): y = coup(y, norm(sweepbp(noise(1.1), lambda u: 420 + 700 * u, .7) * hump(1.1, .3, 1.6)), t, .3 * g); y = coup(y, norm(grains(.8, 26, (380, 1300), (.012, .035), .25, .98)), t + .2, .16 * g)
@@ -746,6 +686,77 @@ def _(i): # un fantôme te double : froissement de verre qui file
 def _(i): # un battement du Noyau : deux coups, assez de 110 à 220 Hz pour un petit haut-parleur
     s = 1.1; k = lambda g: poids(.8, 118, 36.7, .05, .2) + .45 * modes(.8, [73.4, 110, 146.8, 220], [.2, .16, .12, .08], [.7, .6, .5, .35]); return fade(sat(mix(s, (k(1), 1), (k(1), .55, .17), (norm(filt(noise(.3), 200, 1400) * dec(.3, .02, .002)), .25)), 1.8), 0, .3)
 
+# ===== 0.7 : ce qui manquait =====
+snd('pas_sable', 5, br=64)(pas(lambda i: K('impact-sounds/footstep_snow_00%d' % i, .72), lambda i: (mix(.32, (norm(sweepbp(noise(.32), lambda u: 900 + 2600 * np.exp(-u * 5), .8) * hump(.32, .2 + .03 * i, 1.7)), .7), (norm(filt(noise(.32), 90, 420) * dec(.32, .035, .006)), .5), (norm(grains(.32, 420, (2200, 8000), (.0006, .003), .1, .08)), .3, .03)), .75)))
+snd('pas_gravier', 5, br=64)(pas(lambda i: tombe(K('impact-sounds/footstep_concrete_00%d' % i, .8), .045), lambda i: (norm(grains(.32, 420, (800, 5200), (.0015, .008), .075, .22, amp=(.05, 1))), .75, .004)))
+@snd('imp_sable', 2, br=64)
+def _(i): # la balle creuse : coup mat, gerbe qui retombe
+    s = .55; return fade(mix(s, (norm(filt(noise(s), 120, 1500) * dec(s, .028, .001)), .9), (poids(s, 150, 62, .02, .045), .6), (norm(sweepbp(noise(s), lambda u: 3600 - 1900 * u, .8) * hump(s, .16 + .05 * i, 1.8)), .42, .01), (norm(grains(s, 300, (2500, 9000), (.0006, .003), .16, .08)), .3, .08)), 0, .15)
+@snd('flaque', 4, br=56)
+def _(i): # semelle dans un film d'eau : claque fine, puis l'eau qui se referme
+    s = .3; b = np.zeros(N(s))
+    for _ in range(5): L = R.uniform(.02, .05); f = R.uniform(700, 2100); b = mix(s, (b, 1), (chirp(L, f, f * 1.6) * hump(L, .2, 1.3), R.uniform(.1, .4), R.uniform(.02, .17)))
+    return fade(mix(s, (norm(filt(noise(s), 1300, 9000) * dec(s, .018 + .006 * i, .002)), .7), (norm(sweepbp(noise(s), lambda u: 1200 + 3200 * u, .6) * hump(s, .3, 2)), .34, .02), (b, .4)), 0, .08)
+@snd('equip', 5, br=56)
+def _(i): # harnais : toile, boucle, chargeur dans sa poche
+    s = .34; v = R.uniform(.92, 1.12); return fade(mix(s, (filt(K('rpg-audio/cloth%d' % (1 + i % 4), 1.25 * v), 300), .8), (filt(K('rpg-audio/beltHandle%d' % (1 + i % 2), 1.4 * v), 1200), .34, .03 + .02 * (i % 3)), (modes(.12, [2900 * v, 4350 * v, 6100 * v], [.014, .01, .006], [.4, .3, .2]), .09 if i % 2 else .16, .05 + .018 * i), (norm(filt(noise(.1), 200, 900) * hump(.1, .3, 1.5)), .25, .04)), .004, .08)
+def haleine(s, inn, v): # à travers le filtre du masque : creux à 1 kHz, cartouche qui chuinte
+    x = noise(s); y = sum(reso(x, f * v, q) * g for f, q, g in ((390, 3, .9), (820, 4, .55), (1650, 4, .5), (2900, 4, .3))) + filt(x, 2200, 8000, 1) * (.2 if inn else .1); e = hump(s, .55 if inn else .22, 1.5 if inn else 1.8)
+    return norm(y * e * (1 + .25 * filt(noise(s), None, 30) * 6))
+@snd('respire_in', 3, br=56)
+def _(i): s = .5 + .05 * i; return fade(mix(s, (haleine(s, True, 1.12 + .05 * i), .8), (K('ui-audio/switch3', 2.0), .03, s * .85)), .03, .06)
+@snd('respire_out', 3, br=56)
+def _(i): s = .62 + .06 * i; return fade(mix(s, (haleine(s, False, .92 + .05 * i), .8), (norm(sweepbp(noise(s), lambda u: 420 - 160 * u, .4) * hump(s, .2, 1.6)), .22)), .02, .12)
+@snd('retombee', 3, br=56)
+def _(i): # après le souffle : cailloux, tôles, poussière, de moins en moins ; aucun n'arrive en même temps
+    s = 2.2; y = norm(grains(s, 95, (380, 3600), (.002, .012), .5, .3, amp=(.03, 1))) * .6 + norm(filt(noise(s), 1400, 7000, 1) * hump(s, .22, 1.7)) * .1
+    for k in range(7): d = min(1.7, .05 + R.exponential(.45)); y = mix(s, (y, 1), (K('impact-sounds/impactMining_00%d' % (k % 5), R.uniform(.9, 1.7)) if k % 3 else K('impact-sounds/impactPlate_light_00%d' % (i + k // 3), R.uniform(.8, 1.3)), R.uniform(.15, .55) * np.exp(-d * .7), d))
+    return fade(y, .01, .6)
+@snd('vapeur', br=56)
+def _(i): s = 1.6; return fade(mix(s, (norm(sweepbp(noise(s), lambda u: 5200 - 2600 * u, .7) * dec(s, .5, .04)), .7), (norm(reso(noise(s), 2350, 14) * dec(s, .35, .06)), .2), (norm(grains(s, 40, (1500, 6000), (.001, .005), .5, .2)), .2)), .01, .4)
+# --- voix du lieu, une à une et loin
+def lointain(y, hi=2600, w=.35, tau=.5):
+    y = filt(y, 90, hi, 1); return y + w * norm(conv(y, verb(1.4, tau, 120, hi * .7))[:len(y)]) * np.abs(y).max()
+@snd('corne', br=48)
+def _(i): # cargo au mouillage : deux tuyaux désaccordés, la rade répond
+    s = 4.2; t = T(s); e = np.clip(t / .16, 0, 1) * np.clip((2.3 - t) / .22, 0, 1); w = sum(np.tanh(1.8 * np.sin(2 * np.pi * f * t * (1 + .002 * np.sin(2 * np.pi * 4.7 * t)))) * g for f, g in ((87.3, 1), (110.4, .7), (174.9, .35))) * e
+    return fade(lointain(mix(s, (w, .7), (filt(w, 90, 900), .28, .52), (filt(w, 90, 600), .18, 1.1), (norm(filt(noise(s), 300, 2000)) * e, .05)), 1400, .4, .8), .02, 1.2)
+@snd('mouette', 3, br=48)
+def _(i):
+    s = 1.9; y = np.zeros(N(s)); d = .02
+    for k in range([4, 2, 6][i]): L = [.26, .5, .16][i] * R.uniform(.85, 1.2); u = T(L) / L; f = [1250, 1080, 1420][i] * (1 + .32 * np.sin(np.pi * u ** .7) - .18 * u); w = 2 * np.pi * np.cumsum(f) / SR; y = mix(s, (y, 1), ((np.sin(w) + .7 * np.sin(2 * w + .5) + .45 * np.sin(3 * w) + .2 * np.sin(4 * w)) * np.sin(np.pi * u) ** .6 * (1 + .25 * np.sin(2 * np.pi * 38 * u * L)), R.uniform(.55, 1) * (1 - .08 * k), d)); d += L + R.uniform(.03, .1)
+    return fade(lointain(y, 5200, .2, .3), 0, .35)
+@snd('corbeau', 2, br=48)
+def _(i):
+    s = 1.7; y = np.zeros(N(s)); d = .02
+    for k in range(3 - i): L = R.uniform(.26, .34); u = T(L) / L; saw = 2 * ((np.cumsum((330 - 40 * i) * (1 + .14 * np.sin(np.pi * u) + .05 * filt(noise(L), None, 70) * 8)) / SR) % 1) - 1; x = saw * (.6 + .4 * R.random(len(u))); y = mix(s, (y, 1), (norm(reso(x, 1150, 4) + .8 * reso(x, 1750, 5) + .3 * reso(x, 2900, 5)) * np.sin(np.pi * u) ** .5, 1 - .12 * k, d)); d += L + R.uniform(.14, .24)
+    return fade(lointain(y, 4200, .3, .45), 0, .4)
+@snd('chien', 2, br=48)
+def _(i): # deux rues plus loin
+    s = 1.8; y = np.zeros(N(s)); d = .02
+    for k in range([2, 4][i]): L = R.uniform(.13, .19); u = T(L) / L; f = [310, 470][i] * (1 + .5 * np.sin(np.pi * u ** .6)); saw = 2 * ((np.cumsum(f) / SR) % 1) - 1; x = saw + .5 * noise(L); y = mix(s, (y, 1), (norm(reso(x, 620, 3) + .7 * reso(x, 1300, 4) + .2 * reso(x, 2500, 4)) * np.sin(np.pi * u) ** .5, R.uniform(.7, 1), d)); d += L + ([.32, .11][i] if k != 1 else .3) * R.uniform(.85, 1.2)
+    return fade(lointain(y, 2300, .4, .4), 0, .4)
+@snd('voiture_loin', 2, br=48)
+def _(i): # une auto passe dans une autre rue : pneus, moteur qui descend d'un demi-ton
+    s = 4.0; u = T(s) / s; f = [74, 58][i] * (1.06 - .1 / (1 + np.exp(-(u - .45) * 16))); m = sum(np.sin(2 * np.pi * np.cumsum(f * k) / SR + k) / k for k in range(1, 7)); y = norm(filt(noise(s), 240, 1700, 1)) * .55 + norm(filt(noise(s), 60, 260)) * .35 + norm(m) * .22
+    return fade(lointain(y * hump(s, .45, 2.4), 2100, .25, .4), .2, .8)
+@snd('metro_passe', br=48)
+def _(i): # une rame file dans l'autre tube : grondement, joints de rail deux par deux, freins
+    s = 4.4; u = T(s) / s; e = hump(s, .5, 1.7); y = norm(filt(noise(s), 32, 190)) * .8 + norm(filt(noise(s), 200, 900, 1)) * .16 + norm(reso(noise(s), 1480, 30) + .6 * reso(noise(s), 2230, 34)) * .1 * u
+    for k in range(17): y = mix(s, (y, 1), (poids(.2, 160, 64, .012, .035) + .3 * modes(.2, [412, 905], [.03, .02], [.5, .3]), .5, .3 + k * .23 - .075 * (k % 2)))
+    return fade(lointain(y * e, 1600, .5, .9), .2, .8)
+@snd('rapace', br=48)
+def _(i): # buse au-dessus de l'oued : un cri qui tombe
+    s = 2.2; L = 1.15; u = T(L) / L; w = 2 * np.pi * np.cumsum(2950 * (1 - .28 * u + .06 * np.sin(np.pi * np.minimum(1, u * 5))) * (1 + .012 * np.sin(2 * np.pi * 27 * u * L))) / SR; x = noise(L); return fade(lointain(mix(s, ((np.sin(w) + .4 * np.sin(2 * w) + .12 * filt(x, 2000, 5000)) * np.clip(u / .05, 0, 1) * (1 - u) ** .8, 1, .02)), 5200, .3, .55), 0, .5)
+@snd('choc_port', 2, br=48)
+def _(i): # un conteneur se pose, une chaîne file
+    s = 2.4; b = [83, 104][i]; return fade(lointain(mix(s, (modes(s, [b, b * 1.7, b * 2.6, b * 4.1, b * 6.3], [.6, .45, .3, .18, .1], [.7, .6, .5, .35, .2], .02), .8), (K('impact-sounds/impactMetal_heavy_00%d' % (1 + i), .5), .6), (norm(grains(1.2, 38, (900, 2600), (.008, .03), .4, .9)), .22, .35)), 1900, .4, .8), 0, .9)
+@snd('martinet', 2, br=48)
+def _(i): # la bande passe entre les toits
+    s = 1.5; y = np.zeros(N(s))
+    for k in range(3 + i): L = R.uniform(.45, .8); u = T(L) / L; f = R.uniform(4000, 5200) * (1 + .15 * np.sin(np.pi * u)); y = mix(s, (y, 1), (np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * u) ** 1.6 * (.55 + .45 * np.sin(2 * np.pi * 33 * u * L)), R.uniform(.4, 1), R.uniform(0, .6)))
+    return fade(lointain(y, 7000, .15, .25), 0, .35)
+
 # ---------- mesure et export ----------
 def kw(x):
     """Pondération K approchée puis RMS maximal sur 100 ms (one-shot) en dB."""
@@ -756,6 +767,12 @@ bank = {}; stale = {}; bp = ROOT + '/src/audio/bank.js'
 srcf = TMP + '/uses.json'
 if os.path.exists(srcf): USES = json.load(open(srcf))
 if FILT and os.path.exists(bp): bank = json.loads(open(bp).read().split('BANK = ')[1].rstrip().rstrip(';'))
+import glob
+connus = {r[0] for r in REG}; vivants = {f'{r[0]}{i + 1}.mp3' for r in REG for i in range(r[1])}
+for d in (bank, USES):
+    for k in [k for k in d if k not in connus]: del d[k]
+for f in glob.glob(OUT + '/*.mp3'): # un son retiré ou une variante en moins : le fichier s'en va
+    if os.path.basename(f) not in vivants: os.remove(f)
 for name, n, peak, loop, br, f in REG:
     if FILT and not any(re.search(p, name) for p in FILT.split(',')): continue
     lk = []; CUR = set(); ln = 0

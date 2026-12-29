@@ -17,7 +17,7 @@ export const LOOK = {
   zenith: {
     sun: { az: 0.75, el: 1.02, color: [1.0, 0.955, 0.87], power: 7.2 }, env: 0.95, fill: [0.6, 0.75, 1.0, 0.2], snow: 0, wet: 0, ice: 0, wind: [2.6, 0, 1.4],
     fog: { color: [0.40, 0.55, 0.76], density: 0.00062, a: 0.0006, k: 0.02, y: 0, glow: 0.25, glowColor: [1.0, 0.92, 0.75] },
-    sky: { zenith: [0.075, 0.205, 0.52], horizon: [0.47, 0.64, 0.86], cover: 0.60, soft: 0.17, lit: [1.75, 1.72, 1.66], dark: [0.50, 0.58, 0.72], scale: 0.5, speed: 0.006, stars: 0, disc: [90, 84, 70], discSize: 0.99988, halo: 0.75, hdr: null },
+    sky: { zenith: [0.075, 0.205, 0.52], horizon: [0.47, 0.64, 0.86], cover: 0.60, soft: 0.17, lit: [1.75, 1.72, 1.66], dark: [0.27, 0.34, 0.47], scale: 0.5, speed: 0.006, stars: 0, disc: [90, 84, 70], discSize: 0.99988, halo: 0.75, hdr: null },
     tint: { grass: [0.58, 0.79, 0.62], ground: [1.1, 1.05, 1], rock: [1.08, 1.05, 1.0], tree: [1, 1, 1] },
     weather: { kind: 'dust', count: 0.35 }, water: { deep: [0.006, 0.026, 0.032], rough: 1.0 }, mist: 0,
   },
@@ -31,7 +31,7 @@ export const LOOK = {
   aube: {
     sun: { az: -0.5, el: 0.31, color: [1.0, 0.70, 0.36], power: 5.6 }, env: 1.05, fill: [0.55, 0.72, 1.0, 0.45], snow: 0, wet: 0.16, ice: 0, wind: [1.1, 0, 0.5],
     fog: { color: [0.46, 0.355, 0.235], density: 0.0013, a: 0.006, k: 0.062, y: 3, glow: 1.0, glowColor: [1.35, 0.82, 0.34] },
-    sky: { zenith: [0.20, 0.33, 0.50], horizon: [0.92, 0.70, 0.42], cover: 0.62, soft: 0.34, lit: [1.75, 1.15, 0.66], dark: [0.55, 0.47, 0.46], scale: 0.3, speed: 0.004, stars: 0, disc: [60, 40, 18], discSize: 0.9998, halo: 1.6, hdr: null },
+    sky: { zenith: [0.20, 0.33, 0.50], horizon: [0.92, 0.70, 0.42], cover: 0.62, soft: 0.34, lit: [1.75, 1.15, 0.66], dark: [0.36, 0.32, 0.35], scale: 0.3, speed: 0.004, stars: 0, disc: [60, 40, 18], discSize: 0.9998, halo: 1.6, hdr: null },
     tint: { grass: [0.85, 0.92, 0.66], ground: [1.08, 1, 0.9], rock: [1.05, 1.0, 0.93], tree: [1.0, 1.02, 0.85] },
     weather: { kind: 'dust', count: 1 }, water: { deep: [0.018, 0.034, 0.034], rough: 0.25 }, mist: 0.8,
   },
@@ -46,7 +46,7 @@ export const LOOK = {
   soir: {
     sun: { az: 2.5, el: 0.24, color: [1.0, 0.62, 0.30], power: 6.6 }, env: 1.35, fill: [0.55, 0.66, 0.95, 0.45], snow: 0, wet: 0.1, ice: 0, wind: [1.6, 0, 0.6], ombre: 1.9,
     fog: { color: [0.40, 0.35, 0.33], density: 0.00062, a: 0.002, k: 0.04, y: 2, glow: 0.6, glowColor: [1.15, 0.70, 0.36] },
-    sky: { zenith: [0.13, 0.24, 0.46], horizon: [0.84, 0.60, 0.42], cover: 0.55, soft: 0.34, lit: [1.7, 0.95, 0.50], dark: [0.42, 0.34, 0.38], scale: 0.4, speed: 0.005, stars: 0, disc: [60, 34, 14], discSize: 0.9998, halo: 1.3, hdr: null },
+    sky: { zenith: [0.13, 0.24, 0.46], horizon: [0.84, 0.60, 0.42], cover: 0.55, soft: 0.34, lit: [1.7, 0.95, 0.50], dark: [0.25, 0.21, 0.27], scale: 0.4, speed: 0.005, stars: 0, disc: [60, 34, 14], discSize: 0.9998, halo: 1.3, hdr: null },
     tint: { grass: [0.85, 0.88, 0.62], ground: [1.05, 1, 0.92], rock: [0.90, 0.96, 1.0], tree: [1.0, 0.98, 0.80] },
     weather: { kind: 'dust', count: 0.6 }, water: { deep: [0.016, 0.034, 0.040], rough: 0.4 }, mist: 0.15,
   },

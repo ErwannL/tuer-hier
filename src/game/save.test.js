@@ -11,3 +11,13 @@ test('carrière finie avant l’acte II : le chapitre 6 s’ouvre, tout le reste
 });
 test('carrière pas finie : rien ne s’ouvre d’avance', () => { assert.deepEqual(lit(vieille({ ending: null })).unlocked, [4, 3]); assert.deepEqual(lit(vieille({ ending: null, unlocked: [2, 1] })).unlocked, [2, 1]); });
 test('acte II : sa fin et les six fins vues se gardent, une valeur abîmée tombe', () => { const s = lit(vieille({ unlocked: [8, 3], ending2: 'stable2', fins: ['tirer', 'faux', 'poser2', 4] })); assert.deepEqual(s.unlocked, [8, 3]); assert.equal(s.ending2, 'stable2'); assert.deepEqual(s.fins, ['tirer', 'poser', 'poser2', 'stable2']); assert.equal(lit(vieille({ ending2: 'poser' })).ending2, null); assert.deepEqual(lit(vieille({ unlocked: [80, 9] })).unlocked, [8, 3]); });
+test('0.7 : une sauvegarde 0.6 garde tout et gagne ses sceaux, ses tronçons et son historique', () => {
+  const v = vieille(); v.chapters[0].loops[0].cercles = [2, 4, null, 9, 11, 13, 15]; v.daily = { day: '2026-12-26', time: 31, rec: null, last: '2026-12-26', streak: 3, best: 5, done: 12 }; const s = lit(v);
+  assert.equal(s.chapters[0].loops[0].sceaux, 1); assert.equal(s.chapters[0].loops[1].sceaux, undefined); assert.equal(s.chapters[0].loops[0].troncons.f[7], 5); assert.equal(s.daily.done, 12); assert.equal(s.daily.streak, 3); assert.deepEqual(s.daily.hist, { '2026-12-26': 31 }); assert.deepEqual(s.agent.contrats.actifs, []); assert.equal(s.agent.sillage, 'origine'); assert.equal(s.agent.xp, 9000);
+  storeSave(s); assert.deepEqual(loadSave(), s);
+});
+test('rejouer garde tous les sceaux et les meilleurs tronçons', () => { const T = v => ({ c: [v, null, null, null, null, null, null], f: [null, 10 - v, null, null, null, null, null, null] }), r = mergeLoop({ ...x(20, 'A', 0), sceaux: 5, troncons: T(3) }, { ...x(22, 'B', 0), sceaux: 2, troncons: T(4) }); assert.equal(r.sceaux, 7); assert.equal(r.troncons.c[0], 3); assert.equal(r.troncons.f[1], 6); assert.equal(r.time, 20); });
+test('valeurs abîmées : ni temps impossible, ni actes illisibles', () => {
+  const v = vieille(); v.chapters[0].loops[0].time = -5; v.chapters[0].loops[1].time = 1e99; const rec = { v: 1, era: 'nuit', spawn: 'quai', time: 20, data: 'AAAA', acts: 5, kills: 'x', departs: 3 }; v.daily = { day: '2026-12-26', time: 31, rec, last: '2026-12-26', streak: 1, best: 1, done: 1 };
+  const s = lit(v); assert.equal(s.chapters[0].loops[0], undefined); assert.equal(s.chapters[0].loops[1], undefined); assert.deepEqual(s.daily.rec.acts, []); assert.deepEqual(s.daily.rec.kills, []); assert.equal(s.daily.rec.departs, undefined);
+});

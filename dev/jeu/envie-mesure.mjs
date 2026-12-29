@@ -1,0 +1,13 @@
+// Temps mort entre deux courses, compté en images de 1/60 s (la charge de la machine ne compte pas) : DIST=<dossier> node tools/essai.mjs dev/jeu/envie-mesure.mjs
+// Le joueur idéal appuie dès que la touche est écoutée (o.wait des écrans, ajouté ici). De la fin d'une course au départ de la suivante.
+import { debloque, FANTOME } from './lib.mjs';
+const ATTENTE = process.env.AVANT ? { dead: 250, result: 280, briefing: 220 } : { dead: 220, result: 250, briefing: 220 };
+export default async ({ open }) => {
+  const p = await open('#essai', `(${debloque})();${FANTOME}`);
+  await p.evaluate(ATTENTE => { const dodo = ms => new Promise(r => setTimeout(r, ms)); window.pret = async () => { for (let i = 0; i < 600; i++) { if (TH.ui.current === 'briefing') return TH.game.begin(); await dodo(200); } }; window.jusque = async () => { for (let i = 0; i < 900 && TH.game.state.phase !== 'run'; i++) { TH.step(1 / 60, false); if (i % 30 === 0) await dodo(5); } for (let i = 0; i < 30; i++) TH.step(1 / 60, false); };
+    window.fin = { mort: () => TH.events.emit('playerDead', { cause: 'chute' }), trace: () => TH.events.emit('ghostKilledTarget', { ghost: TH.game.state.ghosts[0]?.actor }), victoire: () => TH.actors.target.hit(999, { by: 'player', part: 'head', weapon: 'carabine', point: TH.actors.target.headPos.clone(), dir: TH.player.vel.clone().set(0, 0, 1) }) };
+    window.mesure = async (quoi, second, vite) => { await jusque(); fin[quoi](); let ms = 0; const vus = []; for (let i = 0; i < 2400; i++) { const u = TH.ui.current, ph = TH.game.state.phase; if (ph === 'run') break; if (vus.at(-1) !== (u ?? ph)) vus.push(u ?? ph); if (u && u !== 'loading') { ms += ATTENTE[u] ?? 0; const b = [...document.querySelectorAll('.ecran .agir')]; b[second && u === 'result' ? 1 : 0].click(); await dodo(60); } else { if (vite && ph !== 'dead' && ph !== 'lost') dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' })); TH.step(1 / 60, false); ms += 1000 / 60; if (i % 20 === 0) await dodo(2); } } return `${(ms / 1000).toFixed(2)} s   ${vus.join(' > ')}`; }; }, ATTENTE);
+  const M = async (nom, ...a) => console.log(nom, ':', await p.evaluate(a => mesure(...a), a)), lance = f => p.evaluate(`(async () => { TH.game.quit(); ${f}; await new Promise(r => setTimeout(r, 300)); await pret(); })()`);
+  await lance('TH.game.startCareer(0, 1)'); await M('mort', 'mort'); await M('battu par la trace', 'trace'); await M('victoire, refaire', 'victoire', true); await M('victoire, suite', 'victoire'); await M('victoire, suite, Espace à répétition', 'victoire', false, true);
+  await lance('TH.game.startEndless("nuit")'); await M('infinie, tour suivant', 'victoire');
+};

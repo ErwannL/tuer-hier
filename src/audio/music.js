@@ -31,12 +31,12 @@ function noiseBuf(oc) { // bruit commun, déterministe
 /** Réponse impulsionnelle : queue de bruit qui s'assombrit, plus des échos francs (slaps : [délai, force]). Énergie 1. */
 export function makeIR(oc, sec, tau, lo, hi, { pre = .01, slaps = [], dark = .5, seed = 7 } = {}) {
   const sr = oc.sampleRate, key = [sr, sec, tau, lo, hi, pre, dark, seed, slaps].join(); if (irCache.has(key)) return irCache.get(key);
-  const n = Math.floor(sec * sr), b = oc.createBuffer(2, n, sr), kt = Math.exp(-1 / (tau * sr)), ks = Math.exp(-1 / (.045 * sr)), kl = 1 - Math.exp(-6.283 * lo / sr), i0 = Math.floor(pre * sr), ia = .012 * sr; let s = seed * 7919 + 1;
+  const n = Math.floor(sec * sr), b = oc.createBuffer(2, n, sr), kt = Math.exp(-1 / (tau * sr)), ks = Math.exp(-1 / (.045 * sr)), kl = 1 - Math.exp(-6.283 * lo / sr), i0 = Math.floor(pre * sr), ia = .012 * sr, iz = n * .62; let s = seed * 7919 + 1;
   for (let c = 0; c < 2; c++) {
     const d = b.getChannelData(c), at = slaps.map(([t, g]) => [Math.floor(t * (c ? 1.04 : 1) * sr), g]); let l1 = 0, l2 = 0, h = 0, e = 1, w = 0, k = 1, q = 0;
     for (let i = 0; i < n; i++) {
       if (!(i & 63)) { k = 1 - Math.exp(-6.283 * hi * (dark + (1 - dark) * Math.exp(-i / sr / tau)) / sr); for (const [t, g] of at) if (t >= i && t < i + 64) w += g; }
-      s = (s * 1664525 + 1013904223) | 0; w *= ks; let a = w; if (i >= i0) { e *= kt; a += e * Math.min(1, (i - i0) / ia); }
+      s = (s * 1664525 + 1013904223) | 0; w *= ks; let a = w; if (i >= i0) { e *= kt; a += e * Math.min(1, (i - i0) / ia); } if (i > iz) a *= (1 - (i - iz) / (n - iz)) ** 1.5;
       l1 += (s / 2147483648 * a - l1) * k; l2 += (l1 - l2) * k; h += (l2 - h) * kl; d[i] = l2 - h; q += d[i] * d[i];
     }
     q = 1 / Math.sqrt(q); for (let i = 0; i < n; i++) d[i] *= q;

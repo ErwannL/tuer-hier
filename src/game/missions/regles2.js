@@ -7,6 +7,7 @@ const UP = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), w = new THREE.Ve
 
 export function createRegles2(o) {
   const { ctx, emet, toast, son, fait, note } = o, { clock, player, actors, vfx, events: ev } = ctx; let S = {}; // ce qu'il faudra ranger
+  ev.on('era', () => { S.brume = null; }); // la nouvelle époque a déjà posé son brouillard : ne pas lui rendre celui d'avant
   const poids = (n, x, y, z) => Math.hypot(player.pos.x - x, player.pos.z - z) < n && Math.abs(player.pos.y - y) < 3, dist = T => Math.hypot(player.pos.x - T.pos.x, player.pos.z - T.pos.z), sol = p => ctx.physics.ground(p[0], p[2], p[1] + 2.5) ?? p[1];
   /** Met la cible au volant ; sans garage, elle court : e.auto le dit au trajet. */
   const monte = (E, T, type) => { let q = null; try { q = ctx.vehicles?.monture?.(T, type) ?? null; } catch (e) { console.warn('monture', e.message); } E.auto = !!q; S.engin = q; return q; };

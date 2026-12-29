@@ -1,5 +1,6 @@
 # Berline et tout-terrain : coque basse lissée, habitacle en anneaux (vitres, montants, pavillon), passages de roue creusés, intérieur complet.
 from commun import *
+from postes import *
 
 def habitacle(H, x, zf, zr, rc, ceint, toit, montants, dz=.0, cadre=.035, bombe=.035, peau='peinture', vitre_lat=True, n_toit=5, joint='noir', haut_vitre=.075, bas_vitre=.02):
     """Pavillon et vitrages : anneaux horizontaux de `ceint` à `toit`. x, zf, zr : demi-largeur, avant, arrière en fonction de la hauteur ; montants : [(début, fin)] des vitres latérales, en fraction de la longueur."""
@@ -50,10 +51,11 @@ def volant(T, branches=3, mat='noir'):
 def cadran(c, r, u0, rx, lod=2):
     """Cadran rond : u code le numéro (0 vitesse, .5 régime), v le reste ; coordonnées lues par le shader."""
     n = 28; V = [(0, 0, 0)] + [(r * math.cos(2 * math.pi * i / n), r * math.sin(2 * math.pi * i / n), 0) for i in range(n)]; UV = [(u0 + .25, .5)] + [(u0 + .25 + .245 * math.cos(2 * math.pi * i / n), .5 + .49 * math.sin(2 * math.pi * i / n)) for i in range(n)]
-    o = objet(V, [(0, i + 1, (i + 1) % n + 1) for i in range(n)], 'cadran', uv=UV, lod=lod); bouge(o, *c, rx=rx); b = tore(r + .003, .005, 'chrome', 'z', 28, 6, lod=0); bouge(b, *c, rx=rx); return o
+    o = objet(V, [(0, i + 1, (i + 1) % n + 1) for i in range(n)], 'cadran', uv=UV, lod=lod); bouge(o, *c, rx=rx); b = tore(r + .003, .005, 'chrome', 'z', 28, 6, lod=0); bouge(b, *c, rx=rx); o['net'] = b['net'] = 1; return o
 
 def phare_rond(c, r, axe=0, **k):
-    x, y, z = c; tour([(r * 1.12, .0), (r * 1.16, -.02), (r * 1.1, -.034), (r * 1.0, -.03)], 'chrome', 28, 'z', c, sym=True, lod=1); tour([(r * 1.0, -.026), (r * .8, -.04), (r * .45, -.05), (0, -.054)], 'phare', 28, 'z', c, sym=True, lod=2)
+    L = [tour([(r * 1.12, .0), (r * 1.16, -.02), (r * 1.1, -.034), (r * 1.0, -.03)], 'chrome', 32, 'z', c, sym=True, lod=1), tour([(r * 1.0, -.026), (r * .8, -.04), (r * .45, -.05), (0, -.054)], 'phare', 32, 'z', c, sym=True, lod=2)]
+    for o in L: o['net'] = 1  # vus de près : jamais allégés au niveau 0
     tour([(r, -.026), (r * .9, .05), (r * .4, .09), (0, .1)], 'alu', 20, 'z', c, sym=True, lod=0)
 def arc_pare(W, z, y, h, ep, mat, courbure, n=13, retour=.35, sens=-1, **k):
     """Pare-chocs : barre arrondie qui suit la caisse et revient sur les côtés."""
@@ -97,19 +99,29 @@ def berline():
     for s in (1, -1):
         tube([(s * .80, .90, -.55), (s * .87, .945, -.57)], .012, 'chrome', m=6, lod=1); o = boite((s * .925, .97, -.565), (.15, .1, .06), 'chrome', b=.022, seg=3, lod=2, ry=s * .14); boite((s * .925, .97, -.532), (.13, .08, .004), 'miroir', b=0, lod=1, ry=s * .14)
         P = [(s * (pch(h, [.86, 1.1, 1.38], [.80, .745, .635]) + .004), h, z) for h, z in ((1.0, -.52), (1.2, -.27), (1.385, .02), (1.395, .45), (1.385, .86), (1.25, 1.02))]; tube(P, .007, 'chrome', m=5, lis=4, lod=1)
-    for x in (-.42, .16): tube([(x, .905, -.83), (x + .1, .935, -.76), (x + .46, .955, -.735)], .006, 'noir', m=4, lod=0)
+    for x in (-.42, .16): balai([(x, .895, -.835), (x + .1, .930, -.775), (x + .30, .950, -.745)], (.21, .010, .012))
+    for x in (-.2, .2): boite((x, .795, 2.20), (.10, .010, .03), 'noir', b=.003, seg=1, lod=0) # éclairage de plaque
+    for s in (1, -1): boite((s * .76, .22, 1.70), (.18, .20, .010), 'gomme', b=.003, seg=1, lod=0); [disque(.0075, .010, 'chrome', 'x', 12, b=.002, c=(s * .879, .705, z + .055), lod=0) for z in (-.12, .76)]
     tube([(.62, .88, -1.0), (.66, 1.55, -.8)], .003, 'chrome', m=4, lod=0)
     # habitacle : plancher, planche de bord, sièges, tableau
     boite((0, .3, .3), (1.5, .03, 2.0), 'tissu', b=0, lod=1); boite((0, .35, .1), (.24, .14, 1.2), 'tissu', b=.04, lod=1)
     G = [[(x, y, z + .05 * (abs(x) / .74) ** 2) for y, z in arrondi([(.55, -.72), (.6, -.5), (.72, -.46), (.83, -.5), (.875, -.62), (.88, -.82)], .06, 3)] for x in np.linspace(-.755, .755, 15)]; nappe(G, 'tableau', bouts=(False, False), lod=1, lisse=50)
     boite((-.36, .885, -.55), (.42, .075, .16), 'tableau', b=.03, seg=3, lod=1); boite((-.36, .842, -.475), (.38, .1, .02), 'noir', b=.008, rx=-.25, lod=1); cadran((-.455, .846, -.458), .046, 0, -.25); cadran((-.265, .846, -.458), .046, .5, -.25); disque(.022, .004, 'chrome', 'z', 14, c=(-.36, .855, -.462), lod=0)
-    boite((.0, .69, -.46), (.24, .1, .02), 'noir', b=.006, lod=0); [disque(.014, .025, 'chrome', 'z', 12, c=(x, .69, -.44), b=.004, lod=0) for x in (-.09, .09)]; boite((0, .775, -.475), (.2, .035, .02), 'noir', b=.004, lod=0); boite((.42, .68, -.462), (.36, .12, .016), 'tableau', b=.01, lod=0); boite((.42, .8, -.49), (.4, .018, .02), 'alu', b=.004, lod=0)
-    volant((-.36, .86, -.42, .185, .42)); tube([(.0, .4, -.18), (.0, .62, -.2)], .009, 'chrome', m=6, lod=0); disque(.024, .045, 'noir', 'y', 12, b=.014, c=(0, .64, -.2), lod=0)
+    boite((.0, .675, -.458), (.25, .15, .02), 'noir', b=.006, lod=0); autoradio((0, .71, -.448)); tirettes((0, .640, -.448), 0, 3, .06); vide_poche((.42, .695, -.449), .34, .125)
+    for x, z in ((-.105, -.466), (.105, -.466), (-.655, -.442), (.655, -.442)): aerateur((x, .800, z), .13 if abs(x) > .5 else .19, .046, rx=-.22, ry=-.08 * (x > .5) + .08 * (x < -.5))
+    temoins((-.36, .878, -.461), -.25, ['cligno', 'stop', 'recul', 'cligno'], .015, .0042); bascules((-.60, .700, -.440), 0, 3, .032); tablette((0, .884, -.735), 1.20, n=10)
+    zc = lambda x, z: z + .05 * (abs(x) / .74) ** 2
+    couture([(x, .752, zc(x, -.4585)) for x in np.linspace(-.73, .73, 13)], .0035, 'chrome', 6); couture([(x, .8785, zc(x, -.652)) for x in np.linspace(-.73, .73, 13)]); comodos((-.36, .86, -.42, .185, .42))
+    for x in (-.36, .36): pare_soleil((x, 1.352, -.115), .40, .13, s=1 if x < 0 else -1)
+    boite((0, 1.335, -.165), (.030, .05, .020), 'noir', b=.006, lod=0); boite((0, 1.392, .28), (.10, .016, .05), 'recul', b=.006, seg=1, lod=0)
+    frein_main((.0, .455, .14), .24); [ceinture((s * .672, 1.20, .30), (s * .690, .85, .37), (s * .700, .40, .52), s) for s in (1, -1)]
+    for x in (-.36, .36): boite((x, .319, -.42), (.50, .010, .62), 'gomme', b=.003, seg=1, lod=0); [boite((x, .326, -.68 + j * .065), (.44, .005, .014), 'gomme', b=0, lod=0) for j in range(9)]
+    volant((-.36, .86, -.42, .185, .42)); levier((0, .418, -.18), (0, .640, -.21))
     for x in (-.36, .36): siege((x, .40, .28), .5, .56, prof=.5, lod=1); appuie((x, 1.02, .68), .26, lod=1)
     siege((0, .40, 1.02), 1.36, .5, prof=.44, lod=1)
-    for x in (-.45, -.36, -.27): boite((x, .4, -.68), (.055, .07, .02), 'noir', b=.004, rx=-.5, lod=0)
+    pedales((-.47, -.36, -.25), .40, -.68)
     boite((0, 1.3, -.17), (.2, .055, .02), 'noir', b=.01, lod=0); boite((0, 1.3, -.158), (.185, .043, .002), 'miroir', b=0, lod=0)
-    for s in (1, -1): boite((s * .752, .66, -.05), (.03, .3, .95), 'cuir', b=.012, lod=1); boite((s * .725, .68, -.02), (.05, .035, .3), 'noir', b=.012, lod=0); tube([(s * .73, .56, -.3), (s * .70, .57, -.26), (s * .70, .57, -.2)], .007, 'chrome', m=5, lod=0)
+    for s in (1, -1): boite((s * .752, .66, -.05), (.03, .3, .95), 'cuir', b=.012, lod=1); boite((s * .715, .68, -.02), (.055, .038, .3), 'noir', b=.014, seg=3, lod=0); manivelle((s * .737, .585, .12), s); ouvre_porte((s * .737, .755, -.22), s); disque(.006, .030, 'chrome', 'y', 8, b=.002, c=(s * .772, .884, .20), lod=0); boite((s * .728, .555, -.30), (.022, .10, .28), 'cuir', b=.010, lod=0)
     boite((0, .24, -.2), (1.1, .1, 3.6), 'dessous', b=.03, lod=1); tube([(-.8, .325, ZB), (.8, .325, ZB)], .05, 'dessous', m=8, lod=1)
     for i, (x, z) in enumerate(((-.76, ZA), (.76, ZA), (-.76, ZB), (.76, ZB))): roue((x, R, z), R, .185, 'tole', 1 + i, 1 if x > 0 else -1)
     return dict(type='berline')
@@ -142,18 +154,24 @@ def tout_terrain():
     for z in (-.55, ): [boite((.812, y, z), (.03, .05, .09), 'noir', b=.008, sym=True, lod=0) for y in (.72, 1.02)]
     for s in (1, -1): tube([(s * .80, 1.18, -.62), (s * .92, 1.24, -.66), (s * .92, 1.4, -.66)], .011, 'noir', m=6, lod=1); boite((s * .95, 1.4, -.655), (.15, .21, .035), 'noir', b=.02, seg=3, lod=2, ry=s * .1); boite((s * .95, 1.4, -.635), (.13, .185, .004), 'miroir', b=0, lod=1, ry=s * .1)
     tube([(.84, .8, -.72), (.845, 1.2, -.74), (.79, 1.9, -.48)], .034, 'noir', m=10, lod=1); disque(.07, .1, 'noir', 'y', 16, b=.02, c=(.79, 1.94, -.47), lod=1) # prise d'air haute
-    for x in (-.36, .3): tube([(x, 1.19, -.73), (x + .05, 1.24, -.70), (x + .42, 1.28, -.68)], .007, 'noir', m=4, lod=0)
+    for x in (-.52, .12): balai([(x, 1.165, -.745), (x + .06, 1.215, -.715), (x + .22, 1.262, -.690)], (.19, .012, .0))
+    for s in (1, -1): [disque(.007, .008, 'alu', 'x', 7, b=.002, c=(s * .803, y, z), lod=0) for y in (.60, .90) for z in np.linspace(.62, 1.92, 8)]; boite((s * .82, .30, 1.78), (.24, .26, .012), 'gomme', b=.003, seg=1, lod=0)
     # galerie
     for s in (1, -1): tube([(s * .62, 1.98, -.3), (s * .62, 1.98, 1.8)], .014, 'noir', m=6, lod=1); [tube([(s * .62, 1.98, z), (s * .72, 1.85, z)], .012, 'noir', m=5, lod=0) for z in (-.2, .7, 1.7)]
     for z in np.linspace(-.3, 1.8, 8): tube([(-.62, 1.98, z), (.62, 1.98, z)], .011, 'noir', m=5, lod=1)
     boite((.3, 2.06, 1.3), (.5, .16, .7), 'bache', b=.05, seg=3, lod=1); boite((-.33, 2.05, 1.45), (.16, .3, .36), 'bache', b=.03, lod=1, rz=0)
     # habitacle
     boite((0, .62, .5), (1.5, .03, 2.4), 'tissu', b=0, lod=1); boite((0, .74, -.1), (.34, .24, .9), 'tissu', b=.04, lod=1); boite((0, 1.12, -.6), (1.5, .16, .2), 'tableau', b=.035, seg=3, lod=1); boite((0, .96, -.52), (1.44, .12, .06), 'noir', b=.012, lod=1); boite((-.4, 1.2, -.55), (.4, .09, .12), 'tableau', b=.02, lod=1)
-    cadran((-.49, 1.195, -.486), .043, 0, -.15); cadran((-.31, 1.195, -.486), .043, .5, -.15); tube([(.22, 1.17, -.48), (.62, 1.17, -.48)], .014, 'noir', m=8, lod=0); [disque(.013, .025, 'alu', 'z', 10, c=(x, 1.12, -.49), b=.004, lod=0) for x in (-.12, -.04, .04, .12)]
-    volant((-.4, 1.23, -.42, .2, .5)); tube([(.0, .84, -.2), (-.02, 1.08, -.24)], .011, 'noir', m=6, lod=0); disque(.028, .05, 'noir', 'y', 12, b=.016, c=(-.02, 1.1, -.24), lod=0); tube([(.1, .84, -.05), (.1, .98, -.07)], .009, 'noir', m=6, lod=0)
+    cadran((-.49, 1.195, -.486), .043, 0, -.15); cadran((-.31, 1.195, -.486), .043, .5, -.15); tube([(.24, 1.175, -.50), (.24, 1.185, -.462), (.60, 1.185, -.462), (.60, 1.175, -.50)], .012, 'noir', m=9, lod=0)
+    bascules((-.02, 1.120, -.497), 0, 6, .034, rouge=5); autoradio((0, .962, -.487)); vide_poche((.43, 1.105, -.498), .36, .085); temoins((-.40, 1.224, -.487), -.15, ['cligno', 'recul', 'stop', 'cligno'], .015, .0042); tirettes((-.62, 1.075, -.497), 0, 2, .05); tirettes((.30, .962, -.487), 0, 2, .06)
+    for x in (-.665, .685): aerateur((x, 1.145, -.499), .10, .06)
+    tablette((0, 1.2025, -.655), 1.2, n=8); comodos((-.4, 1.23, -.42, .2, .5)); poste_radio((.16, 1.235, -.60)); couture([(-.74, 1.044, -.498), (.74, 1.044, -.498)], .0025, 'alu'); [vis(x, 0, r=.005) or bouge(PIECES[-1], 0, 1.055, -.500) and bouge(PIECES[-2], 0, 1.055, -.500) for x in (-.72, -.24, .22, .72)]
+    for x in (-.4, .4): pare_soleil((x, 1.775, -.435), .44, .13, s=1 if x < 0 else -1); boite((x, .641, -.40), (.46, .012, .55), 'gomme', b=.003, seg=1, lod=0); [boite((x, .649, -.62 + j * .06), (.40, .006, .014), 'gomme', b=0, lod=0) for j in range(8)]
+    boite((0, 1.745, -.465), (.030, .08, .020), 'noir', b=.006, lod=0); tour([(0, 0), (.030, .0), (.032, .010), (.026, .034), (.012, .046), (0, .048)], 'noir', 18, 'y', (-.13, 1.202, -.56), lod=0); [ceinture((s * .712, 1.55, .34), (s * .725, 1.2, .42), (s * .720, .78, .54), s) for s in (1, -1)]
+    volant((-.4, 1.23, -.42, .2, .5)); levier((0, .858, -.2), (-.02, 1.10, -.24), .05, .0085, .027); levier((.105, .858, -.03), (.105, .985, -.05), .028, .0065, .019); frein_main((-.12, .885, .14), .22, .2)
     for x in (-.4, .4): siege((x, .78, .26), .48, .5, prof=.46, lod=1); appuie((x, 1.36, .62), .24, lod=1)
-    for s in (1, -1): boite((s * .52, .82, 1.4), (.36, .1, 1.05), 'cuir', b=.03, lod=1); boite((s * .745, .95, -.1), (.02, .3, .85), 'tissu', b=.008, lod=1); boite((s * .72, .98, -.05), (.05, .035, .24), 'noir', b=.012, lod=0)
-    for x in (-.5, -.4, -.3): boite((x, .72, -.6), (.06, .07, .02), 'noir', b=.004, rx=-.5, lod=0)
+    for s in (1, -1): boite((s * .52, .82, 1.4), (.36, .1, 1.05), 'cuir', b=.03, lod=1); boite((s * .745, .95, -.1), (.02, .3, .85), 'tissu', b=.008, lod=1); boite((s * .712, .98, -.02), (.05, .038, .24), 'noir', b=.014, seg=3, lod=0); manivelle((s * .735, .875, .12), s, .5); ouvre_porte((s * .735, 1.045, -.30), s); [vis(0, 0) or [bouge(q, 0, 0, 0, ry=-s * math.pi / 2) and bouge(q, s * .735, y, z) for q in PIECES[-2:]] for y in (.82, 1.08) for z in (-.48, .28)]
+    pedales((-.51, -.40, -.29), .72, -.6)
     boite((0, 1.68, -.46), (.2, .055, .02), 'noir', b=.01, lod=0); boite((0, 1.68, -.448), (.185, .043, .002), 'miroir', b=0, lod=0)
     for s in (1, -1): boite((s * .38, .46, 0), (.09, .12, 3.9), 'dessous', b=.01, lod=1)
     for z in (ZA, ZB): tube([(-.7, R, z), (.7, R, z)], .055, 'dessous', m=8, lod=1); o = disque(.14, .16, 'dessous', 'z', 14, b=.05, c=(.12, R, z), lod=1); [tube([(s * .5, .82, z), (s * .55, .42, z + .06)], .03, 'peinture2', m=8, lod=0) for s in (1, -1)]

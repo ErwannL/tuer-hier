@@ -9,7 +9,24 @@ const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), clamp = (
 const BRUIT = { metal: ['imp_metal', 2.4, .62], wood: ['craque', 3.2, .8], concrete: ['imp_concrete', 2.4, .55], rock: ['imp_rock', 2.4, .6], glass: ['bris_vitre', 1.3, .95], plante: ['imp_wood', 1.8, .7], tissu: ['corps', 1, 1.1] };
 const POUSSIERE = { metal: [.34, .32, .30], wood: [.42, .34, .25], concrete: [.55, .53, .50], rock: [.5, .46, .40], glass: [.7, .74, .78], plante: [.30, .30, .20], tissu: [.45, .42, .38] };
 /** Forme des gravats quand l'objet n'est fait que d'un bloc : proportions x, y, z. */
-const GRAVAT = { metal: [1.5, .14, 1], wood: [2.6, .22, .5], concrete: [1.2, .8, 1], rock: [1.1, .8, 1], glass: [1, .08, 1], plante: [1.4, .5, .5], tissu: [1.1, .5, .9] };
+export const GRAVAT = { metal: [1.5, .42, 1], wood: [2.7, .17, .55], concrete: [1.2, .8, 1], rock: [1.1, .8, 1], glass: [1, .06, 1], plante: [1.4, .5, .5], tissu: [1.1, .5, .9] };
+
+/** Planche rompue : les deux bouts déchirés en échardes, biais d'une face à l'autre. */
+function echarde(k, mat) {
+  const Z = [-.5, -.34, -.27, -.1, .02, .16, .3, .38, .5], D = [.5, .46, .33, .39, .25, .31, .14, .2, .06], G = [.18, .3, .25, .41, .36, .5, .41, .46, .33], clair = { col: [1.25, 1.15, 1] }, o = { col: [1, 1, 1] };
+  for (let j = 0; j < 8; j++) { const h = (i, y) => [D[i] - (y > 0 ? 0 : .09), y, Z[i]], g = (i, y) => [-G[i] + (y > 0 ? .09 : 0), y, Z[i]], y = .5 - .08 * (j & 1), i = j + 1; k.quad(mat, g(i, y), h(i, y), h(j, y), g(j, y), o); k.quad(mat, g(j, -.5), h(j, -.5), h(i, -.5), g(i, -.5), o); k.quad(mat, h(i, -.5), h(j, -.5), h(j, y), h(i, y), clair); k.quad(mat, g(j, -.5), g(i, -.5), g(i, y), g(j, y), clair); }
+  k.quad(mat, [-G[8], -.5, .5], [D[8], -.5, .5], [D[8], .42, .5], [-G[8], .42, .5], o); k.quad(mat, [D[0], -.5, -.5], [-G[0], -.5, -.5], [-G[0], .5, -.5], [D[0], .5, -.5], o);
+}
+/** Tesson : plaque à pointes, tranche franche. */
+function tesson(k, mat) { const P = [[-.5, -.12], [-.16, -.5], [.5, -.34], [.3, .5], [-.2, .2]], o = { col: [1, 1, 1] }, n = P.length; for (let i = 1; i + 1 < n; i++) for (const y of [.5, -.5]) { const a0 = [P[0][0], y, P[0][1]], b0 = [P[i][0], y, P[i][1]], c0 = [P[i + 1][0], y, P[i + 1][1]]; if (y > 0) k.quad(mat, a0, c0, b0, b0, o); else k.quad(mat, a0, b0, c0, c0, o); } for (let i = 0; i < n; i++) { const p = P[i], u = P[(i + 1) % n]; k.quad(mat, [p[0], .5, p[1]], [u[0], .5, u[1]], [u[0], -.5, u[1]], [p[0], -.5, p[1]], { col: [1.3, 1.3, 1.3] }); } }
+/** Tôle arrachée : feuille pliée, froissée, un coin rabattu ; deux faces et une tranche claire. */
+function froisse(k, mat) {
+  const X = [-.5, -.24, .06, .3, .5], W = [-.5, -.1, .24, .5], h = (i, j) => { const x = Math.sin(i * 91.7 + j * 47.3) * 9631.7; return x - Math.floor(x) - .5; }, V = X.map((x, i) => W.map((z, j) => [x + h(i, j) * .13, -.36 + .7 * Math.abs(x + .1) ** 1.2 + (i === 4 && j === 3 ? .34 : 0) + h(j + 5, i) * .2, z * (1 - .16 * (i & 1)) + h(i + 9, j) * .1])), e = .1, d = p => [p[0], p[1] - e, p[2]];
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const a0 = V[i][j], b0 = V[i][j + 1], c0 = V[i + 1][j + 1], d0 = V[i + 1][j]; k.quad(mat, a0, b0, c0, c0, { col: [1, 1, 1] }); k.quad(mat, a0, c0, d0, d0, { col: [1, 1, 1] }); k.quad(mat, d(c0), d(b0), d(a0), d(a0), { col: [.6, .6, .6] }); k.quad(mat, d(d0), d(c0), d(a0), d(a0), { col: [.6, .6, .6] }); }
+  const T = [...V.map(l => l[0]), ...V[4].slice(1), ...V.slice(0, 4).reverse().map(l => l[3]), V[0][2], V[0][1]]; T.forEach((p, i) => { const u = T[(i + 1) % T.length]; k.quad(mat, p, u, d(u), d(p), { col: [1.4, 1.4, 1.4] }); });
+}
+/** Éclats par matière, dans un cube de 1 m : le musée les montre (éclats.*). */
+export const ECLATS = { wood: echarde, glass: tesson, metal: froisse };
 
 export function createCasse(ctx, mats, group, vivant) {
   const { M, U } = mats, ev = ctx.events, UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
@@ -21,7 +38,7 @@ export function createCasse(ctx, mats, group, vivant) {
   function setEra(x) {
     vide(); par = x.cas?.par ?? new Map(); cols.clear(); for (const m of x.colliders) if (m.name.endsWith(':cassable')) cols.set(m.userData.surface, m);
     objets = []; grille = new Map(); for (const B of x.k.cassables) ajoute(B); for (const B of ctx.env?.cassables ?? []) ajoute(B);
-    for (const p of pools.values()) { p.im.removeFromParent(); p.im.dispose(); p.im.geometry.dispose(); } pools.clear(); for (const o of objets) if (o.G.mode === 'eclate') { const m = matiereDe(o); if (m && !pools.has(m) && pools.size < 8) pools.set(m, reserve(m, dure(o) && o.G.mat !== 'wood')); }
+    for (const p of pools.values()) { p.im.removeFromParent(); p.im.dispose(); p.im.geometry.dispose(); } pools.clear(); for (const o of objets) if (o.G.mode === 'eclate') { const m = matiereDe(o); if (m && !pools.has(m) && pools.size < 8) pools.set(m, reserve(m, FORMES[o.G.mat])); }
   }
   function ajoute(B) {
     const o = B.objet ??= { ...B, G: { ...GENRES[B.genre] ?? GENRES.caisse, ...B.o }, id: objets.length, fait: false, vu: 0 }; if (B.instance && !o.lie) o.lie = feuilles(B.instance); o.id = objets.length; o.fait = false; o.vu = 0; objets.push(o); const X = o.boite; o.R = Math.hypot(X.hx, X.hz); X.c = Math.cos(X.yaw); X.s = Math.sin(X.yaw);
@@ -40,7 +57,8 @@ export function createCasse(ctx, mats, group, vivant) {
     for (let a = 0; a < 3; a++) for (let i = 0; i < 8; i++) if (!(i >> a & 1)) { const j = i | 1 << a, u = (a + 1) % 3, w = (a + 2) % 3; F.push([P[i * 3 + u], P[i * 3 + w], P[j * 3 + w], P[j * 3 + u]]); }
     for (const L of F) { c.set(0, 0, 0); for (const p of L) c.add(a.fromArray(p)); c.divideScalar(L.length); n.copy(c).normalize(); d.fromArray(L[0]).sub(c); d.addScaledVector(n, -d.dot(n)).normalize(); e.crossVectors(n, d); const O = L.map(p => [Math.atan2(a.fromArray(p).sub(c).dot(e), a.dot(d)), p]).sort((x, y) => x[0] - y[0]).map(x => x[1]); for (let i = 1; i + 1 < O.length; i++) k.quad(mat, O[0], O[i], O[i + 1], O[i + 1], { col: [1, 1, 1] }); }
   }
-  function reserve(mat, eclat) { const k = new Kit({ era: 'nuit', decay: 0 }); k.exposure = .8; if (eclat) bris(k, mat); else k.box(mat, 0, -.5, 0, 1, 1, 1, { c: .06 }); const g = [...k.buckets.values()][0].geometry(), im = new THREE.InstancedMesh(g, M[mat], GRAVATS); im.setColorAt(0, new THREE.Color(1, 1, 1)); im.name = 'gravats:' + mat; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.matrixAutoUpdate = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.setMatrixAt(0, mi.makeTranslation(0, -900, 0)); im.count = 1; group.add(im); return { im, n: 1 }; }
+  const FORMES = { ...ECLATS, concrete: bris, rock: bris };
+  function reserve(mat, forme) { const k = new Kit({ era: 'nuit', decay: 0 }); k.exposure = .8; if (forme) forme(k, mat); else k.box(mat, 0, -.5, 0, 1, 1, 1, { c: .18 }); const g = [...k.buckets.values()][0].geometry(), im = new THREE.InstancedMesh(g, M[mat], GRAVATS); im.setColorAt(0, new THREE.Color(1, 1, 1)); im.name = 'gravats:' + mat; im.castShadow = im.receiveShadow = true; im.frustumCulled = false; im.matrixAutoUpdate = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.setMatrixAt(0, mi.makeTranslation(0, -900, 0)); im.count = 1; group.add(im); return { im, n: 1 }; }
 
   // ---------- rectangles au sol ----------
   const A = { x: 0, z: 0, ux: 1, uz: 0, vx: 0, vz: 1, hx: 1, hz: 1 }, N = { x: 0, z: 0, d: 0 };
@@ -159,7 +177,7 @@ export function createCasse(ctx, mats, group, vivant) {
     const m = matiereDe(o), pool = pools.get(m) ?? pools.values().next().value; if (!pool) return; const X = o.boite, h = X.y1 - X.y0, vol = 8 * X.hx * X.hz * h / 2, nb = clamp(Math.round(Math.cbrt(vol) * 16), 9, 34), F = GRAVAT[o.G.mat] ?? GRAVAT.concrete, cote = clamp(Math.cbrt(vol / nb) * .95, .06, .36), col = new THREE.Color(.8, .8, .8), x = par.get(m), l = o.lots.find(l => l.mat === m); if (x && l) { const C = x.lot.geometry.attributes.color.array; let s = [0, 0, 0]; for (let i = l.s; i < l.s + l.n; i++) for (let z = 0; z < 3; z++) s[z] += C[i * 4 + z]; col.setRGB(s[0] / l.n / 255, s[1] / l.n / 255, s[2] / l.n / 255); }
     for (let i = 0; i < nb && pool.n < GRAVATS; i++) {
       const u = (Math.random() * 2 - 1) * X.hx, v = (Math.random() * 2 - 1) * X.hz, k = cote * (.35 + 1.25 * Math.random() ** 1.6), id = pool.n++; pool.im.count = pool.n; pool.im.setColorAt(id, col); pool.im.instanceColor.needsUpdate = true; const p = new THREE.Vector3(X.x + u * X.c + v * X.s, X.y0 + h * (.1 + .85 * Math.random()), X.z - u * X.s + v * X.c), vit = Math.hypot(f.v.x, f.v.z), loin = Math.hypot(p.x - f.p.x, p.z - f.p.z), g = Math.exp(-loin * .35);
-      const B = { pool, id, o, G: { ...o.G, masse: 8 }, p, q: Q().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6)), e: new THREE.Vector3(F[0] * k, F[1] * k, F[2] * k).multiplyScalar(.5 * (o.G.mat === 'wood' ? 1.4 : 1)), v: V(), w: V(), dort: false, calme: 0, sol: null, bloque: 0, bruit: T + .1, tour: 0 }; B.R = B.e.length(); B.v.set(f.v.x * g * (.4 + Math.random() * .7) + (Math.random() - .5) * 2.5, (.5 + Math.random() * .16 * vit) * g + .4, f.v.z * g * (.4 + Math.random() * .7) + (Math.random() - .5) * 2.5); B.w.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(10); corps.push(B);
+      const B = { pool, id, o, G: { ...o.G, masse: 8 }, p, q: Q().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6)), e: new THREE.Vector3(F[0] * k * (.55 + .9 * Math.random()), F[1] * k, F[2] * k * (.6 + .7 * Math.random())).multiplyScalar(.5 * (o.G.mat === 'wood' ? 1.4 : 1)), v: V(), w: V(), dort: false, calme: 0, sol: null, bloque: 0, bruit: T + .1, tour: 0 }; B.R = B.e.length(); B.v.set(f.v.x * g * (.4 + Math.random() * .7) + (Math.random() - .5) * 2.5, (.5 + Math.random() * .16 * vit) * g + .4, f.v.z * g * (.4 + Math.random() * .7) + (Math.random() - .5) * 2.5); B.w.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(10); corps.push(B);
     } void fait;
   }
   const coin = V();

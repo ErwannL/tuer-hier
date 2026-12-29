@@ -7,6 +7,7 @@ import { VILLE } from './plan.js';
 import { ARBRES } from './place.js';
 import { futRouge, vif } from '../../level/props/outils.js';
 import { barriere, cone } from '../../level/props/objets.js';
+import { rebut, papiers } from './details.js';
 import { platane, tronc, voiture, PEINTURES, bancPublic, corbeille, abri, boiteLettres, colonne, velo, tram, CAISSE, TRAM, fil } from './mobilier.js';
 import { candelabre, grilleArbre, sansOmbre, matRoutier, signal, enseigne, applique, SODIUM, FONTE, NOIR, GRIS, T0, sol, lerp } from './outils.js';
 
@@ -34,6 +35,13 @@ export function rues(k) {
   // signalisation aux carrefours
   k.zone('signaux'); for (const v of Vt.filter(v => v.ch)) for (const h of Hz.filter(h => h.ch)) { if (v.c < h.a || v.c > h.b || h.c < v.a - 2 || h.c > v.b + 2) continue; const x = v.c + v.l / 2 - 1, z = h.c + h.l / 2 + .9; if (Math.max(Math.abs(x), Math.abs(z)) < 42 || z > 222) continue; signal(k, r.p(['stat', 'trente', 'passagep', 'interdit']), x, z, 0); if (h.id === 'boulevard' || h.id === 'cimes') signal(k, r.p(['dir1', 'dir2', 'dir3']), v.c - v.l / 2 + 1, h.c - h.l / 2 - .8, Math.PI, { w: 1.7, hh: .42, h: 3 }); }
 }
+/** Ce que la ville laisse au pied des murs et le long des caniveaux : sacs et cartons du ramassage, papiers mouillés. Jamais devant une porte. */
+export function salissures(k) {
+  k.zone('salissures'); const r = rng(7321), pente = z => Math.atan2(sol(z - .5) - sol(z + .5), 1), porte = (x, z) => (k.portes ?? []).some(p => Math.hypot(p[0] - x, p[2] - z) < 2.1);
+  for (const v of RUES) { const P = (u, w) => v.axe === 'z' ? [w, u] : [u, w]; if (v.id === 'cimes') continue;
+    for (let u = v.a + 13; u < v.b - 8; u += r.r(15, 26)) { const s = r() < .5 ? 1 : -1, w = v.c + s * (v.l / 2 - .46), [x, z] = P(u, w), n = r.i(2, 5), t = r(); if (t > (v.ch ? .55 : .75) || v.pas || v.id === 'quai' && s > 0 || !libre(v, u, w, 3) || pres(x, z) || porte(x, z)) continue; rebut(k, x, sol(z) + T0, z, v.axe === 'z' ? -s * Math.PI / 2 : s > 0 ? Math.PI : 0, n, v.axe === 'z' ? X => sol(z + s * X) - sol(z) : undefined); papiers(k, ...P(u + 1.6, v.c + s * (v.l / 2 - 1.1)).flatMap((q, i) => i ? [z => sol(z) + T0 + .004, q] : [q]), .6, 3, 1, pente(z)); }
+    if (v.ch) for (let u = v.a + 9; u < v.b - 6; u += r.r(12, 24)) { const s = r() < .5 ? 1 : -1, w = v.c + s * (v.ch / 2 - .42), [x, z] = P(u, w); if (libre(v, u, w, 1)) papiers(k, x, z => sol(z) + .014, z, .32, r.i(1, 4), 2, pente(z)); } }
+}
 /** Ligne de tramway : poteaux, fils de contact, abris, deux motrices en service. */
 const ARRETS = [[340, 0], [150, 19], [150, 27], [-30, 46], [-30, 54], [-336, 78], [-336, 84]], TOUR = 84, doux = v => v * v * (3 - 2 * v);
 export const position = t => { t = (t % TOUR + TOUR) % TOUR; for (let i = 1; i < ARRETS.length; i++) if (t <= ARRETS[i][1]) { const [a, s] = ARRETS[i - 1], [b, e] = ARRETS[i]; return a + (b - a) * doux((t - s) / (e - s)); } return ARRETS[0][0]; };
@@ -54,6 +62,7 @@ export function feuillage(k) {
 export function lumieres(k) {
   const N = 512, S = 640, c = S / N, A = new Float32Array(N * N * 3), G = new Uint8Array(N * N), E = k.emprise ?? []; for (const [x0, z0, x1, z1] of E) for (let j = Math.max(0, Math.ceil((z0 + S / 2) / c)); j < Math.min(N, (z1 + S / 2) / c); j++) for (let i = Math.max(0, Math.ceil((x0 + S / 2) / c)); i < Math.min(N, (x1 + S / 2) / c); i++) G[j * N + i] = 1;
   for (const [x, z, col, p, h] of k.feux ?? []) { if (!p) continue; const u = (x + S / 2) / c - .5, v = (z + S / 2) / c - .5, R = Math.min(26, h * 4.6), n = Math.ceil(R / c); for (let j = Math.max(0, Math.round(v) - n); j <= Math.min(N - 1, Math.round(v) + n); j++) for (let i = Math.max(0, Math.round(u) - n); i <= Math.min(N - 1, Math.round(u) + n); i++) { const dx = (i - u) * c, dz = (j - v) * c, d2 = dx * dx + dz * dz; if (d2 > R * R) continue; const pas = Math.ceil(Math.sqrt(d2) / c); let murs = 0; for (let q = 1; q < pas; q++) if (G[Math.round(v + (j - v) * q / pas) * N + Math.round(u + (i - u) * q / pas)]) murs++; if (murs > 1) continue; const f = 1 - d2 / (R * R), I = 5.6 * p * f * f / Math.pow(1 + d2 / (h * h), 1.5), o = (j * N + i) * 3; A[o] += col[0] * I; A[o + 1] += col[1] * I; A[o + 2] += col[2] * I; } }
-  const D = new Uint8Array(N * N * 4); for (let i = 0; i < N * N; i++) { for (let q = 0; q < 3; q++) D[i * 4 + q] = Math.min(255, Math.sqrt(A[i * 3 + q] / 4) * 255); D[i * 4 + 3] = 255; } const t = new THREE.DataTexture(D, N, N); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; k.lueurs = t;
+  const voies = RUES.filter(v => v.ch).map(v => v.axe === 'z' ? [v.c - v.ch / 2, v.c + v.ch / 2, v.a, v.b] : [v.a, v.b, v.c - v.ch / 2, v.c + v.ch / 2]), bord = (x, z) => { /* distance signée au bord de la chaussée (moins : dessus), .5 au bord, 8 m d'un bout à l'autre : caniveaux, flaques et feuilles mortes (matieres.js) */ const q = Math.max(Math.abs(x), Math.abs(z)); let d = Math.max(26 - q, q - 33); for (const [a, b, e, f] of voies) d = Math.min(d, Math.max(a - x, x - b, e - z, z - f)); return Math.max(0, Math.min(255, (.5 + (q < 26 ? 26 - q : d) / 8) * 255)); };
+  const D = new Uint8Array(N * N * 4); for (let i = 0; i < N * N; i++) { for (let q = 0; q < 3; q++) D[i * 4 + q] = Math.min(255, Math.sqrt(A[i * 3 + q] / 4) * 255); D[i * 4 + 3] = bord((i % N + .5) * c - S / 2, ((i / N | 0) + .5) * c - S / 2); } const t = new THREE.DataTexture(D, N, N); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; k.lueurs = t;
 }
 void NOIR; void SODIUM; void enseigne; void barriere; void cone; void GRIS; void TRAM;

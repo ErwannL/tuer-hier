@@ -27,7 +27,7 @@ export function createWeapons(ctx, player) {
     get reloading() { return api.state === 'reload' ? api.t / api.dur : 0; },
     setLoadout(ids) { api.list = ids.filter(i => WEAPONS[i]).map(make); for (const w of api.list) api.list[w.id] = w; if (ids.includes('grenade')) player.grenades = GRENADE.max; player.weapons = api.list; equipNow(api.list[0]?.id ?? 'lame'); },
     reset() { for (const w of api.list) w.ammo = w.mag; next = back = null; cool = fireBuf = bloom = shots = 0; swingT = -1; punch = punchV = 0; prey = null; api.sinceShot = 9; api.ads = 0; api.zoom = 1; api.scope = 0; api.fired_total = api.hit_total = 0; for (const b of balls) free(b); balls.length = 0; if (api.list[0]) equipNow(api.list[0].id); },
-    get threw() { return threw; }, select, update, startReload, throwGrenade, melee,
+    get threw() { return threw; }, /** Coup de lame donné avec une autre arme en main. */ get quick() { return !!back; }, select, update, startReload, throwGrenade, melee,
   };
   function equipNow(id) { api.id = id; api.spec = WEAPONS[id]; player.weapon = api.current; api.state = 'equip'; api.t = 0; api.dur = api.spec.equip; shots = 0; ev.emit('weapon', { id }); }
   function select(id) { if (!api.list[id] || (id === api.id && api.state !== 'holster') || api.state === 'melee' && back) return; if (api.state === 'throw') return; next = id; last = api.id; set('holster', id === 'lame' ? .1 : .16); }
@@ -35,7 +35,7 @@ export function createWeapons(ctx, player) {
   function cycle(n) { const i = api.list.findIndex(w => w.id === (next ?? api.id)); if (api.list.length > 1) select(api.list[(i + n + api.list.length) % api.list.length].id); }
   function startReload() { const w = api.current, s = api.spec; if (!w || s.melee || w.ammo >= w.mag || api.state !== 'idle') return false; api.reloadEmptyRun = w.ammo === 0; set('reload', api.reloadEmptyRun ? s.reloadEmpty : s.reload); ev.emit('reload', { weapon: api.id, phase: 'start', ms: api.dur * 1000 }); return true; }
   /** Coup de lame, depuis n'importe quelle arme. */
-  function melee() { if (api.state === 'melee' || api.state === 'throw' || cool > 0 && api.spec.melee || !player.alive) return; if (api.state === 'holster') return; if (api.id !== 'lame') { back = api.id; } else back = null; startSwing(back ? .5 : 1 / WEAPONS.lame.rate); }
+  function melee() { if (api.state === 'melee' || api.state === 'throw' || cool > 0 && api.spec.melee || api.sinceSwing < .5 || !player.alive) return; if (api.state === 'holster') return; if (api.id !== 'lame') { back = api.id; } else back = null; startSwing(back ? .4 : 1 / WEAPONS.lame.rate); }
   function startSwing(dur) { set('melee', dur); side = api.sinceSwing < 1.1 ? -side : 1; swing = side > 0 ? 0 : 1; api.swing = swing; api.sinceSwing = 0; swingT = 0; swingDone = false; cut.clear(); prey = findPrey(); }
   api.sinceSwing = 9;
   function throwGrenade() { if (player.grenades <= 0 || (api.state !== 'idle' && api.state !== 'reload')) return false; set('throw', GRENADE.throwTime); threw = false; return true; }
@@ -60,7 +60,7 @@ export function createWeapons(ctx, player) {
     else if (api.state === 'holster' && api.t >= api.dur) { const id = next; next = null; equipNow(id); }
     else if (api.state === 'reload') reloadStep(w);
     else if (api.state === 'throw') { if (!threw && api.t > api.dur * .46) { threw = true; launch(); } if (api.t >= api.dur) set('idle', 1); }
-    else if (api.state === 'melee') { swingT += dt; const near = lunge(); if (!swingDone && (swingT > .085 && near || swingT > .22)) { swingDone = true; slash(); } if (api.t >= api.dur) { set('idle', 1); if (back) { api.state = 'equip'; api.dur = api.spec.equip * .6; back = null; } } }
+    else if (api.state === 'melee') { swingT += dt; const near = lunge(); if (!swingDone && (swingT > .085 && near || swingT > .22)) { swingDone = true; slash(); } if (api.t >= api.dur) { set('idle', 1); if (back) { api.state = 'equip'; api.dur = api.spec.equip * .6 + .1; back = null; } } }
 
     // Tir
     const trig = on && inp.held('fire') && !mantle;

@@ -51,7 +51,7 @@ export function createInput(ctx) {
       let x = (api.held('right') ? 1 : 0) - (api.held('left') ? 1 : 0), y = (api.held('forward') ? 1 : 0) - (api.held('back') ? 1 : 0), l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
       if (api.tactile) { if (tx || ty) { x = tx; y = ty; } if (api.volant) y = (doigts.has('gaz') ? 1 : 0) - (doigts.has('frein') ? 1 : 0); }
       const S = ctx.settings ?? {}, ads = ctx.player?.weaponSystem?.ads ?? 0, fine = 1 + ((S.sensAim ?? 1) - 1) * ads; if (fine !== 1) { api.lookX *= fine; api.lookY *= fine; }
-      const p = pad(), now = performance.now(), fresh = now - lastPoll > 250; lastPoll = now; api.padConnected = !!p; // après un menu, un bouton encore tenu ne compte pas comme une pression
+      const p = pad(), now = performance.now(), fresh = now - lastPoll > 250; lastPoll = now; if (!p && api.padConnected) perdue(!fresh); api.padConnected = !!p; // après un menu, un bouton encore tenu ne compte pas comme une pression
       if (p) {
         if (!fresh) for (const a in padMap) for (const b of padMap[a]) { const on = btn(p, b); if (on && !padPrev[b]) { hit.add('pad:' + a); flip(a); } }
         if (btn(p, 8) && !fresh) { if (backT >= 0 && (backT += dt) > .4) { backT = -1; ctx.game?.retry?.(); } } else backT = btn(p, 8) ? -1 : 0; // Affichage maintenu : recommencer
@@ -74,6 +74,8 @@ export function createInput(ctx) {
   const btn = (p, i) => { const b = p.buttons[i]; return !!b && (b.pressed || b.value > .35); };
   function pad() { cur = null; const L = navigator.getGamepads?.() ?? []; for (const p of L) if (p?.connected && p.mapping === 'standard') { cur = p; break; } return cur; }
   function padHeld(a) { if (!cur) return false; const b = padMap[a]; if (!b) return false; for (const i of b) if (padPrev[i]) return true; return false; }
+  /** Manette débranchée ou à plat : rien ne reste tenu, et la course attend le joueur. */
+  function perdue(enCourse) { padPrev = []; padSprint = false; backT = 0; if (!api.usingPad) return; api.usingPad = false; latch.aim = latch.crouch = false; if (enCourse) ctx.events?.emit('pointerlost', { by: 'pad' }); }
   /** Zone morte radiale, remise à l'échelle. */
   function stick(x = 0, y = 0, dead) { const m = Math.hypot(x, y); if (m < dead) { sx = sy = sm = 0; return; } sm = Math.min(1, (m - dead) / (.96 - dead)); sx = x / m * sm; sy = y / m * sm; }
   const L = []; const on = (t, n, f, o) => { t.addEventListener(n, f, o); L.push([t, n, f, o]); };
@@ -92,6 +94,7 @@ export function createInput(ctx) {
   on(window, 'wheel', e => { if (!live()) return; e.preventDefault(); if (e.deltaY) hit.add(e.deltaY > 0 ? 'WheelDown' : 'WheelUp'); }, { passive: false });
   on(window, 'mousemove', e => { if (api.tactile || !live()) return; const x = e.movementX, y = e.movementY; if (Math.abs(x) > 600 || Math.abs(y) > 600) return; api.lookX += x; api.lookY += y; if (x || y) api.usingPad = false; }); // sauts aberrants de certains navigateurs
   on(window, 'blur', () => { down.clear(); tenues.clear(); hit.clear(); });
+  on(document, 'visibilitychange', () => { if (document.hidden && want) { api.clear(); down.clear(); tenues.clear(); ctx.events?.emit('pointerlost', { by: 'page' }); } }); // onglet caché : certains navigateurs n'envoient pas « blur »
   on(document, 'pointerlockchange', () => {
     api.locked = document.pointerLockElement === el; if (api.locked && !want) { api.locked = wasLocked = false; silent = true; document.exitPointerLock(); return; } /* capture accordée trop tard, un écran est déjà ouvert */ if (!api.locked) { if (!silent && wasLocked) want = false; api.clear(); if (wasLocked && !silent) ctx.events?.emit('pointerlost', { by: 'mouse' }); } else api.clear(); silent = false; wasLocked = api.locked;
   });

@@ -8,7 +8,7 @@ export function createSolids(U, geometry, material, cap, { lie = false } = {}) {
   material.onBeforeCompile = s => {
     s.uniforms.uTime = U.uTime; s.uniforms.uLev = U.uLev;
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-attribute vec4 a0,a1,a2;attribute vec3 a3;uniform float uTime,uLev;varying vec3 vTint;${NOISE}${BALLISTIC}${RESTTIME}
+attribute vec4 a0,a1,a2;attribute vec3 a3;uniform float uTime,uLev;varying vec3 vTint,vLoc;${NOISE}${BALLISTIC}${RESTTIME}
 mat3 gR;vec3 gP;float gS;
 void solve(){float t=uTime-a0.w;vTint=a3;if(t<0.||t>=a1.w||a1.w<=0.){gR=mat3(1.);gP=vec3(0,-999,0);gS=0.;return;}
  if(a1.w>1e3){ // débris du Noyau : tremble, monte, reste suspendu, retombe d'un coup. a1 = hauteur, période, phase
@@ -17,22 +17,25 @@ void solve(){float t=uTime-a0.w;vTint=a3;if(t<0.||t>=a1.w||a1.w<=0.){gR=mat3(1.)
  vec3 v;ballistic(a0.xyz,a1.xyz,9.81,0.,a2.w,.36,t,gP,v);float tr=a2.w<-9e4?1e3:restTime(a0.y-a2.w,a1.y,9.81,.36);
  vec3 h=h13(a2.y);vec3 ax=normalize(h-.5+vec3(.001));float an=a2.z*max(tr-t,0.);if(a2.w<-9e4)an=a2.z*t;
  gR=rotAxis(ax,an)*rotAxis(vec3(0,1,0),h.x*6.283);${lie ? 'gR=gR*rotAxis(vec3(0,0,1),1.5708);' : ''}
- gS=a2.x*smoothstep(0.,.35,a1.w-t);}`)
+ gS=a2.x*smoothstep(0.,1.4,a1.w-t)*(a2.x>.045?smoothstep(.02,.16,t):1.);}`)
       .replace('#include <beginnormal_vertex>', 'solve();vec3 objectNormal=gR*normal;')
-      .replace('#include <begin_vertex>', 'vec3 transformed=gR*(position*gS)+gP;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint;').replace('#include <color_fragment>', 'diffuseColor.rgb*=vTint;');
+      .replace('#include <begin_vertex>', lie ? 'vec3 transformed=gR*(position*gS)+gP;vLoc=vec3(0);' : 'vec3 fo=h13(a2.y+7.);vec3 transformed=gR*(position*gS*(a2.y>600.?vec3(.34,.26,2.6+fo.z*2.4):mix(vec3(.72,.55,.72),vec3(1.35,1.05,1.3),fo)))+gP;vLoc=position*2.3+fo*31.;' /* graine au-delà de 600 : écharde de bois */);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vTint,vLoc;${NOISE}`).replace('#include <color_fragment>', 'diffuseColor.rgb*=vTint*(.62+.76*vn(vLoc.xy+vLoc.z*1.7));');
   };
   material.customProgramCacheKey = () => 'vfx-solide' + lie;
   const mesh = new THREE.Mesh(ring.geometry, material); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.visible = false; mesh.receiveShadow = true;
   return { ring, mesh, /** Caillou soulevé en boucle par le Noyau. */
     leve(x, y, z, haut, periode, phase, size, spin, r, g, b, seed) { const d = ring.data; let o = ring.next(1e9); d[o++] = x; d[o++] = y; d[o++] = z; d[o++] = -1; d[o++] = haut; d[o++] = periode; d[o++] = phase; d[o++] = 1e9; d[o++] = size; d[o++] = seed; d[o++] = spin; d[o++] = y; d[o++] = r; d[o++] = g; d[o] = b; },
-    emit(x, y, z, vx, vy, vz, life, size, spin, floor, r, g, b) {
+    emit(x, y, z, vx, vy, vz, life, size, spin, floor, r, g, b, echarde) {
     const d = ring.data; let o = ring.next(U.uTime.value + life);
-    d[o++] = x; d[o++] = y; d[o++] = z; d[o++] = U.uTime.value; d[o++] = vx; d[o++] = vy; d[o++] = vz; d[o++] = life; d[o++] = size; d[o++] = Math.random() * 500; d[o++] = spin; d[o++] = floor; d[o++] = r; d[o++] = g; d[o] = b;
+    d[o++] = x; d[o++] = y; d[o++] = z; d[o++] = U.uTime.value; d[o++] = vx; d[o++] = vy; d[o++] = vz; d[o++] = life; d[o++] = size; d[o++] = Math.random() * 500 + (echarde ? 620 : 0); d[o++] = spin; d[o++] = floor; d[o++] = r; d[o++] = g; d[o] = b;
   } };
 }
-export function rubbleGeometry() {
-  const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position;
+/** Éclat de béton : une pierre taillée par des cassures planes, jamais une boule. fin : 80 faces au lieu de 20. */
+export function rubbleGeometry(fin = false) {
+  const g = new THREE.IcosahedronGeometry(1, fin ? 1 : 0), p = g.attributes.position, COUPES = [[.9, .3, .2, .52], [-.5, .8, .3, .46], [-.7, -.5, .5, .60], [.2, -.9, -.3, .42], [.4, .3, -.85, .55], [-.3, .1, .95, .62], [.6, -.5, .6, .66]];
+  if (fin) for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); for (const [a, b, c, d] of COUPES) { const l = Math.hypot(a, b, c), e = (x * a + y * b + z * c) / l - d; if (e > 0) { x -= e * a / l; y -= e * b / l; z -= e * c / l; } } p.setXYZ(i, x * 1.75, y * 1.15, z * 1.35); }
+  else
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = .72 + .4 * Math.abs(Math.sin(x * 12.9 + y * 78.2 + z * 37.7) * 43.7 % 1); p.setXYZ(i, x * k * 1.15, y * k * .7, z * k); }
   g.computeVertexNormals(); return g;
 }

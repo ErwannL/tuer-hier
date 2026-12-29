@@ -1,0 +1,6 @@
+#!/bin/bash
+# Une seule place dans la file pour toute la revue : engins au studio, objets au musée, casse dans le vrai jeu
+cd "$(dirname "$0")/../.."; O=${1:-shots/obj/revue}; mkdir -p $O
+timeout 420 node tools/shot.mjs dev/level/musee.js $O "aube@objets.bobine:35:18:1,aube@objets.cone:35:18:1,nuit@objets.cone:35:18:1,aube@objets.drapeau:20:5:4:.8:5.6:0,aube@objets.manche:20:5:3:.8:5:0,aube@objets.bache:35:18:1,aube@objets.barriere:35:18:5:.8:1.2:0,aube@objets.echafaudage:-150:12:1,aube@bureautique.combine:35:30:1,aube@bureautique.stylo:35:30:1,aube@bureautique.tubes:35:15:1,aube@objets.tenue:35:10:3:.35:.9:.1,aube@bateaux.veloFixe:60:15:1,aube@eclats.wood:35:35:1.4,aube@eclats.glass:35:35:1.4,aube@eclats.metal:35:35:1.4,nuit@objets.fut:35:18:1,nuit@objets.armoireOuverte:-140:10:1,aube@objets.cloison:25:10:1,aube@objets.panneau:25:10:2.5:0:1.9:0,aube@objets.cheminCables:55:10:4,aube@fins.defense:35:18:4:0:1.9:0" 960 540
+timeout 420 node tools/shot.mjs dev/vehicules/main.js $O "berline-dedans,berline-trois,4x4-dedans,4x4-trois,camion-dedans,camion-trois,camion-roue.sale,moto-dedans,moto-trois,motoneige-dedans,motoneige-trois,4x4-dos" 960 540
+ERE=soir GENRES=${GENRES:-caisse,vitrine,banc,velo} timeout 420 node tools/essai.mjs dev/jeu/casse-vue.mjs 960 540

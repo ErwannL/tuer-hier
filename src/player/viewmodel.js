@@ -11,30 +11,50 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), D = Math.PI
 /** Ressort amorti, stable quel que soit le pas. */
 class Spring { constructor(k, c) { this.k = k; this.c = c; this.x = 0; this.v = 0; } step(dt, to = 0) { const n = Math.ceil(dt / .008) || 1, h = dt / n; for (let i = 0; i < n; i++) { this.v += ((to - this.x) * this.k - this.v * this.c) * h; this.x += this.v * h; } return this.x; } zero() { this.x = this.v = 0; } }
 
+/**
+ * Raccord entre deux gestes : quand la pose voulue saute (tir qui coupe un rechargement, main qui quitte l'arme), l'écart ne se voit pas d'un coup, il se résorbe
+ * (amorti critique, l'élan du geste quitté est gardé). passe(p, q, dt, coupe, w) corrige p et q sur place ; coupe : un geste vient de changer ; w : vivacité.
+ */
+class Raccord {
+  p = new THREE.Vector3(); q = new THREE.Quaternion(); v = new THREE.Vector3(); u = new THREE.Vector3(); x = new THREE.Vector3(); xv = new THREE.Vector3(); r = new THREE.Vector3(); rv = new THREE.Vector3(); a = new THREE.Vector3(); d = new THREE.Quaternion(); e = new THREE.Quaternion(); neuf = true;
+  zero() { this.neuf = true; this.x.set(0, 0, 0); this.xv.set(0, 0, 0); this.r.set(0, 0, 0); this.rv.set(0, 0, 0); }
+  /** Rotation -> vecteur (axe fois angle). */ log(q, o) { const s = q.w < 0 ? -1 : 1, n = Math.hypot(q.x, q.y, q.z), k = n < 1e-6 ? 2 : 2 * Math.atan2(n, q.w * s) / n; return o.set(q.x, q.y, q.z).multiplyScalar(s * k); }
+  exp(r, o) { const n = r.length(), k = n < 1e-6 ? .5 : Math.sin(n / 2) / n; return o.set(r.x * k, r.y * k, r.z * k, Math.cos(n / 2)); }
+  passe(p, q, dt, coupe, w = 22, part = 1) {
+    if (!this.neuf && dt > 0) {
+      const c = 1 / dt; if (coupe) { this.a.copy(this.p).addScaledVector(this.v, dt).sub(p); this.d.copy(q).invert().premultiply(this.q); const ang = 2 * Math.acos(Math.min(1, Math.abs(this.d.w))); if (this.a.lengthSq() > 3e-5 || ang > .06) { this.x.add(this.a); this.xv.add(this.v); this.log(this.d.premultiply(this.exp(this.r, this.e)), this.r); this.rv.add(this.u); this.v.set(0, 0, 0); this.u.set(0, 0, 0); this.p.copy(p); this.q.copy(q); } }
+      this.v.subVectors(p, this.p).multiplyScalar(c).clampLength(0, 2.5); this.log(this.d.copy(q).multiply(this.e.copy(this.q).invert()), this.u).multiplyScalar(c).clampLength(0, 14);
+      const E = Math.exp(-w * dt); for (let i = 0; i < 2; i++) { const x = i ? this.r : this.x, v = i ? this.rv : this.xv; this.a.copy(v).addScaledVector(x, w); x.addScaledVector(this.a, dt).multiplyScalar(E); v.addScaledVector(this.a, -w * dt).multiplyScalar(E); }
+    }
+    this.neuf = false; this.p.copy(p); this.q.copy(q); if (part > 0) { p.addScaledVector(this.x, part); this.a.copy(this.r).multiplyScalar(part); q.premultiply(this.exp(this.a, this.d)); }
+  }
+}
+
 // kick : recul de l'arme sur l'image du tir [mètres, tangage, roulis] ; cam : à-coup de caméra [tangage, roulis (degrés), recul (m)].
 // hip / sprint : position de la poignée et rotation (degrés : tangage, lacet, roulis). ads : distance œil-viseur.
 const POSE = {
   carabine: { hip: [.140, -.186, -.300, 1.6, 2.4, -3], sprint: [.062, -.158, -.275, -9, 40, 14], ads: .20, kick: [.044, 3.3, 2.4], cam: [.14, .42, .014] },
-  pistolet: { hip: [.092, -.140, -.365, 2, 2.6, -2], sprint: [.10, -.175, -.31, 32, 16, 8], ads: .36, kick: [.034, 10.5, 2.4], cam: [.20, .30, .007] },
+  pistolet: { hip: [.092, -.140, -.365, 2, 2.6, -2], sprint: [.112, -.128, -.40, 19, 22, 8], ads: .36, kick: [.034, 10.5, 2.4], cam: [.20, .30, .007] },
   rail: { hip: [.158, -.200, -.330, 2, 3.4, -4], sprint: [.080, -.182, -.27, -9, 38, 16], ads: .085, kick: [.15, 12, 6], cam: [1.1, 2.2, .06] },
-  lame: { hip: [.200, -.165, -.42, -40, 16, 26], sprint: [.23, -.205, -.37, -58, 12, 26], ads: .3, kick: [0, 0, 0], cam: [0, 0, 0] },
+  lame: { hip: [.200, -.165, -.42, -40, 16, 26], sprint: [.200, -.178, -.40, -56, 14, 26], ads: .3, kick: [0, 0, 0], cam: [0, 0, 0] },
 };
 // Lame : [temps, x, y, z, tangage, lacet, roulis], courbe lissée. 0 : armé haut à droite, coupe vers le bas à gauche ; 1 : retour de gauche à droite, à plat.
 const SWINGS = [
-  [[0, .200, -.165, -.42, -40, 16, 26], [.06, .27, .03, -.33, -8, -34, -30], [.105, .21, .03, -.42, -38, -16, -6], [.145, .06, -.04, -.52, -80, 14, 44], [.19, -.12, -.14, -.48, -92, 52, 76], [.27, -.24, -.24, -.37, -88, 92, 98], [.36, -.20, -.27, -.34, -78, 84, 84], [.55, .200, -.165, -.42, -40, 16, 26]],
+  [[0, .200, -.165, -.42, [-.42, .72, -.55], [-.3, .5, -.8]], [.06, .27, .03, -.33, [.48, .86, .18], [.5, -.2, -.82]], [.105, .21, .03, -.42, [.2, .75, -.62], [.1, -.6, -.78]], [.145, .06, -.04, -.52, [-.76, .17, -.62], [-.5, -.15, -.8]], [.19, -.12, -.14, -.48, [-.96, -.22, -.1], [-.1, .15, -.95]], [.27, -.24, -.24, -.37, [-.75, -.45, .5], [.15, .5, -.8]], [.36, -.20, -.27, -.34, [-.6, -.35, .6], [0, .6, -.7]], [.55, .200, -.165, -.42, [-.42, .72, -.55], [-.3, .5, -.8]]],
   [[0, .200, -.165, -.42, [-.42, .72, -.55], [-.3, .5, -.8]], [.05, -.13, -.15, -.37, [-.97, -.25, .05], [0, .5, -.85]], [.09, -.09, -.12, -.44, [-.85, -.12, -.5], [.4, .45, -.8]], [.13, .03, -.075, -.52, [-.2, .14, -1], [.9, .4, .1]], [.175, .20, -.02, -.47, [.6, .42, -.68], [.65, .3, .7]], [.25, .32, .03, -.36, [.85, .62, .1], [-.1, .3, 1]], [.36, .31, -.10, -.35, [.45, .9, -.12], [-.6, .3, .4]], [.55, .200, -.165, -.42, [-.42, .72, -.55], [-.3, .5, -.8]]],
 ];
-{ // coup 1 : écrit en directions (où pointe la lame, où regarde le fil), converti une fois ; les bouts reprennent la pose de hanche
-  const y = V(0, 0, 0), z = V(0, 0, 0), m = new THREE.Matrix4(), q = new THREE.Quaternion(), h = POSE.lame.hip; for (const [i, K] of SWINGS[1].entries()) { if (i && i < SWINGS[1].length - 1) { y.fromArray(K[4]).normalize(); z.fromArray(K[5]).negate(); z.addScaledVector(y, -z.dot(y)).normalize(); q.setFromRotationMatrix(m.makeBasis(new THREE.Vector3().crossVectors(y, z), y, z)); } else q.setFromEuler(new THREE.Euler(h[3] * D, h[4] * D, h[5] * D, 'YXZ')); K.length = 4; K.push(0, 0, 0, q.clone()); }
-}
 // Lancer (repère caméra, main gauche) : la main monte armée, fouette, lâche à 46 %, accompagne.
-const LANCER = [[0, -.20, -.40, -.26, 10, 0, 30], [.17, -.165, -.13, -.37, 8, 10, 8], [.33, -.20, -.035, -.31, 34, 14, 14], [.46, -.12, -.01, -.48, -26, -4, -10], [.60, -.05, -.17, -.52, -84, -16, -30], [.78, -.10, -.36, -.36, -80, -10, -20], [1, -.24, -.50, -.22, -50, 0, 0]];
+const LANCER = [[0, -.20, -.42, -.26, 10, 0, 30], [.09, -.21, -.40, -.28, 10, 4, 26], [.23, -.165, -.13, -.37, 8, 10, 8], [.33, -.20, -.035, -.31, 34, 14, 14], [.46, -.12, -.01, -.48, -26, -4, -10], [.60, -.05, -.17, -.52, -84, -16, -30], [.78, -.10, -.36, -.36, -80, -10, -20], [1, -.24, -.50, -.22, -50, 0, 0]];
 // Inspection : décalages ajoutés à la pose de hanche. Flanc gauche, dessus, flanc droit, retour.
 const INSPECTE = {
   arme: [[0, 0, 0, 0, 0, 0, 0], [.42, -.085, .075, .0, 6, -48, 14], [1.25, -.090, .082, .0, 9, -54, 20], [1.75, -.02, .05, .02, 20, 6, -46], [2.15, -.01, .075, .0, 12, 48, 40], [2.95, -.015, .080, .0, 9, 56, 46], [3.45, 0, -.012, 0, -2, -2, -3], [3.7, 0, 0, 0, 0, 0, 0]],
-  lame: [[0, 0, 0, 0, 0, 0, 0], [.4, -.10, .07, .0, -36, 62, 42], [1.1, -.11, .08, .0, -40, 70, 36], [1.5, -.11, .05, -.02, -30, 40, -60], [2.2, -.12, .05, -.02, -26, 34, -76], [2.5, .02, .03, 0, 10, 0, -180], [2.8, .02, .0, 0, 0, 0, -350], [3.1, 0, 0, 0, 0, 0, -360]],
+  lame: [[0, 0, 0, 0], [.45, -.11, .02, .0, [-.74, .60, -.32], [-.55, -.5, -.6]], [1.15, -.12, .03, .0, [-.80, .52, -.30], [-.45, -.45, -.7]], [1.65, -.10, .05, -.02, [-.30, .62, -.72], [-.9, -.2, .1]], [2.35, -.11, .055, -.02, [-.22, .56, -.80], [-.95, -.1, .1]], [2.9, 0, 0, 0]], // positions ajoutées à la hanche, orientation absolue
 };
-const PAUME = { under: [-20, -44, -30], ouverte: [-22, -46, -30], cup: [-36, -44, -40], fistL: [-13, -46, -66], pince: [-38, 21, -14] }; // creux de la paume dans hands.js : un changement de pose garde la main en place
+/** Clés écrites en directions (où pointe la lame, où regarde le fil), converties une fois ; les bouts reprennent la pose de hanche. Le bras sort à l'opposé du fil : le fil dit donc aussi où passe le coude. */
+{
+  const y = V(0, 0, 0), z = V(0, 0, 0), m = new THREE.Matrix4(), q = new THREE.Quaternion(), h = POSE.lame.hip; for (const T of [...SWINGS, INSPECTE.lame]) for (const [i, K] of T.entries()) { if (i && i < T.length - 1) { y.fromArray(K[4]).normalize(); z.fromArray(K[5]).negate(); z.addScaledVector(y, -z.dot(y)).normalize(); q.setFromRotationMatrix(m.makeBasis(new THREE.Vector3().crossVectors(y, z), y, z)); } else q.setFromEuler(new THREE.Euler(h[3] * D, h[4] * D, h[5] * D, 'YXZ')); K.length = 4; const n = q.clone(); if (i && T[i - 1][7].dot(n) < 0) n.set(-n.x, -n.y, -n.z, -n.w); K.push(0, 0, 0, n); }
+}
+export const PAUME = { under: [-20, -44, -30], ouverte: [-22, -46, -30], cup: [-36, -44, -40], fistL: [-13, -46, -66], pince: [-38, 21, -14] }; // creux de la paume dans hands.js : un changement de pose garde la main en place
 // Main gauche au rechargement : [instant, repère, pose prise en quittant ce repère]. '' = pose de tenue. Chargeur sorti, puis remis aux instants de weapons.js.
 const GESTES = {
   plein: [[0, 'hold', ''], [.035, 'hold', 'ouverte'], [.15, 'mag', 'ouverte'], [.175, 'mag', 'fistL'], [.71, 'mag', 'fistL'], [.745, 'sous', 'ouverte'], [.785, 'tape', 'ouverte'], [.805, 'tape', 'ouverte'], [.90, 'hold', 'ouverte'], [.925, 'hold', '']],
@@ -75,14 +95,15 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
 
   // Ressorts
   const S = { sx: new Spring(150, 17), sy: new Spring(150, 17), kz: new Spring(560, 27), kp: new Spring(430, 21), kr: new Spring(330, 17), ky: new Spring(380, 20), cp: new Spring(480, 21), cr: new Spring(300, 15), cz: new Spring(420, 24), dip: new Spring(170, 18), lx: new Spring(110, 16), ly: new Spring(120, 17), lz: new Spring(110, 17), gz: new Spring(260, 15) };
-  let sprint = 0, crouch = 0, wall = 0, air = 0, mant = 0, dead = 0, boltT = 9, trig = 0, flashT = 9, occl = 1, occlTo = 1, sunK = 1, sunTo = 1, probe = 0, clockT = 0, lastV = V(0, 0, 0), shown = true, slashHand = false, rail_heat = 0, side = 1, chaud = 0, fumT = 0, grab = 0, insp = -1, souffle = 0, wallG = 0, garde = 0;
+  let sprint = 0, crouch = 0, wall = 0, air = 0, mant = 0, dead = 0, boltT = 9, trig = 0, flashT = 9, occl = 1, occlTo = 1, sunK = 1, sunTo = 1, probe = 0, clockT = 0, lastV = V(0, 0, 0), shown = true, slashHand = false, rail_heat = 0, side = 1, chaud = 0, fumT = 0, grab = 0, insp = -1, souffle = 0, wallG = 0, chuteY = 0, camT = 0, camR = 0, stV = '', poseV = '', montreV = false, swT = 0;
+  const Ra = new Raccord(), Rm = new Raccord(), sortie = { id: '', t: 0, p: V(0, 0, 0), q: new THREE.Quaternion(), hp: V(0, 0, 0), hq: new THREE.Quaternion(), pose: '' }, un = V(1, 1, 1), m5 = new THREE.Matrix4(), bp = V(0, 0, 0), bq = new THREE.Quaternion();
   const tir = { on: false, id: '', dir: V(0, 0, -1), end: V(0, 0, 0) }, camK = new THREE.Quaternion(), camE = new THREE.Euler();
   const pos = V(0, 0, 0), eul = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), t1 = V(0, 0, 0), t2 = V(0, 0, 0), t3 = V(0, 0, 0), up = V(0, 1, 0), m4 = new THREE.Matrix4(), A = new Float32Array(6), A2 = new Float32Array(6), mp = V(0, 0, 0), mq = new THREE.Quaternion(), ga = { p: V(0, 0, 0), q: new THREE.Quaternion() }, gb = { p: V(0, 0, 0), q: new THREE.Quaternion() }, XA = V(1, 0, 0), YA = V(0, 1, 0), ZA = V(0, 0, 1), rayO = V(0, 0, 0), hitO = { point: V(0, 0, 0), normal: V(0, 0, 0), distance: 0 };
   const vm = {
     scene, camera, root, mats, visible: true, /** Au volant, sans arme sortie : rien à dessiner. */ cache: false, ready: null,
     /** Repli sans post-traitement : dessine l'arme par-dessus l'image courante, dans la cible courante. */
     render(renderer = ctx.renderer) { if (!vm.visible || vm.cache) return; const a = renderer.autoClear; renderer.autoClear = false; renderer.clearDepth(); renderer.render(scene, camera); renderer.autoClear = a; },
-    update, fire, reset() { for (const k in S) S[k].zero(); sprint = crouch = wall = air = mant = grab = 0; boltT = flashT = 9; chaud = 0; insp = -1; wallG = 0; tir.on = false; lastV.set(0, 0, 0); },
+    update, fire, reset() { for (const k in S) S[k].zero(); sprint = crouch = wall = air = mant = grab = 0; boltT = flashT = 9; chaud = 0; insp = -1; wallG = chuteY = camT = camR = 0; stV = poseV = ''; Ra.zero(); Rm.zero(); range(); tir.on = false; lastV.set(0, 0, 0); },
     /** Inspecte l'arme en main ; tout tir, visée, course ou rechargement l'interrompt. */
     inspect() { if (weapons.state === 'idle' && weapons.ads < .05) insp = insp >= 0 ? -1 : 0; }, get inspecting() { return insp >= 0; },
     /** Point de la bouche dans le monde, corrigé de l'écart de champ entre les deux caméras. */
@@ -93,12 +114,12 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
     /** Compile d'avance les programmes de toutes les armes (à appeler sous l'écran de chargement, une fois scene.environment en place). */
     async warmup(renderer = ctx.renderer) { await vm.ready; light(1); const all = []; scene.traverse(o => { if (!o.visible) { all.push(o); o.visible = true; } }); try { await renderer.compileAsync(scene, camera); } finally { for (const o of all) o.visible = false; } },
     grenadeMesh() { ball.traverse(o => { o.layers.set(0); }); ball.position.set(0, 0, 0); ball.rotation.set(0, 0, 0); return ball.parent ? ball.clone() : ball; },
-    setQuality(ql) { sun.castShadow = ql !== 'low'; const s = ql === 'ultra' ? 2048 : 1024; if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.set(s, s); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
+    setQuality(ql) { mats.fin(ql); sun.castShadow = ql !== 'low'; const s = ql === 'ultra' ? 2048 : 1024; if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.set(s, s); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
   };
   ctx.events?.on('settings', () => vm.setQuality(ctx.settings?.quality)); vm.setQuality(ctx.settings?.quality);
   /** Finition des armes : origine, sable, givre, braise, minuit, or (skins.js). */
   vm.setSkin = (id, tenue) => mats.finition(habille(id, tenue)); ctx.events?.on('skin', e => vm.setSkin(e.id, e.tenue));
-  vm.ready = Promise.all([mats.ready, createHands(ctx, mats).then(h => { hands = h; for (const k of ['grip', 'fist']) { h[k].visible = false; right.add(h[k]); } for (const k of POSES_G) { h[k].visible = false; left.add(h[k]); } for (const k of ['grip', 'fist', ...POSES_G]) { const ix = h[k].userData.index, seule = o => o !== ix; if (ix) doublure(ix, .005); doublure(h[k], .005, seule); } doublure(h.armR, .009); doublure(h.armL, .009); armR.add(h.armR); armL.add(h.armL); armL.add(lanceur(mats)); curId = ''; })]);
+  vm.ready = Promise.all([mats.ready, createHands(ctx, mats).then(h => { hands = h; for (const k of ['grip', 'fist']) { h[k].visible = false; right.add(h[k]); } for (const k of POSES_G) { h[k].visible = false; h[k].name = k; left.add(h[k]); } for (const k of ['grip', 'fist', ...POSES_G]) { const ix = h[k].userData.index, seule = o => o !== ix; if (ix) doublure(ix, .005); doublure(h[k], .005, seule); } doublure(h.armR, .009); doublure(h.armL, .009); armR.add(h.armR); armL.add(h.armL); armL.add(lanceur(mats)); curId = ''; })]);
   if (typeof window !== 'undefined') window.addEventListener('keydown', e => { if (e.code !== 'KeyI' || e.repeat || !player.input?.locked || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '')) return; for (const v of Object.values(ctx.settings?.keys ?? {})) if ([].concat(v).includes('KeyI')) return; vm.inspect(); }); // touche I, sauf si le joueur l'a donnée à autre chose
   function toWorld(p) { rig.updateMatrix(); return versMonde(p.applyMatrix4(rig.matrix)); }
   function versMonde(p) { const c = ctx.camera, k = Math.tan((c?.fov ?? 60) * D / 2) / Math.tan(camera.fov * D / 2); p.x *= k; p.y *= k; return p.applyQuaternion(c ? c.quaternion : player.quat).add(c ? c.position : player.eye); }
@@ -124,38 +145,41 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
   const tq = new THREE.Quaternion(), te = new THREE.Euler(0, 0, 0, 'YXZ');
   function track(K, t, o = A, doux = false) {
     let i = 0; const n = K.length; while (i < n - 2 && t > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], h = b[0] - a[0], u = clamp((t - a[0]) / h, 0, 1), p = K[i - 1] ?? a, q = K[i + 2] ?? b;
-    if (doux) { const e = u * u * (3 - 2 * u); for (let j = 0; j < 6; j++) o[j] = a[j + 1] + (b[j + 1] - a[j + 1]) * e; return; }
+    if (doux) { const e = u * u * (3 - 2 * u); for (let j = 0; j < 6; j++) o[j] = a[j + 1] + (b[j + 1] - a[j + 1]) * e; if (a[7]) angles(tq.slerpQuaternions(a[7], b[7], e), o); return; }
     const u2 = u * u, u3 = u2 * u, ha = 2 * u3 - 3 * u2 + 1, hb = 3 * u2 - 2 * u3, ma = u3 - 2 * u2 + u, mb = u3 - u2, da = b[0] - p[0] || 1, db = q[0] - a[0] || 1;
     for (let j = 1; j < 7; j++) o[j - 1] = a[j] * ha + b[j] * hb + (i ? (b[j] - p[j]) / da : 0) * h * ma + (i < n - 2 ? (q[j] - a[j]) / db : 0) * h * mb;
-    if (a[7]) { te.setFromQuaternion(tq.slerpQuaternions(a[7], b[7], i ? u : e2(u))); o[3] = te.x / D; o[4] = te.y / D; o[5] = te.z / D; }
+    if (a[7]) { for (const c of 'xyzw') tq[c] = a[7][c] * ha + b[7][c] * hb + (i ? (b[7][c] - p[7][c]) / da : 0) * h * ma + (i < n - 2 ? (q[7][c] - a[7][c]) / db : 0) * h * mb; angles(tq.normalize(), o); }
   }
+  const angles = (q, o) => { te.setFromQuaternion(q); o[3] = te.x / D; o[4] = te.y / D; o[5] = te.z / D; }
   const e2 = u => u * u * (3 - 2 * u);
   const mix = (o, k) => { for (let j = 0; j < 6; j++) A[j] += (o[j] - A[j]) * k; };
 
   function update(dt, rdt) {
     const id = weapons.state === 'melee' ? 'lame' : weapons.id, P = POSE[id], st = weapons.state, k = clamp(weapons.t / weapons.dur, 0, 1), ads = sm(0, 1, weapons.ads); clockT += dt;
-    if (id !== curId) { curId = id; for (const g in guns) guns[g].root.visible = g === id; cur = guns[id]; if (hands) { hands.grip.visible = id !== 'lame'; hands.fist.visible = id === 'lame'; } }
+    if (id !== curId) { range(); if (st === 'melee' && weapons.quick && hands && !Ra.neuf && guns[curId]?.hold) { sortie.id = curId; sortie.t = 0; sortie.p.copy(rig.position); sortie.q.copy(rig.quaternion); sortie.pose = poseV; m4.compose(left.position, left.quaternion, un).premultiply(rig.matrix.clone().invert()).decompose(sortie.hp, sortie.hq, t1); } Ra.zero(); curId = id; for (const g in guns) guns[g].root.visible = g === id; cur = guns[id]; if (hands) { hands.grip.visible = id !== 'lame'; hands.fist.visible = id === 'lame'; } }
     // --- états continus
     const sp = player.state === 'sprint' && st !== 'reload' && st !== 'throw' && weapons.sinceShot > .35 && weapons.ads < .1; sprint = damp(sprint, sp ? 1 : 0, sp ? 8 : weapons.sinceShot < .4 ? 34 : 16, dt); crouch = damp(crouch, player.crouched ? 1 : 0, 10, dt); wall = damp(wall, player.wallSide, 9, dt); air = damp(air, player.body.grounded ? 0 : 1, 9, dt); mant = damp(mant, player.mantleK > 0 ? 1 : 0, player.mantleK > 0 ? 22 : 10, dt); trig = damp(trig, 0, 16, dt); dead = player.alive ? 0 : damp(dead, 1, 5, dt); const free = 1 - ads;
+    const coupe = st !== stV || st === 'melee' && weapons.t < swT; stV = st; swT = weapons.t; chuteY = damp(chuteY, player.body.grounded ? 0 : player.vel.y, 16, dt);
     // --- pose de base
-    if (st === 'melee') track(SWINGS[weapons.swing], weapons.t); else for (let j = 0; j < 6; j++) A[j] = P.hip[j];
-    if (insp >= 0) { insp += dt; const I = id === 'lame' ? INSPECTE.lame : INSPECTE.arme; if (st !== 'idle' || weapons.ads > 0 || weapons.sinceShot < .1 || sp || player.slideK > .2 || insp >= I.at(-1)[0]) insp = -1; else track(I, insp, A2, true); } garde = insp >= 0 ? Math.min(1, garde + dt * 9) : Math.max(0, garde - dt * 7); if (garde > 0) for (let j = 0; j < 6; j++) A[j] += A2[j] * garde; // interrompue : la pose se défait en un septième de seconde
+    if (st === 'melee') { track(SWINGS[weapons.swing], weapons.t); if (weapons.quick) { const e = sm(.29, .40, weapons.t); A[0] += e * .06; A[1] -= e * .44; A[2] += e * .06; } } /* coup donné arme en main : la lame repart sous l'image avant que l'arme revienne */ else for (let j = 0; j < 6; j++) A[j] = P.hip[j];
+    if (insp >= 0) { insp += dt; const I = id === 'lame' ? INSPECTE.lame : INSPECTE.arme; if (st !== 'idle' || weapons.ads > 0 || weapons.sinceShot < .1 || sp || player.slideK > .2 || insp >= I.at(-1)[0]) insp = -1; else { track(I, insp, A2, true); if (id === 'lame') { A[3] = A[4] = A[5] = 0; } for (let j = 0; j < 6; j++) A[j] += A2[j]; } }
     const libre = st === 'melee' ? 0 : 1; mix(P.sprint, sprint * libre); const gl = player.slideK * free * libre, fr = Math.sin(clockT * 47) * Math.sin(clockT * 31) * gl; // glissade : arme ramenée, couchée, qui vibre
     A[0] -= gl * .035; A[1] += gl * .022 + fr * .0016; A[2] += gl * .035; A[3] += gl * 5 + fr * .35; A[4] += gl * 9; A[5] -= gl * 19 + fr * .5;
     const wa = Math.abs(wall) * free * libre; A[5] += wall * -13 * free * libre; A[0] += (wall > 0 ? -.045 : .015) * wa; A[1] += wa * .012; A[4] += (wall > 0 ? 12 : 3) * wa; A[3] += 3 * wa;
-    A[1] -= crouch * .006 * free; A[0] -= crouch * .012 * free * (1 - gl); A[5] -= crouch * 5 * free * (1 - gl); A[3] += air * clamp(-player.vel.y * .5, -4, 7) * free; A[1] += air * clamp(-player.vel.y * .0022, -.02, .024) * free; A[1] -= mant * .22; A[3] -= mant * 34; A[5] += mant * 18;
+    A[1] -= crouch * .006 * free; A[0] -= crouch * .012 * free * (1 - gl); A[5] -= crouch * 5 * free * (1 - gl); A[3] += air * clamp(-chuteY * .5, -4, 7) * free; A[1] += air * clamp(-chuteY * .0022, -.02, .024) * free; A[1] -= mant * .22; A[3] -= mant * 34; A[5] += mant * 18;
     if (ads > 0) { // axe de visée exactement sur l'axe de la caméra
       const o = [0, -cur.sight[0] * .001, -P.ads + cur.sight[1] * .001, 0, 0, 0]; mix(o, ads); A[1] -= Math.sin(ads * Math.PI) * .012; A[5] -= Math.sin(ads * Math.PI) * 4; }
-    if (st === 'equip') { const e = 1 - sm(0, .62, k), b = Math.sin(clamp((k - .42) / .58, 0, 1) * Math.PI); A[0] += e * .06; A[1] -= e * .20 - b * .010; A[2] += e * .04; A[3] -= e * 46 - b * 3.5; A[4] += e * 26; A[5] += e * 44 - b * 5; } // sort de la hanche droite, dépasse un peu, se pose
+    if (st === 'equip') { const plein = weapons.dur === weapons.spec.equip, e = (1 - sm(plein ? 0 : -.12, plein ? .62 : .38, k)) * (plein ? 1 : .96), b = Math.sin(clamp((k - .42) / .58, 0, 1) * Math.PI); A[0] += e * .06; A[1] -= e * .20 - b * .010; A[2] += e * .04; A[3] -= e * 46 - b * 3.5; A[4] += e * 26; A[5] += e * 44 - b * 5; } // sort de la hanche droite, dépasse un peu, se pose
     else if (st === 'holster') { const e = sm(0, 1, k); A[1] -= e * .26; A[3] -= e * 42; A[5] += e * 14; } // et y redescend quand on en change
     A[1] -= dead * .45; A[3] -= dead * 40; A[5] += dead * 50;
     // --- rechargement et lancer
-    const em = weapons.reloadEmptyRun, pis = id === 'pistolet'; let magU = 0, magOut = false, chute = -1, bolt = 0, leve = 0;
+    const em = weapons.reloadEmptyRun, pis = id === 'pistolet'; let magU = 0, magOut = false, chute = -1, bolt = 0, leve = 0, gt = 0, gr = 0; // gt, gr : le regard accompagne le geste (tangage, roulis, degrés)
+    if (st === 'melee') { const t = weapons.t, e = -.35 * sm(0, .06, t) + 1.35 * sm(.07, .17, t) - sm(.2, .42, t); gr = e * (weapons.swing ? -1.3 : 1.3); gt = weapons.swing ? e * .25 : -e * .7; } else if (st === 'throw') { gt = .5 * sm(0, .3, k) - 1.2 * sm(.38, .52, k) + .7 * sm(.55, 1, k); gr = -.5 * sm(.05, .3, k) + 1.1 * sm(.38, .52, k) - .6 * sm(.55, 1, k); } else if (st === 'equip') gr = -.35 * Math.sin(k * Math.PI);
     if (st === 'reload') {
       const inT = em ? .56 : .70, outT = em ? .20 : .26, tilt = sm(0, .15, k) * (1 - sm(em ? .86 : .82, 1, k)), late = em ? sm(.60, .72, k) * (1 - sm(.84, .96, k)) : 0, bas = sm(outT, outT + .12, k) * (1 - sm(inT - .16, inT - .04, k));
       A[0] += tilt * (pis ? -.02 : -.062); A[1] += tilt * (pis ? .108 : .088) - bas * .008; A[2] += tilt * (pis ? -.01 : .01); A[3] += tilt * (pis ? 20 : 15) + bas * 2.5; A[4] += tilt * (pis ? 12 : 9); A[5] += tilt * (pis ? -26 : -30) - bas * 4; // puits de chargeur présenté à la main gauche
       if (late) { if (pis) { A[3] -= late * 14; A[4] += late * 4; A[5] += late * 20; A[1] -= late * .045; } else if (id === 'carabine') { A[4] -= late * 9; A[5] += late * 6; } else { A[3] -= late * 4; A[4] -= late * 6; A[5] += late * 6; } }
-      const jolt = (t, a) => { const u = (k - t) * weapons.dur; return u > 0 ? Math.exp(-u * 17) * Math.sin(u * 46) * a : 0; }; A[1] += jolt(inT, .020) - Math.abs(jolt(outT, .006)); A[3] += jolt(inT, 4) + jolt(em ? .8 : 9, 3.2); A[2] += jolt(em ? .8 : 9, -.012); A[5] += jolt(outT, em ? 9 : 3); if (!em) { A[1] += jolt(.785, .010); A[3] += jolt(.785, 1.8); }
+      const jolt = (t, a) => { const u = (k - t) * weapons.dur; return u > 0 ? Math.exp(-u * 17) * Math.sin(u * 46) * a : 0; }; A[1] += jolt(inT, .020) - Math.abs(jolt(outT, .006)); A[3] += jolt(inT, 4) + jolt(em ? .8 : 9, 3.2); A[2] += jolt(em ? .8 : 9, -.012); A[5] += jolt(outT, em ? 9 : 3); if (!em) { A[1] += jolt(.785, .010); A[3] += jolt(.785, 1.8); } gr = tilt * .45 + jolt(outT, .22); gt = -tilt * .3 + jolt(inT, .75) + jolt(em ? .8 : .785, .4);
       const put = sm(inT - .19, inT - .055, k) * .74 + .26 * clamp((k - inT + .055) / .055, 0, 1) ** 2; // présenté au puits, puis claqué
       if (k > inT) magU = 0; else if (k > inT - .19) magU = 1 - put; else if (em) { chute = (k - outT) * weapons.dur; magU = chute > 0 ? 1 : 0; magOut = chute > .30; } else { magU = sm(outT - .035, outT + .11, k); magOut = k > outT + .11; }
       if (em) bolt = k < .80 ? 1 : 1 - sm(.80, .822, k); if (em && id === 'rail') leve = sm(.67, .76, k) - sm(.80, .83, k);
@@ -172,7 +196,13 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
     pos.set(A[0] + bx + cr * sB * .014 + der * .0016 - S.sx.x * .55 * inr + lx_ * inr, A[1] + by - cr * Math.abs(cB) * .010 + br * .0021 + S.sy.x * -.4 * inr + ly_ * inr, A[2] + S.kz.x + lz_ * inr + cr * Math.sin(B.t * 2 + .6) * .008);
     eul.set((A[3] + S.kp.x + (Math.cos(B.t * 2 + .5) * .7 - pas * .5) * ba + cr * Math.sin(B.t * 2) * 2.2 + br * .38) * D - S.sy.x * .85 * inr + ly_ * .7 * inr, (A[4] + S.ky.x + Math.sin(B.t - .35) * 1.1 * ba + cr * Math.sin(B.t - .3) * 3.4 + der * .5) * D - S.sx.x * 1.05 * inr, (A[5] + S.kr.x + Math.sin(B.t - .5) * 1.7 * ba + cr * cB * 2.6 + der * .8) * D + S.sx.x * .9 * inr - lx_ * 1.6 * inr);
     if (ads > .001 && cur.sight[0]) { q.setFromEuler(eul); t1.set(0, cur.sight[0] * .001, -cur.sight[1] * .001).applyQuaternion(q); t2.set(0, cur.sight[0] * .001, -cur.sight[1] * .001); pos.x += (t2.x - t1.x) * ads; pos.y += (t2.y - t1.y) * ads; } // le recul pivote autour du viseur : le réticule reste centré
-    rig.position.copy(pos); rig.quaternion.setFromEuler(eul); rig.updateMatrix();
+    rig.position.copy(pos); rig.quaternion.setFromEuler(eul);
+    { // raccord sur la pose voulue seule : le recul et l'inertie restent francs
+      if (Ra.neuf && st === 'melee' && weapons.quick) { Ra.x.set(.09, -.34, .10); Ra.r.set(-.5, 0, 0); } // la lame jaillit de la hanche
+      bp.set(A[0], A[1], A[2]); t1.copy(bp); bq.setFromEuler(te.set(A[3] * D, A[4] * D, A[5] * D)); q2.copy(bq); Ra.passe(bp, bq, dt, coupe || insp >= 0 !== inspV, st === 'melee' || weapons.sinceShot < .15 ? 46 : 20, free); inspV = insp >= 0; rig.position.add(bp.sub(t1)); rig.quaternion.premultiply(bq.multiply(q2.invert())); }
+    rig.updateMatrix();
+    if (sortie.id) { // l'arme quittée pour la lame descend à gauche, tenue par la main gauche
+      sortie.t += dt; const u = sortie.t / .15; if (u >= 1) range(); else { const o = guns[sortie.id].root; o.visible = true; t1.copy(sortie.p); t1.x -= u * .16; t1.y -= u * u * .36 + u * .05; t1.z += u * .03; q2.copy(sortie.q).premultiply(bq.setFromEuler(te.set(-.5 * u, .35 * u, .5 * u))); m5.compose(t1, q2, un); m4.copy(rig.matrix).invert().multiply(m5).decompose(o.position, o.quaternion, t2); } }
 
     // --- pièces mobiles
     const g = cur.parts; if (g.culasse) g.culasse.position.z = bolt * (cur.boltTravel ?? 0); if (g.levier) g.levier.position.z = 0; if (g.detente) g.detente.rotation.x = -trig * .22; if (hands) hands.grip.userData.index.rotation.y = -trig * .10;
@@ -181,7 +211,7 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
 
     // --- main gauche : cible en repère arme, puis bras
     if (hands) {
-      const two = !!cur.hold, thr = st === 'throw'; let pose = cur.hold?.pose ?? 'ouverte', poids = 0; gren.visible = thr && !weapons.threw; wallG = damp(wallG, player.wallSide < 0 && st !== 'reload' && !thr && ads < .3 ? 1 : 0, player.wallSide < 0 ? 13 : 9, dt); let show = two || thr || wallG > .05;
+      const two = !!cur.hold, thr = st === 'throw'; let pose = cur.hold?.pose ?? 'ouverte', poids = 0; gren.visible = thr && !weapons.threw && k > .085; wallG = damp(wallG, player.wallSide < 0 && st !== 'reload' && !thr && ads < .3 ? 1 : 0, player.wallSide < 0 ? 13 : 9, dt); let show = two || thr || wallG > .05;
       const G = player.grapple, jet = !!G?.busy && !thr; if (jet && grab < .02) S.gz.x = 0; grab = damp(grab, jet ? 1 : 0, jet ? 30 : 11, dt); if (thr || grab < .004) grab = 0; if (jet && G.age < dt * 1.5) S.gz.v = 3.2; else if (jet && G.state === 'pull' && !accroche) S.gz.v = -2.6; accroche = jet && G.state === 'pull'; S.gz.step(dt);
       if (thr) { track(LANCER, k, A2); left.position.set(A2[0], A2[1], A2[2]); eul.set(A2[3] * D, A2[4] * D, A2[5] * D); left.quaternion.setFromEuler(eul); pose = weapons.threw ? 'ouverte' : 'fistL'; if (weapons.threw) { t3.set(-.013 + .022, 0, .036).applyQuaternion(left.quaternion); left.position.add(t3); } }
       else if (two) {
@@ -198,13 +228,17 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
         t1.set(-.165, -.105, -.07).addScaledVector(t2, .40 - bend * .5); t1.y += bend * .25; if (G.tension > 0) { t1.x += Math.sin(clockT * 47) * .0011 * G.tension; t1.y += Math.sin(clockT * 61) * .0011 * G.tension; }
         q2.setFromUnitVectors(FACE, t2); q2.multiply(camK.setFromAxisAngle(ZA, -.95)); if (two) { left.position.lerp(t1, e); left.quaternion.slerp(q2, e); } else { left.position.copy(t1); left.position.y -= (1 - e) * .32; left.position.z += (1 - e) * .1; left.quaternion.copy(q2); show = true; } if (grab > .3 || !two) pose = 'fistL';
       }
+      if (sortie.id && !(grab > 0)) { show = true; pose = sortie.pose || 'ouverte'; left.position.copy(sortie.hp).applyMatrix4(m5); left.quaternion.setFromRotationMatrix(m5).multiply(sortie.hq); }
+      { // raccord de la main, au creux de la paume : quitter l'arme, la reprendre, changer de prise
+        const c = coupe || pose !== poseV || (insp >= 0) !== inspM; inspM = insp >= 0; if (!show || !montreV) Rm.zero(); poseV = pose; montreV = show; if (show) { t2.fromArray(PAUME[pose]).multiplyScalar(.001); t2.z *= -1; t1.copy(t2).applyQuaternion(left.quaternion).add(left.position); q2.copy(left.quaternion); Rm.passe(t1, q2, dt, c, thr ? 58 : st === 'melee' ? 30 : st === 'idle' ? 24 : 22); left.quaternion.copy(q2); left.position.copy(t1).sub(t2.applyQuaternion(q2)); } }
       for (const n of POSES_G) hands[n].visible = show && n === pose; const lh = hands[pose]; armL.visible = show;
-      left.updateMatrix(); const cb = st === 'reload' && em ? sm(.56, .66, k) * (1 - sm(.88, .97, k)) : 0; arm(armL, lh.userData.wrist, left.matrix, -.30 - cb * .02, -.40 - cb * .30, .10 - cb * .12, lh.userData.back, left.quaternion); const rh = id === 'lame' ? hands.fist : hands.grip; arm(armR, rh.userData.wrist, rig.matrix, .30, -.38, .16, rh.userData.back, rig.quaternion); if (show && hands.armL.userData.screen) bracelet(hands.armL.userData.screen);
+      left.updateMatrix(); const cb = st === 'reload' && em ? sm(.56, .66, k) * (1 - sm(.88, .97, k)) : 0; arm(armL, lh.userData.wrist, left.matrix, -.30 - cb * .02, -.40 - cb * .30, .10 - cb * .12, lh.userData.back, left.quaternion, lh.userData.axis); const rh = id === 'lame' ? hands.fist : hands.grip; arm(armR, rh.userData.wrist, rig.matrix, .30, -.38, .16, rh.userData.back, rig.quaternion, rh.userData.axis); if (show && hands.armL.userData.screen) bracelet(hands.armL.userData.screen);
     }
 
     // --- lunette, caméra, lumière
-    const sc = weapons.scope; scope.visible = sc > .02; scopeMat.uniforms.uA.value = sm(.25, .9, sc); scopeMat.uniforms.uMask.value = ctx.post ? 0 : 1; if (scope.visible) { scopeMat.uniforms.uAsp.value = camera.aspect; scopeMat.uniforms.uC.value.x = weapons.current?.ammo ?? 0; } rig.visible = left.visible = armL.visible = armR.visible = sc < .45; if (sc < .45 && hands) armL.visible = !!cur.hold || st === 'throw' || wallG > .05 || grab > 0;
-    const cam = ctx.camera; if (cam && S.cz.x * S.cz.x + S.cp.x * S.cp.x + S.cr.x * S.cr.x > 1e-8) { camE.set(S.cp.x * D, 0, S.cr.x * D); cam.quaternion.multiply(camK.setFromEuler(camE)); t1.set(0, 0, S.cz.x).applyQuaternion(cam.quaternion); cam.position.add(t1); cam.updateMatrixWorld(); }
+    const sc = weapons.scope; scope.visible = sc > .02; scopeMat.uniforms.uA.value = sm(.25, .9, sc); scopeMat.uniforms.uMask.value = ctx.post ? 0 : 1; if (scope.visible) { scopeMat.uniforms.uAsp.value = camera.aspect; scopeMat.uniforms.uC.value.x = weapons.current?.ammo ?? 0; } rig.visible = left.visible = armL.visible = armR.visible = sc < .45; if (sc < .45 && hands) armL.visible = !!cur.hold || !!sortie.id || st === 'throw' || wallG > .05 || grab > 0;
+    { const sh = Math.min(1, ctx.settings?.shake ?? 1) * free * (player.vehicle || !player.alive ? 0 : 1); camT = damp(camT, gt * sh, 34, dt); camR = damp(camR, gr * sh, 34, dt); }
+    const cam = ctx.camera; if (cam && camT * camT + camR * camR + S.cz.x * S.cz.x + S.cp.x * S.cp.x + S.cr.x * S.cr.x > 1e-8) { camE.set((S.cp.x + camT) * D, 0, (S.cr.x + camR) * D); cam.quaternion.multiply(camK.setFromEuler(camE)); t1.set(0, 0, S.cz.x).applyQuaternion(cam.quaternion); cam.position.add(t1); cam.updateMatrixWorld(); }
     if (cam) { root.quaternion.copy(cam.quaternion); camera.quaternion.copy(cam.quaternion); if (cam.aspect && Math.abs(camera.aspect - cam.aspect) > .001) { camera.aspect = cam.aspect; } const f = 50 - ads * (id === 'rail' ? 14 : 8); if (camera.fov !== f || camera.aspect !== cam.aspect) { camera.fov = f; camera.aspect = cam.aspect; camera.updateProjectionMatrix(); } }
     light(rdt); if (tir.on) coup(); const fl = id === 'pistolet' ? .55 : id === 'rail' ? 7 : 3.2, fd = id === 'rail' ? .11 : .045; flash.intensity = flashT < fd && id !== 'lame' ? fl * (1 - flashT / fd) * (ctx.settings?.flashes === false ? .4 : 1) : 0; if (flash.intensity) { flash.position.set(0, cur.muzzle[1] * .001 + .03, -cur.muzzle[2] * .001 - .03).applyMatrix4(rig.matrix); flash.color.setHex(id === 'rail' ? 0xcfe4ff : id === 'pistolet' ? 0xffd9b0 : 0xffa860); }
     flashT += dt; if (chaud > 0) { // le canon fume une seconde après la rafale
@@ -225,15 +259,17 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
     else { const h = nom === 'haut', z = cur.parts.culasse.position.z; o.p.set(h ? -.055 : -.002, h ? .040 : .034, .022 + (h ? .055 : z)); o.q.setFromAxisAngle(ZA, h ? .9 : .62); ref = 'pince'; }
     if (ref !== pose) { const a = PAUME[ref], b = PAUME[pose]; t2.set(a[0] - b[0], a[1] - b[1], b[2] - a[2]).multiplyScalar(.001).applyQuaternion(o.q); o.p.add(t2); }
   }
-  /** Ruban derrière la lame : seize instants des 95 dernières millisecondes, relus sur la courbe du coup. */
+  /** Ruban derrière la lame : vingt-quatre instants des 95 dernières millisecondes, relus sur la courbe du coup. */
   function ruban() {
-    const P = sillage.geometry.attributes.position, C = sillage.geometry.attributes.color, n = P.count / 2, K = SWINGS[weapons.swing], fin = 1 - sm(.20, .30, weapons.t);
-    for (let i = 0; i < n; i++) { const f = i / (n - 1), t = Math.max(.05, weapons.t - f * .095); track(K, t, A2); eul.set(A2[3] * D, A2[4] * D, A2[5] * D); q.setFromEuler(eul); const a = (1 - f) ** 1.6 * fin * sm(.05, .09, weapons.t); for (let e = 0; e < 2; e++) { t1.set(0, e ? .442 : .33 + f * .08, e ? -.004 : -.02).applyQuaternion(q); P.setXYZ(i * 2 + e, t1.x + A2[0], t1.y + A2[1], t1.z + A2[2]); const l = e ? a * .30 : 0; C.setXYZ(i * 2 + e, l * .78, l * .92, l); } }
+    const P = sillage.geometry.attributes.position, C = sillage.geometry.attributes.color, n = P.count / 4, K = SWINGS[weapons.swing], fin = 1 - sm(.20, .30, weapons.t);
+    for (let i = 0; i < n; i++) { const f = i / (n - 1), t = Math.max(.05, weapons.t - f * .095); track(K, t, A2); eul.set(A2[3] * D, A2[4] * D, A2[5] * D); q.setFromEuler(eul); const a = (1 - f) ** 1.6 * fin * sm(.05, .09, weapons.t); for (let e = 0; e < 4; e++) { const h = f * .4; t1.set(0, e === 0 ? .443 : e === 1 ? .438 - h * .006 : e === 2 ? .420 + h * .01 : .35 + h * .15, e < 2 ? -.004 : e === 2 ? -.008 : -.018).applyQuaternion(q); P.setXYZ(i * 4 + e, t1.x + A2[0], t1.y + A2[1], t1.z + A2[2]); const l = e === 1 ? a * .34 : e === 2 ? a * .055 : 0; C.setXYZ(i * 4 + e, l * .78, l * .92, l); } }
     P.needsUpdate = C.needsUpdate = true;
   }
-  const FACE = V(0, 0, -1); let accroche = false;
+  const FACE = V(0, 0, -1); let accroche = false, inspM = false;
+  /** Un poignet plie de 45 degrés sans peine, à peine plus au-delà : le coude suit la main (t2 : direction voulue du coude, corrigée sur place). */
+  const PLI = 45 * D; function plie(axe, hq) { t3.copy(axe).applyQuaternion(hq).negate(); const a = t3.angleTo(t2); if (a > PLI && a < 3.1) { const b = PLI + (a - PLI) * .3, s = Math.sin(a); t2.multiplyScalar(Math.sin(b) / s).addScaledVector(t3, Math.sin(a - b) / s).normalize(); } }
   /** Oriente l'avant-bras du poignet vers le coude (repère caméra), dos de la main vers le haut du bras. */
-  function arm(g, wrist, mat, ex, ey, ez, back, hq) { t1.copy(wrist).applyMatrix4(mat); g.position.copy(t1); t2.set(ex, ey, ez).sub(t1).normalize(); t3.copy(back).applyQuaternion(hq); up.copy(t3).addScaledVector(t2, -t3.dot(t2)).normalize(); t3.crossVectors(up, t2); m4.makeBasis(t3, up, t2); g.quaternion.setFromRotationMatrix(m4); }
+  function arm(g, wrist, mat, ex, ey, ez, back, hq, axe) { t1.copy(wrist).applyMatrix4(mat); g.position.copy(t1); t2.set(ex, ey, ez).sub(t1).normalize(); plie(axe, hq); t3.copy(back).applyQuaternion(hq); up.copy(t3).addScaledVector(t2, -t3.dot(t2)).normalize(); t3.crossVectors(up, t2); m4.makeBasis(t3, up, t2); g.quaternion.setFromRotationMatrix(m4); }
 
   function light(rdt) {
     reflets(rdt); const E = ctx.scene, w = ctx.env?.sun, ph = ctx.physics; if (E?.environment) { scene.environment = E.environment; scene.environmentRotation.copy(E.environmentRotation); }
@@ -247,12 +283,14 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
     const L = ctx.level?.lights; let a = null, b = null, ka = 0, kb = 0; if (L) for (let i = 0; i < L.length; i++) { const l = L[i]; if (!(l.intensity > .05)) continue; const d = l.position.distanceTo(player.eye), R = l.distance || 60; if (d > R) continue; const k = l.intensity / Math.max(1.2, d) ** l.decay * (1 - (d / R) ** 4) ** 2; if (k > ka) { b = a; kb = ka; a = l; ka = k; } else if (k > kb) { b = l; kb = k; } }
     for (let i = 0; i < 2; i++) { const l = i ? b : a, x = lampes[i], k = 1 - Math.exp(-9 * rdt); x.intensity += (Math.min(6, i ? kb : ka) - x.intensity) * k; if (!l) continue; x.color.lerp(l.color, k); x.userData.d.lerp(t1.copy(l.position).sub(player.eye).normalize(), k); x.target.position.set(0, 0, -.35).applyQuaternion(root.quaternion); x.position.copy(x.target.position).addScaledVector(x.userData.d, 2); x.target.updateMatrixWorld(); }
   }
-  let brT = 0, brTxt = '';
+  let brT = 0, brTxt = '', inspV = false;
+  /** Range l'arme en train de sortir de l'image. */
+  function range() { if (!sortie.id) return; const o = guns[sortie.id].root; o.position.set(0, 0, 0); o.quaternion.identity(); o.visible = sortie.id === curId; sortie.id = ''; }
   function bracelet(sr) { if (clockT < brT) return; brT = clockT + .09; const t = Math.max(0, ctx.clock?.t ?? 0), txt = `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`, fo = Math.round(player.focus * 20); if (txt + fo === brTxt) return; brTxt = txt + fo; const g = sr.canvas.getContext('2d'); g.fillStyle = '#04090b'; g.fillRect(0, 0, 256, 128); g.fillStyle = '#9fd8e6'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 74px "Arial Narrow", Arial, sans-serif'; g.fillText(txt, 128, 56); g.fillStyle = '#23424a'; g.fillRect(20, 104, 216, 8); g.fillStyle = '#9fd8e6'; g.fillRect(20, 104, 216 * fo / 20, 8); sr.tex.needsUpdate = true; }
   return vm;
 }
 /** Bande de triangles additive à couleurs par sommet : aucun programme à part, un appel, seulement pendant un coup. */
-function trainee(n = 16) {
-  const g = new THREE.BufferGeometry(), I = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage)); for (let i = 0; i < n - 1; i++) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(I);
+function trainee(n = 24) {
+  const g = new THREE.BufferGeometry(), I = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 12), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 12), 3).setUsage(THREE.DynamicDrawUsage)); for (let i = 0; i < n - 1; i++) for (let e = 0; e < 3; e++) { const a = i * 4 + e; I.push(a, a + 1, a + 4, a + 1, a + 5, a + 4); } /* quatre rangs : un filet net au fil de la lame, un voile derrière */ g.setIndex(I);
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); m.frustumCulled = false; m.visible = false; m.renderOrder = 4; return m;
 }

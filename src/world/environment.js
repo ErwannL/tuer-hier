@@ -95,7 +95,7 @@ export async function createEnvironment(ctx) {
   const versTout = cam => { tout.cam = cam; tout.x = cam.position.x; tout.y = cam.position.y; tout.z = cam.position.z; P.update(cam.position, 0); P.couperTout(tout); aTrier = true; };
 
   function quality() {
-    const q = settings.quality; R = REGL[q] || REGL.high; U.uHaut.value = q === 'high' || q === 'ultra' ? 1 : 0; const [size, dist, demi] = R.ombre;
+    const q = settings.quality; R = REGL[q] || REGL.high; U.uHaut.value = q === 'high' || q === 'ultra' ? 1 : 0; sky.qualite(q); const [size, dist, demi] = R.ombre;
     sun.castShadow = true; sh.camera.far = dist; if (sh.mapSize.x !== size) { sh.mapSize.set(size, size); sh.map?.dispose(); sh.map = null; }
     sh.bias = -0.00025; sh.normalBias = 0.05; sh.radius = 1.6; sh.autoUpdate = !demi; sh.needsUpdate = true;
     P?.qualite(q, R); aTrier = true;

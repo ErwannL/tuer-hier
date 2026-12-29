@@ -87,7 +87,7 @@ export function createHud(ctx, root) {
       }
       cls(course, 'vide', !G.length);
       if (best) { const L = Math.max(0, best.time - t); set(gapN, dec(L, L < 10 ? 1 : 0) + ' s'); set(gapL, `avant ${best.label ?? 'ta trace'}`); cls(gap, 'pres', L < 8); }
-      else { set(gapN, ''); cls(gap, 'pres', false); set(gapL, S.timeToBeat != null && !G.length ? `à battre : ${time(S.timeToBeat)}` : G.length ? 'plus aucune trace devant toi' : ''); }
+      else { set(gapN, ''); cls(gap, 'pres', false); const s = S.seuils?.find(x => t < x[1]); /* personne devant : c'est le rang qui file */ set(gapL, S.timeToBeat != null && !G.length ? `à battre : ${time(S.timeToBeat)}` : s && !multi ? `rang ${s[0]} jusqu’à ${dec(s[1], 1)} s` : G.length ? 'plus aucune trace devant toi' : ''); }
       // corps
       if (P) {
         const q = Math.max(0, P.health ?? 100); set(hpN, String(Math.ceil(q))); sv(hp, '--v', q / 100); cls(hp, 'bas', q < 35); if (q < 35 && lastHp >= 35 && q > 0) hud.react('playerLow'); lastHp = q;

@@ -12,7 +12,7 @@ class Pieces extends THREE.Skeleton {
 }
 /** Saleté par sol courant : teinte, quantité. */
 const BOUE = { desert: [.44, .31, .19, .62], ville: [.10, .092, .082, .34], institut: [.17, .135, .098, .46], neige: [.42, .43, .44, .36] };
-const LOIN = { low: [7, 26, 130], medium: [11, 38, 180], high: [17, 60, 260], ultra: [28, 95, 420] };
+const LOIN = { low: [4, 26, 130], medium: [8, 38, 180], high: [17, 60, 260], ultra: [28, 95, 420] };
 
 export function createModeles(ctx) {
   const geo = {}, recu = {}, tous = new Set(), halo = halos(ctx); let phare = null, vernis = null;

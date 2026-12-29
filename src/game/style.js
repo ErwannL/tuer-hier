@@ -3,22 +3,26 @@ import { F } from './recorder.js';
 
 /** Étiquettes et points. L'ordre est celui de l'affichage : le plus parlant d'abord. */
 export const ACTES = {
-  cible: ['Cible Zéro', 300], triple: ['Triple', 250], double: ['Double', 150], lame: ['À la lame', 150], tete: ['Tête', 100], mur: ['Sur le mur', 180], air: ['En l’air', 120], glisse: ['En glissade', 120], dash: ['Dans l’élan', 80], loin: ['De loin', 100], trace: ['Trace abattue', 100], paradoxe: ['Paradoxe', 120], elim: ['Abattu', 50], frole: ['Frôlé', 40],
+  cible: ['Cible Zéro', 300], exploit: ['Exploit', 100], triple: ['Triple', 250], double: ['Double', 150], lame: ['À la lame', 150], tete: ['Tête', 100], mur: ['Sur le mur', 180], air: ['En l’air', 120], glisse: ['En glissade', 120], dash: ['Dans l’élan', 80], loin: ['De loin', 100], trace: ['Trace abattue', 100], paradoxe: ['Paradoxe', 120], elim: ['Abattu', 50], frole: ['Frôlé', 40],
 };
+/** Exploits nommés : deux gestes dans la même mort. Le premier qui convient donne son nom à la ligne, à la place des deux étiquettes. */
+export const EXPLOITS = [
+  [['mur', 'lame'], 'Araignée'], [['air', 'lame'], 'Faucon'], [['glisse', 'lame'], 'Faux'], [['dash', 'lame'], 'Éclair'], [['mur', 'tete'], 'Funambule'], [['glisse', 'tete'], 'Rasoir'], [['air', 'tete'], 'Plongeon'], [['air', 'loin'], 'Oiseau de nuit'], [['tete', 'loin'], 'Fil du temps'], [['dash', 'tete'], 'Coup de vent'],
+];
 /** Une série tient WINDOW secondes ; un geste (saut, élan, glissade, mur) la prolonge un peu. */
 export const WINDOW = 5, KEEP = 2.2, DOUBLE = 1.7, LONG = 40, MAX_MULT = 4;
 export const mult = n => Math.min(MAX_MULT, 1 + Math.max(0, n - 1) * .25);
 
 export class Style {
   constructor() { this.reset(); }
-  reset() { this.n = 0; this.chain = 0; this.until = -1; this.total = 0; this.bestN = 0; this.kills = 0; this.lastKill = -9; this.burst = 0; this.tags = {}; }
+  reset() { this.n = 0; this.chain = 0; this.until = -1; this.total = 0; this.bestN = 0; this.kills = 0; this.lastKill = -9; this.burst = 0; this.tags = {}; this.noms = []; }
   /** Une action à l'instant t, avec toutes ses étiquettes. Rend l'évènement combo. */
   act(kinds, t, dist = 0) {
-    if (this.n && t > this.until) this.close();
+    if (this.n && t > this.until) this.close(); const ex = EXPLOITS.find(e => e[0].every(k => kinds.includes(k))); if (ex) { kinds = [...kinds, 'exploit']; if (!this.noms.includes(ex[1])) this.noms.push(ex[1]); }
     kinds = Object.keys(ACTES).filter(k => kinds.includes(k)); let pts = 0; for (const k of kinds) { pts += ACTES[k][1]; this.tags[k] = (this.tags[k] ?? 0) + 1; }
     this.n++; this.bestN = Math.max(this.bestN, this.n); this.until = t + WINDOW; pts = Math.round(pts * mult(this.n) / 10) * 10; this.chain += pts;
-    const shown = kinds.length > 1 ? kinds.filter(k => k !== 'elim') : kinds, label = shown.slice(0, 2).map(k => k === 'loin' ? `${Math.round(dist)} m` : ACTES[k][0]).join(', ');
-    return { n: this.n, points: pts, total: this.chain, label, kind: kinds[0], mult: mult(this.n) };
+    const shown = ex ? kinds.filter(k => k === 'cible' || k === 'exploit' || k === 'double' || k === 'triple').sort((a, b) => (b === 'exploit') - (a === 'exploit')) : kinds.length > 1 ? kinds.filter(k => k !== 'elim') : kinds, label = shown.slice(0, 2).map(k => k === 'exploit' ? ex[1] : k === 'loin' ? `${Math.round(dist)} m` : ACTES[k][0]).join(', ');
+    return { n: this.n, points: pts, total: this.chain, label, exploit: ex?.[1] ?? null, kind: kinds[0], mult: mult(this.n) };
   }
   /** Mort donnée par le joueur : ajoute double et triple. */
   kill(kinds, t, dist) { this.burst = t - this.lastKill <= DOUBLE ? this.burst + 1 : 1; this.lastKill = t; this.kills++; return this.act([...kinds, ...(this.burst > 2 ? ['triple'] : this.burst > 1 ? ['double'] : []), ...(dist >= LONG ? ['loin'] : [])], t, dist); }

@@ -5,21 +5,21 @@ import { CHAPTERS, finaleDe, acteDe, derniere, loreById, pickEnding } from '../s
 import { Recorder } from './recorder.js'; import { createParadoxe } from './paradoxe.js';
 import { loadSave, storeSave, emptySave, saveSettings, mergeLoop } from './save.js';
 import { FANTOME } from '../world/couleurs.js'; import { createMulti } from './multi.js'; import { doux, surVol, traceVol } from './vol.js';
-import { bindStyle } from './style.js'; import { Splits, ringTimes } from './splits.js'; import { dailyOf, dayKey, storeDaily, streakNow, todayBest } from './daily.js';
+import { bindStyle } from './style.js'; import { Splits, bilanTroncons, ideal, mieux, ringTimes, troncons } from './splits.js'; import { dailyOf, dayKey, storeDaily, todayBest } from './daily.js';
 import { createGameSecrets } from './secrets.js';
 import { createScenes } from './scenes/index.js'; import { createCinema } from '../cinema/index.js';
 import { createMissions, missionOf, departs, decale } from './missions/index.js';
-import { levelOf, nextGoal, rankFor, settle, skinOf, tenueOf } from './medals.js';
+import { RANKS, levelOf, nextGoal, rankFor, settle, sillageOf, skinOf, tenueOf } from './medals.js'; import { avance, change, complete, lu, remplis } from './contrats.js'; import { SCEAUX, gagnes } from './maitrise.js'; import { createSillage } from './sillage.js';
 
 const LIMIT = 300, ICE = FANTOME, MAX_GHOSTS = 8, FILM = .28, FILM_MS = 1650; // le joueur voit d'abord son coup porter, puis la caméra part
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 export function createGame(ctx) {
   const { events: ev, clock, player, actors, ui, vfx, post } = ctx, hud = ui.hud, tmp = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
-  let run = 0, rec = null, cam = null, timers = [], radio = [], loaded = null, endless = null, choice = null, shotsAt = 0, hitsAt = 0, headshot = false, pausedPhase = null, starting = false;
+  let run = 0, rec = null, cam = null, timers = [], radio = [], loaded = null, endless = null, choice = null, shotsAt = 0, hitsAt = 0, headshot = false, pausedPhase = null, starting = false, suivante = false;
   const S = { mode: null, phase: 'menu', chapter: 0, loop: 0, loops: 4, spawn: 'quai', era: 'nuit', timeToBeat: null, ghosts: [], ghostKills: 0, stability: 1, players: [], round: 0, rounds: 0 };
   const game = { state: S, save: loadSave() };
-  const mission = game.mission = createMissions(ctx); const style = game.style = bindStyle(ctx, () => S.phase === 'run'), splits = new Splits(); let film = null, own = null;
+  const mission = game.mission = createMissions(ctx); const style = game.style = bindStyle(ctx, () => S.phase === 'run'), splits = new Splits(); let film = null, own = null, bouts = null, presse = null; const sillage = createSillage(ctx); complete(game.save.agent.contrats, levelOf(game.save.agent.xp).n);
   const later = (ms, f) => timers.push({ t: clock.real + ms / 1000, f });
   function phase(p) { const prev = S.phase; if (prev === p) return; S.phase = p; ev.emit('phase', { phase: p, prev }); }
   const film2 = game.cinema = createCinema(ctx, game), scenes = game.scenes = createScenes(ctx, game); // cinématiques et indices (src/game/scenes)
@@ -37,7 +37,7 @@ export function createGame(ctx) {
   /** Remet la scène à zéro : cible, gardes, fantômes. */
   game.stage = ({ era, spawn, ghosts = [], guards = .3, finale = false }) => {
     const M = S.mode === 'career' ? missionOf(S.chapter, S.loop) : null; const D = S.mode === 'career' ? departs(M, ghosts, S.chapter) : []; mission.avance = D.length ? Math.min(...D) : 0; mission.departs = Object.fromEntries(ghosts.map((g, i) => [g.key, D[i] ?? 0])); if (D.some(x => x > 0)) ghosts = ghosts.map((g, i) => ({ ...g, rec: decale(g.rec, D[i]) })); mission.fin();
-    timers = []; radio = []; choice = null; cutFilm(); film2.ferme(); style.reset(); S.gap = null; own = null; clock.clearEffects(); clock.t = 0; clock.running = false; vfx.clear(); post.clear?.(); hud.objective(null); hud.subtitle(null, ''); Object.assign(post.state, { rewind: 0, danger: 0, glitch: 0 });
+    timers = []; radio = []; choice = null; presse = null; cutFilm(); film2.ferme(); style.reset(); annonces.clear(); S.gap = null; own = null; bouts = null; S.seuils = null; S.troncons = 0; clock.clearEffects(); clock.t = 0; clock.running = false; vfx.clear(); post.clear?.(); hud.objective(null); hud.subtitle(null, ''); Object.assign(post.state, { rewind: 0, danger: 0, glitch: 0 });
     ctx.vehicles?.reset(); actors.reset(); actors.ghostsKill = !finale && S.mode !== 'multi'; actors.spawnTarget(era); actors.setFinale(finale); if (finale && era === 'tempete') { film2.prepare(); actors.target.cache = film2.remplace(); }
     let posts = ctx.level.guardPosts(era, guards, spawn); if (finale) { const f = siteDe(era) === SITES.institut ? [0, 0, 0] : TARGET_ROUTES[era][0].p; posts = posts.filter(p => Math.hypot(p.route[0][0] - f[0], p.route[0][2] - f[2]) > CORE.terraceR + 8); }
     posts = mission.postes(M, posts); const gardes = actors.spawnGuards(posts, guards).map((actor, i) => ({ actor, poste: posts[i] }));
@@ -45,7 +45,7 @@ export function createGame(ctx) {
     S.ghostKills = 0; S.stability = 1; px.debut(gardes, () => rec); beat(); S.spawn = spawn; S.era = era; headshot = false; 
     const s = SPAWNS[spawn]; splits.start(s.pos[0], s.pos[2]); player.spawn({ pos: s.pos, yaw: s.yaw }); shotsAt = player.weaponSystem?.fired_total ?? 0; hitsAt = player.weaponSystem?.hit_total ?? 0; player.enabled = false; player.lookEnabled = false; player.focusEnabled = S.mode !== 'multi'; mission.debut(M ?? libre(), gardes);
     for (const l of ctx.level.lore) if (S.mode !== 'career' || game.save.seen.includes(l.id) || loreById(l.id)?.chapter !== S.chapter + 1) { l.off = true; ev.emit('loreHide', { id: l.id }); } else { l.off = false; ev.emit('loreShow', { id: l.id }); }
-    secrets.poser();
+    secrets.poser(); if (!finale && S.mode !== 'multi') S.seuils = RANKS.map(([r, m]) => [r, m * par()]); // temps à ne pas dépasser pour chaque rang
   };
   /** Hors carrière, les étapes à l'écran aussi : la consigne du jour reste sous les yeux. */
   function libre() { if (S.mode === 'multi') return null; const J = S.mode === 'daily' && S.daily; return { type: 'libre', but: '', fiche: J ? { L: [J.consigne.text, 'Tue la cible'], suite: false, i: () => 0 } : null }; }
@@ -90,12 +90,13 @@ export function createGame(ctx) {
   }
 
   // ---------- départ d'une course (solo) ----------
-  function go(seconds = 1.9) {
-    const id = ++run; ui.hide(); player.lock(); hud.show(false); flyTo(seconds); phase('intro');
-    later(seconds * 1000 + 60, () => { if (id !== run) return; phase('countdown'); hud.show(true); player.lookEnabled = true; cam = null; target();
-      for (let n = 3; n >= 0; n--) later((3 - n) * 650, () => { if (id !== run) return; if (n) ev.emit('countdown', { n }); else start(); });
-    });
+  /** Survol, puis compte à rebours de `n` temps. game.presse() saute le survol, puis le compte : qui sait où il va n'attend jamais. */
+  function go(seconds = 1.7, n0 = 3) {
+    const id = ++run; let pas = 0; ui.hide(); player.lock(); hud.show(false); flyTo(seconds); phase('intro');
+    const compte = () => { if (id !== run || pas) return; pas = 1; phase('countdown'); hud.show(true); player.lookEnabled = true; cam = null; target(); for (let n = n0; n >= 0; n--) later((n0 - n) * 580, () => { if (id !== run || pas > 1) return; if (n) ev.emit('countdown', { n }); else partir(); }); }, partir = () => { pas = 2; presse = null; start(); };
+    later(seconds * 1000 + 60, compte); presse = () => { if (id !== run) return; if (!pas) { post.state.rewind = 0; vfx.spawnIn(player.pos); compte(); } else if (pas === 1 && S.phase === 'countdown') { player.input?.flush?.(); /* la touche du départ ne fait pas sauter */ partir(); } };
   }
+  game.presse = () => { if (!ui.current && (S.phase === 'intro' || S.phase === 'countdown')) presse?.(); };
   function target() {
     if (S.mode === 'career') { const L = CHAPTERS[S.chapter].loops[S.loop]; hud.objective(L.title, S.finale ? L.objectif ?? 'Il t’attend sur la terrasse.' : mission.avance ? `Tes traces partent ${S.ghosts.length > 1 && new Set(Object.values(mission.departs)).size > 1 ? 'au moins ' : ''}${Math.floor(mission.avance)} s après toi.${prevu()}` : S.ghosts.length ? 'Tue la cible avant tes traces.' + prevu() : ''); }
     else if (S.mode === 'daily') hud.objective(S.daily.consigne.title, S.daily.consigne.text);
@@ -103,10 +104,10 @@ export function createGame(ctx) {
   }
   /** Ce que tes courses d'avant vont refaire entre elles, dit dès le départ. */
   function prevu() { let t = ''; for (const [x, f] of doomed) if (f.by) t += ` ${f.by.label} va tuer ${x.label}.`; return t; }
-  /** Relance immédiate : ni survol ni compte à rebours, on court 0,6 s après la touche. */
+  /** Relance immédiate : ni survol ni compte à rebours, on court 0,45 s après la touche. */
   function again() {
     const id = ++run; ui.hide(); player.lock(); cam = null; hud.show(true); player.lookEnabled = true; phase('countdown'); vfx.spawnIn(player.pos); post.pulse?.('glitch', .8, 420); post.state.rewind = .8; later(180, () => { if (id === run) post.state.rewind = 0; });
-    if (S.mode === 'daily') target(); later(600, () => { if (id === run) start(); });
+    if (S.mode === 'daily') target(); later(450, () => { if (id === run) start(); });
   }
   function start() {
     ev.emit('countdown', { n: 0 }); phase('run'); clock.t = 0; clock.running = true; player.enabled = true; rec = new Recorder({ name: 'Moi', spawn: S.spawn, era: S.era, ...(S.mode === 'career' && S.ghosts.length ? { departs: mission.departs } : null) });
@@ -114,12 +115,12 @@ export function createGame(ctx) {
   }
   /** Présence des gardes : monte tout au long de l'acte I, redescend en ville, remonte jusqu'à la veille. */
   const gardesDe = (c, l) => acteDe(c) ? Math.min(.85, .42 + (c - 5) * .1 + l * .05) : Math.min(.85, .08 + c * .12 + l * .07);
-  function habiller() { ev.emit('skin', { id: skinOf(game.save.agent), tenue: tenueOf(game.save.agent) }); }
+  function habiller() { sillage.choisir(sillageOf(game.save.agent)); ev.emit('skin', { id: skinOf(game.save.agent), tenue: tenueOf(game.save.agent) }); }
   const ghostsBefore = (c, l) => game.save.chapters[c].loops.slice(0, l).map((x, i) => x?.rec && { rec: x.rec, label: `Boucle ${i + 1}`, key: 'b' + i }).filter(Boolean);
   async function prepareCareer(c, l) {
     S.mode = 'career'; S.chapter = c; S.loop = l; S.loops = 4; const C = CHAPTERS[c], L = C.loops[l]; S.finale = !!L.finale; await game.loadEra(C.era);
     game.stage({ era: C.era, spawn: L.spawn, ghosts: ghostsBefore(c, l), guards: gardesDe(c, l), finale: S.finale });
-    const o = game.save.chapters[c].loops[l]; if (o?.rec && !S.finale) own = o.cercles ?? ringTimes(o.rec); // sans trace à battre, on se compare à son record
+    const o = game.save.chapters[c].loops[l]; bouts = o?.troncons ?? null; if (o?.rec && !S.finale) own = o.cercles ?? ringTimes(o.rec); // sans trace à battre, on se compare à son record
   }
   async function begin(fn) { if (starting) return; starting = true; try { ctx.audio.unlock(); hud.show(false); await fn(); } finally { starting = false; } }
 
@@ -132,24 +133,31 @@ export function createGame(ctx) {
     begin() { go(); },
     /** Toute première partie : deux phrases, un survol, et on court. La fin de la scène d'ouverture vient après la première cible. */
     firstRun() { return game.startCareer(0, 0, true); },
-    startDaily: () => begin(async () => { ++run; phase('menu'); await prepareDaily(); game.orbit(); ui.show('briefing'); }),
+    /** key : un autre jour de l'historique, sinon aujourd'hui. */
+    startDaily: key => begin(async () => { ++run; phase('menu'); await prepareDaily(typeof key === 'string' ? key : undefined); game.orbit(); ui.show('briefing'); }),
     setSkin(id) { game.save.agent.skin = id; game.save.agent.skin = skinOf(game.save.agent); storeSave(game.save); habiller(); },
     setTenue(id) { game.save.agent.tenue = id; game.save.agent.tenue = tenueOf(game.save.agent); storeSave(game.save); habiller(); },
+    setSillage(id) { game.save.agent.sillage = id; game.save.agent.sillage = sillageOf(game.save.agent); storeSave(game.save); habiller(); },
+    /** Remplace un contrat par un autre, sans rien coûter. */
+    changeContrat(i) { change(game.save.agent.contrats, i, levelOf(game.save.agent.xp).n); storeSave(game.save); },
+    contrats: () => game.save.agent.contrats.actifs.map(lu),
     coachDone(id) { const L = game.save.agent.coach; if (!L.includes(id)) { L.push(id); storeSave(game.save); } },
     startEndless: era => begin(async () => { S.mode = 'endless'; S.finale = false; endless = { era, ghosts: [], last: null }; S.loop = 0; S.loops = 0; await game.loadEra(era); prepareEndless(); game.orbit(); ui.show('briefing'); }),
     retry() {
-      if (S.mode === 'multi' || !S.mode || S.phase === 'menu') return; const id = ++run;
+      if (S.mode === 'multi' || !S.mode || S.phase === 'menu') return; laisse(); const id = ++run;
       if (S.mode === 'endless') { endless.ghosts = []; endless.last = null; S.loop = 0; prepareEndless(); return again(); }
       (S.mode === 'daily' ? prepareDaily(S.daily.key) : prepareCareer(S.chapter, S.loop)).then(() => { if (id === run) again(); });
     },
-    async next() {
-      if (S.mode === 'endless') { S.loop++; prepareEndless(); return go(1.1); }
-      if (S.mode === 'daily') return game.quit(); if (S.mode !== 'career') return; let { chapter: c, loop: l } = S; const id = ++run;
-      if (l < 3) { await prepareCareer(c, l + 1); game.orbit(); if (c === 0 && game.save.cine.includes('suite0')) { game.save.cine = game.save.cine.filter(x => x !== 'suite0'); storeSave(game.save); await ui.cutscene('suite:c1'); } if (id === run) ui.show('briefing'); return; }
+    /** Boucle suivante sans repasser par l'ordre de mission : l'écran de résultat l'a déjà montré. */
+    enchaine() { return game.next(true); },
+    async next(direct) {
+      if (S.mode === 'endless') { S.loop++; prepareEndless(); return go(.9, 2); }
+      if (S.mode === 'daily') return game.quit(); if (S.mode !== 'career' || suivante) return; /* deux boutons à la fois : une boucle d'avance, pas deux */ let { chapter: c, loop: l } = S; const id = ++run;
+      if (l < 3) { suivante = true; try { await prepareCareer(c, l + 1); } finally { suivante = false; } if (id !== run) return; game.orbit(); if (c === 0 && game.save.cine.includes('suite0')) { game.save.cine = game.save.cine.filter(x => x !== 'suite0'); storeSave(game.save); await ui.cutscene('suite:c1'); } if (id === run) direct === true ? go(1.1, 2) : ui.show('briefing'); return; }
       game.orbit(); phase('menu'); if (CHAPTERS[c].outro.length) await ui.cutscene('outro:c' + (c + 1)); if (id !== run) return;
       if (c < CHAPTERS.length - 1) return game.startCareer(c + 1, 0); game.quit();
     },
-    quit() { run++; if (S.mode === 'multi') multi.leave(); timers = []; radio = []; choice = null; cutFilm(); film2.ferme(); hud.subtitle(null, ''); hud.objective(null); player.spawn({ pos: SPAWNS[S.spawn].pos, yaw: SPAWNS[S.spawn].yaw }); /* ni blessure, ni rechargement, ni grenade en vol derrière le menu */ style.reset(); mission.fin(); px.fin(); ctx.vehicles.reset(); actors.reset(); clock.clearEffects(); clock.running = false; player.enabled = false; player.unlock(); S.mode = null; S.ghosts = []; hud.show(false); post.clear?.(); Object.assign(post.state, { health: 1, danger: 0, scope: 0, focus: 0, rewind: 0 }); game.orbit(); phase('menu'); ui.show('title'); },
+    quit() { laisse(); /* un contrat annoncé rempli reste acquis */ run++; if (S.mode === 'multi') multi.leave(); timers = []; radio = []; choice = null; cutFilm(); film2.ferme(); hud.subtitle(null, ''); hud.objective(null); player.spawn({ pos: SPAWNS[S.spawn].pos, yaw: SPAWNS[S.spawn].yaw }); /* ni blessure, ni rechargement, ni grenade en vol derrière le menu */ style.reset(); mission.fin(); px.fin(); ctx.vehicles.reset(); actors.reset(); clock.clearEffects(); clock.running = false; player.enabled = false; player.unlock(); S.mode = null; S.ghosts = []; hud.show(false); post.clear?.(); Object.assign(post.state, { health: 1, danger: 0, scope: 0, focus: 0, rewind: 0 }); game.orbit(); phase('menu'); ui.show('title'); },
     pause() {
       if (!(['run', 'countdown', 'intro'].includes(S.phase) || film2.active && S.phase === 'won') || ui.current) return;
       if (S.mode === 'multi') { player.enabled = false; player.unlock(); ui.show('pause'); return; }
@@ -157,7 +165,7 @@ export function createGame(ctx) {
     },
     resume() { ui.hide(); player.lock(); if (S.mode === 'multi') { player.enabled = multi.free(); return; } if (S.phase === 'paused') phase(pausedPhase); },
     applySettings(p) { Object.assign(ctx.settings, p); if (p.quality) ctx.settings.autoQuality = true; saveSettings(ctx.settings); ev.emit('settings', { settings: ctx.settings }); ctx.audio.applySettings(); player.input?.applySettings?.(); ctx.resize?.(); },
-    resetSave() { game.save = emptySave(); storeSave(game.save); habiller(); },
+    resetSave() { game.save = emptySave(); complete(game.save.agent.contrats, 1); storeSave(game.save); habiller(); },
   });
 
   // ---------- boucle infinie ----------
@@ -168,8 +176,8 @@ export function createGame(ctx) {
 
   /** key : le jour d'un essai déjà commencé. Passé minuit, « Recommencer » relance le même défi. */
   async function prepareDaily(key = dayKey()) {
-    const d = dailyOf(key), D = game.save.daily, best = todayBest(D, d.key); S.mode = 'daily'; S.finale = false; S.loop = 0; S.loops = 0; await game.loadEra(d.era); S.daily = { ...d, best, streak: streakNow(D, d.key) };
-    game.stage({ era: d.era, spawn: d.spawn, ghosts: best != null && D.rec ? [{ rec: D.rec, label: 'Ton record', key: 'j' }] : [], guards: .35 });
+    const d = dailyOf(key), D = game.save.daily, best = todayBest(D, d.key); S.mode = 'daily'; S.finale = false; S.loop = 0; S.loops = 0; await game.loadEra(d.era); S.daily = { ...d, best, faits: D.done };
+    game.stage({ era: d.era, spawn: d.spawn, ghosts: best != null && D.rec && D.day === d.key ? [{ rec: D.rec, label: 'Ton record', key: 'j' }] : [], guards: .35 });
   }
 
   // ---------- issues ----------
@@ -178,18 +186,26 @@ export function createGame(ctx) {
   const rankOf = t => rankFor(t / par(), S.ghostKills);
   /** Résumé de course, compté une seule fois : médailles, niveau, prochaine étape. Les annonces partent l'une après l'autre. */
   function account(d, e) {
-    const s = style.S, run = { won: d.won, mode: S.mode, time: d.time, rank: d.rank, delta: d.delta, part: e?.part, weapon: e?.weapon, dist: e?.dist ?? 0, finAir: !!e && !(player.flags & 1) && player.state === 'air', hurt: style.hurt, others: style.others, ghosts: S.ghosts.length, ghostKills: S.ghostKills, tags: s.tags, kills: s.kills, combo: s.bestN, style: style.end(), tour: S.loop + 1, paradoxe: S.paradoxe.max, consigne: null, type: S.mode === 'career' ? missionOf(S.chapter, S.loop)?.type : null, vus: mission.etat?.vus ?? null };
-    if (S.mode === 'daily' && d.won) { run.consigne = d.consigne = S.daily.consigne.ok(run); if (d.consigne) { const r = storeDaily(game.save.daily, S.daily.key, d.time, d.rec); d.record = r.record; d.first = r.first; } d.streak = streakNow(game.save.daily, S.daily.key); }
-    const r = settle(game.save, run); perdu ||= !storeSave(game.save); delete d.rec; Object.assign(d, { paradoxes: S.paradoxe.total, chaine: S.paradoxe.max, style: run.style, combo: run.combo, medals: r.medals, unlocks: r.unlocks, xp: [r.before, r.after], level: [levelOf(r.before), levelOf(r.after)], goal: nextGoal(game.save, run, par()) });
-    let at = d.won ? 700 : 300; const say = f => { setTimeout(f, at); at += 650; }; if (d.record) say(() => ev.emit('record', {})); for (const m of r.medals) say(() => ev.emit('medal', { id: m.id, label: m.label, sigle: m.sigle })); for (const k of r.unlocks) say(() => ev.emit('unlock', { id: k.id, name: k.name, tenue: k.tenue })); return d;
+    const s = style.S, run = { won: d.won, mode: S.mode, time: d.time, rank: d.rank, delta: d.delta, part: e?.part, weapon: e?.weapon, dist: e?.dist ?? 0, finAir: !!e && !(player.flags & 1) && player.state === 'air', hurt: style.hurt, others: style.others, ghosts: S.ghosts.length, ghostKills: S.ghostKills, tags: s.tags, kills: s.kills, combo: s.bestN, style: style.end(), tour: S.loop + 1, paradoxe: S.paradoxe.max, consigne: null, type: S.mode === 'career' ? missionOf(S.chapter, S.loop)?.type : null, vus: mission.etat?.vus ?? null, accuracy: d.accuracy, record: !!d.record, troncons: d.troncons?.filter(x => x.record).length ?? 0, noms: [...s.noms] };
+    if (S.mode === 'career' && d.won && !S.finale) { const L = game.save.chapters[S.chapter].loops[S.loop], avant = L.sceaux ?? 0, pris = gagnes(run, run.type); L.sceaux = avant | pris; d.sceaux = L.sceaux; d.neufs = L.sceaux & ~avant; run.sceaux = SCEAUX.filter((_, i) => d.neufs >> i & 1).length; }
+    if (S.mode === 'daily' && d.won) { run.consigne = d.consigne = S.daily.consigne.ok(run); if (d.consigne) { const r = storeDaily(game.save.daily, S.daily.key, d.time, d.rec); d.record = r.record; run.record = d.record; d.first = r.first; } }
+    const r = settle(game.save, run); perdu ||= !storeSave(game.save); delete d.rec; Object.assign(d, { paradoxes: S.paradoxe.total, chaine: S.paradoxe.max, style: run.style, combo: run.combo, medals: r.medals, contrats: r.contrats, noms: run.noms, seuils: S.seuils, unlocks: r.unlocks, xp: [r.before, r.after], level: [levelOf(r.before), levelOf(r.after)], goal: nextGoal(game.save, run, par(), { ideal: d.ideal }) });
+    let at = d.won ? 700 : 300; const say = f => { setTimeout(f, at); at += 650; }; if (d.record) say(() => ev.emit('record', {})); for (const m of r.medals) say(() => ev.emit('medal', { id: m.id, label: m.label, sigle: m.sigle })); for (const k of r.unlocks) say(() => ev.emit('unlock', { id: k.id, name: k.name, tenue: k.tenue, genre: k.genre })); return d;
   }
+  /** Résumé d'une course en cours, pour les contrats : ni réussie, ni ratée. */
+  const enCours = () => { const s = style.S; return { won: false, mode: S.mode, tags: s.tags, combo: s.bestN, style: s.total + s.chain, accuracy: null, troncons: S.troncons }; }, annonces = new Set();
+  /** Un contrat rempli s'annonce tout de suite, une fois par course. */
+  function guette() { if (S.phase !== 'run' || S.mode === 'multi') return; for (const id of remplis(game.save.agent.contrats, enCours())) if (!annonces.has(id)) { annonces.add(id); ev.emit('contrat', { id, text: lu(game.save.agent.contrats.actifs.find(a => a.id === id)).text }); } }
+  ev.on('combo', guette);
+  /** Course abandonnée d'une touche : ce qui avance les contrats reste acquis, sinon relancer coûterait quelque chose. */
+  function laisse() { const p = S.phase === 'paused' ? pausedPhase : S.phase; if (S.mode === 'multi' || !S.mode || p !== 'run' || !style.S.n && !style.S.total && !S.troncons) return; const A = game.save.agent, avant = levelOf(A.xp), r = avance(A.contrats, enCours(), avant.n); A.xp += r.reduce((n, c) => n + (c.fait ? c.gain : 0), 0); storeSave(game.save); }
   function endRun() { px.fin(); post.state.rewind = 0; timers = []; choice = null; player.safe = true; clock.running = false; player.enabled = false; radio = []; post.state.danger = 0; }
   function showResult(d, delay) { const id = run; later(delay, () => { if (id !== run) return; hud.show(false); player.unlock(); player.lookEnabled = false; if (actors.target) cam = cam?.kind === 'kill' ? cam : { kind: 'kill', t: 0, a: Math.random() * 6, p: actors.target.pos.clone() }; ui.show('result', d); }); }
   function win(e) {
     const time = clock.t, r = rec.finish(time), ttb = S.timeToBeat, killed = S.ghostKills, rank = rankOf(time), last = S.mode === 'career' && S.loop === 3; endRun(); phase('won');
     const d = { won: true, reason: e.weapon ?? 'player', time, timeToBeat: ttb, delta: ttb == null ? null : time - ttb, rank, stability: S.stability, ghostKills: killed, accuracy: accuracy(), headshot, last, rec: r };
     if (S.mode === 'career') {
-      const c = S.chapter, l = S.loop, A = game.save.chapters[c].loops, o = A[l]; d.best = o?.time ?? null; d.record = !!o && time < o.time; A[l] = mergeLoop(o, { time, rank, stability: S.stability, ghostKills: killed, rec: r, cercles: ringTimes(r) });
+      const c = S.chapter, l = S.loop, A = game.save.chapters[c].loops, o = A[l]; d.best = o?.time ?? null; d.record = !!o && time < o.time; const R = ringTimes(r), tr = troncons(R, time); if (!S.finale) d.troncons = bilanTroncons(tr, o?.troncons); A[l] = mergeLoop(o, { time, rank, stability: S.stability, ghostKills: killed, rec: r, cercles: R, troncons: mieux(null, tr) }); d.ideal = ideal(A[l].troncons);
       const [uc, ul] = game.save.unlocked; if (c === uc && l === ul && !derniere(c, l)) game.save.unlocked = l < 3 ? [c, l + 1] : [c + 1, 0]; storeSave(game.save); if (l < 3) d.nextSpawn = CHAPTERS[c].loops[l + 1].spawn;
       if (S.finale) { startFilm(e, () => {}); ending(true); return account(d, e); }
     } else if (S.mode === 'daily') d.best = S.daily.best; else {
@@ -198,7 +214,7 @@ export function createGame(ctx) {
     }
     account(d, e); startFilm(e, () => showResult(d, 0));
   }
-  function lose(reason) { const ttb = S.timeToBeat; endRun(); phase('lost'); showResult(account({ won: false, reason, time: clock.t, timeToBeat: ttb, delta: 0, near: S.gap, stability: S.stability, ghostKills: S.ghostKills, accuracy: accuracy() }), 1500); }
+  function lose(reason) { const ttb = S.timeToBeat; endRun(); phase('lost'); showResult(account({ won: false, reason, time: clock.t, timeToBeat: ttb, delta: 0, best: S.mode === 'career' ? game.save.chapters[S.chapter].loops[S.loop]?.time ?? null : null, near: S.gap, stability: S.stability, ghostKills: S.ghostKills, accuracy: accuracy() }), 1000); }
   /** Traces abattues dans l'acte en cours : c'est lui seul qui décide de la troisième fin. */
   const tuees = () => game.save.chapters.reduce((n, C, i) => acteDe(i) === acteDe(S.chapter) ? n + C.loops.reduce((k, x) => k + (x?.ghostKills ?? 0), 0) : n, 0);
   function ending(shot) {
@@ -215,14 +231,14 @@ export function createGame(ctx) {
     const g = S.ghosts.find(x => x.actor === ghost); if (!g || !g.alive) return; if (by === 'player') px.choc(ghost.pos.clone().setY(ghost.pos.y + 1)); if (S.phase === 'run') px.efface(g, by); g.alive = false; beat();
     if (by === 'player') { S.ghostKills++; if (g.key) rec?.kill(g.key, clock.t, px.cause()); S.stability = Math.max(0, 1 - .8 * S.ghostKills / S.ghosts.length); hud.killfeed({ killer: 'Toi', victim: g.label }); post.pulse?.('glitch', .8, 500); if (S.mode === 'multi') multi.ghostKilled(g.id); }
   });
-  ev.on('playerDead', ({ cause }) => { if (S.phase !== 'run') return; if (S.mode === 'multi') return multi.died(); const id = run, time = clock.t; timers = []; choice = null; clock.running = false; radio = []; post.state.danger = 0; phase('dead'); const d = account({ won: false, reason: cause, time }); later(900, () => { if (id !== run) return; hud.show(false); player.unlock(); ui.show('dead', d); }); });
+  ev.on('playerDead', ({ cause }) => { if (S.phase !== 'run') return; if (S.mode === 'multi') return multi.died(); const id = run, time = clock.t; timers = []; choice = null; clock.running = false; radio = []; post.state.danger = 0; phase('dead'); const d = account({ won: false, reason: cause, time }); later(650, () => { if (id !== run) return; hud.show(false); player.unlock(); ui.show('dead', d); }); });
   ev.on('pointerlost', () => game.pause());
   let perdu = false, averti = false; /* navigateur qui refuse d'enregistrer, ou mémoire pleine : on le dit une fois, au départ suivant */ ev.on('phase', e => { if (e.phase === 'run' && perdu && !averti) { averti = true; hud.toast('Ton navigateur refuse d’enregistrer : ta progression s’effacera en quittant', 7000); } });
   ev.on('finaleApproach', () => { for (const m of actors.list) if (m.kind === 'guard' || m.kind === 'drone' || m.kind === 'turret') m.freeze?.(9999); talk('approach'); });
-  ev.on('finaleMirror', () => { const total = tuees() + S.ghostKills; talk(total ? 'unmask' : 'stable'); later(1500, () => { choice = { hold: 0 }; hud.objective('À toi de choisir', 'Tire, ou maintiens X (B à la manette) pour poser ton arme.'); }); });
+  ev.on('finaleMirror', () => { const total = tuees() + S.ghostKills; talk(total ? 'unmask' : 'stable'); later(1500, () => { choice = { hold: 0 }; hud.objective('À toi de choisir', player.input?.tactile ? 'Tire, ou garde le doigt sur « Poser » pour poser ton arme.' : 'Tire, ou maintiens X (B à la manette) pour poser ton arme.'); }); });
   function talk(k) { radio = []; let t = 0; for (const l of finaleDe(S.chapter)[k]) { const ms = 1600 + l.text.length * 62; later(t, () => { say(l.who, l.text, ms); }); t += ms + 150; } }
   function say(who, text, ms) { hud.subtitle(who, text, ms); ev.emit('radio', { ms: ms ?? 1600 + text.length * 62, who }); }
-  const keys = new Set(); addEventListener('keydown', e => { keys.add(e.code); if (S.mode !== 'multi' && !e.repeat) { const over = ['won', 'lost', 'dead'].includes(S.phase), free = !ui.current || ['result', 'dead'].includes(ui.current); if (free && !starting && (e.code === 'Backspace' && (over || ['run', 'countdown', 'intro'].includes(S.phase)) || over && !ui.current && !S.finale && /Enter$/.test(e.code))) { e.preventDefault(); e.stopPropagation(); if (S.mode === 'endless' && S.phase === 'won' && e.code !== 'Backspace') game.next(); else game.retry(); } else if (film && cam?.t > .45 && /^(Space|Escape|KeyE)$/.test(e.code)) { e.preventDefault(); endFilm(); } } if (e.code === 'KeyP' && !e.repeat && !ui.current) game.pause(); }); addEventListener('mousedown', () => { if (film && cam?.t > .45) endFilm(); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); if (S.mode !== 'multi') game.pause(); });
+  const keys = new Set(); addEventListener('keydown', e => { keys.add(e.code); if (S.mode !== 'multi' && !e.repeat) { const over = ['won', 'lost', 'dead'].includes(S.phase), free = !ui.current || ['result', 'dead'].includes(ui.current); if (free && !starting && (e.code === 'Backspace' && (over || ['run', 'countdown', 'intro'].includes(S.phase)) || over && !ui.current && !S.finale && /Enter$/.test(e.code))) { e.preventDefault(); e.stopPropagation(); if (S.mode === 'endless' && S.phase === 'won' && e.code !== 'Backspace') game.next(); else game.retry(); } else if (e.code === 'Space' && !ui.current && presse) game.presse(); else if (film && cam?.t > .45 && /^(Space|Escape|KeyE)$/.test(e.code)) { e.preventDefault(); endFilm(); } } if (e.code === 'KeyP' && !e.repeat && !ui.current) game.pause(); }); addEventListener('mousedown', () => { if (film && cam?.t > .45) endFilm(); if (S.phase === 'intro') game.presse(); }); addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && S.phase === 'intro') game.presse(); }, true); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => { keys.clear(); if (S.mode !== 'multi') game.pause(); });
   const padB = () => { try { for (const p of navigator.getGamepads?.() ?? []) if (p?.buttons[1]?.pressed) return true; } catch { /* refusé */ } return false; };
 
   const multi = game.multi = createMulti(ctx, game, { ghostRow: id => S.ghosts.find(g => g.id === id), say, setCam: c => { cam = c; }, endRun, newRecorder: r => { rec = r; }, getRecorder: () => rec, bump: () => ++run });
@@ -230,26 +246,30 @@ export function createGame(ctx) {
   Promise.resolve(player.viewmodel?.ready).then(habiller, () => {});
 
   // ---------- image par image ----------
-  game.ending = ending; game.frozen = () => S.phase === 'paused'; ev.on('phase', () => film2.pause(S.phase === 'paused'));
+  /** Le joueur a le choix : tirer, ou poser son arme. */ Object.defineProperty(game, 'choix', { get: () => !!choice }); game.ending = ending; game.frozen = () => S.phase === 'paused'; ev.on('phase', () => film2.pause(S.phase === 'paused'));
   /** Avant le joueur : minuteurs, chrono. */
   game.pre = () => { if (S.mode === 'multi') multi.pre(); if (S.phase === 'paused') return; for (let i = 0; i < timers.length; i++) if (timers[i].t <= clock.real) { const f = timers.splice(i--, 1)[0].f; f(); } };
   /** Après les personnages : enregistrement, radio, issue, caméra. */
+  let ringAvant = 0, tAvant = 0;
+  /** Tronçon qui vient de se finir : plus vite que jamais, on le dit. */
+  function coupe(t) { if (splits.i === ringAvant) return; const i = splits.i - 1, d = t - tAvant, b = i === ringAvant ? bouts?.c[i] : null; ringAvant = splits.i; tAvant = t; if (b != null && d < b - .02) { S.troncons++; ev.emit('troncon', { gap: d - b, t: d }); guette(); } }
+  ev.on('phase', e => { if (e.phase === 'run' && e.prev !== 'paused') { ringAvant = splits.i; tAvant = 0; } });
   game.post = () => {
     if (S.phase === 'run') {
       const t = clock.t; if (player.alive && clock.running) { rec?.sample(t, player); ctx.vehicles.note(t, rec); }
       while (radio.length && radio[0].at <= t) { const r = radio.shift(); say(r.who, r.text); }
       px.update(t);
-      if (S.mode !== 'multi' && clock.running && !S.finale) { const g = front(), r = splits.step(t, player.pos.x, player.pos.z, g ? g.rings : S.ghosts.length ? null : own); if (r) { S.gap = { ...r, label: g?.label ?? 'ton record' }; ev.emit('split', S.gap); } }
+      if (S.mode !== 'multi' && clock.running && !S.finale) { const g = front(), r = splits.step(t, player.pos.x, player.pos.z, g ? g.rings : S.ghosts.length ? null : own); if (r) { S.gap = { ...r, label: g?.label ?? 'ton record' }; ev.emit('split', S.gap); } coupe(t); }
       if (clock.running && S.mode !== 'multi') { const r = mission.update(clock.dt); if (r) lose(r); }
       for (const g of S.ghosts) if (g.alive) g.dist = g.actor.pos.distanceTo(player.pos);
       const left = S.timeToBeat == null || S.mode === 'multi' ? 99 : S.timeToBeat - t; post.state.danger = Math.max(0, Math.min(1, 1 - left / 8));
       if (S.mode !== 'multi' && !S.finale && t > LIMIT && clock.running) lose('temps');
       for (const l of ctx.level.lore) if (!l.off && tmp.fromArray(l.pos).distanceTo(player.pos) < 1.9) { l.off = true; if (!game.save.seen.includes(l.id)) game.save.seen.push(l.id); storeSave(game.save); ev.emit('pickup', { id: l.id }); }
       if (S.finale && S.era === 'tempete' && clock.running && player.alive && film2.approche(player.pos, !(tuees() + S.ghostKills))) { clock.running = false; player.enabled = false; player.lookEnabled = false; player.safe = true; radio = []; hud.show(false); hud.subtitle(null, ''); for (const m of actors.list) m.freeze?.(9999); }
-      secrets.update(); if (choice) { choice.hold = keys.has('KeyX') || padB() ? choice.hold + clock.realDt : 0; if (choice.hold > 1) { choice = null; ending(false); } }
+      secrets.update(); if (choice) { choice.hold = keys.has('KeyX') || padB() || player.input?.touche?.('poser') ? choice.hold + clock.realDt : 0; if (choice.hold > 1) { choice = null; ending(false); } }
     }
     if (S.phase === 'countdown' && !cam) mission.attente();
-    style.update(clock.dt); if (S.mode === 'multi') multi.post(); cameraUpdate(clock.realDt);
+    sillage.update(); style.update(clock.dt); if (S.mode === 'multi') multi.post(); cameraUpdate(clock.realDt);
   };
   return game;
 }

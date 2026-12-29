@@ -54,12 +54,12 @@ export function createMaterials(ctx) {
   const low = ctx.settings?.quality === 'low';
 
   /** Greffe : usure mêlée, taches larges, neige, eau, cendre. */
-  function site(m, { dirty = null, metal = false, tint = null, drift = false, pose = null, clair = 1, micro = metal ? 'tole' : 'beton', grain = 1, fil = 0 /* fil du bois selon u : mètres couverts par une répétition */, eclats = 0 /* peinture qui saute, 0 à 1 */, poudre = 0 /* poussière sur le dessus */, plis = 0 /* rugosité selon la teinte du microrelief */ } = {}) {
+  function site(m, { dirty = null, metal = false, tint = null, drift = false, pose = null, clair = 1, micro = metal ? 'tole' : 'beton', grain = 1, fil = 0 /* fil du bois selon u : mètres couverts par une répétition */, eclats = 0 /* peinture qui saute, 0 à 1 */, poudre = 0 /* poussière sur le dessus */, plis = 0 /* rugosité selon la teinte du microrelief */, creux = null /* relief réel de près : [profondeur (m), occlusion du fond, occlusion du dessus], lu dans l'occlusion de l'image */ } = {}) {
     m.vertexColors = true;
     const D = dirty && !low ? tx?.pbr(dirty) : null;
-    m.defines = { ...(m.defines || {}), ...(D ? { SITE_DIRTY: 1 } : {}), ...(metal ? { SITE_METAL: 1 } : {}), ...(drift ? { SITE_DRIFT: 1 } : {}), ...(pose ? { ['SITE_' + pose]: 1 } : {}), SITE_CLAIR: clair.toFixed(3), SITE_COULE: ['laque', 'plastique', 'gomme', 'papier', 'chrome', 'verni', 'toile'].includes(micro) ? '.35' : '1.' /* coulures : à peine sur les objets */, SITE_GRAIN: (low ? 0 : drift ? grain * 1.6 : grain).toFixed(3), ...(fil && !low ? { SITE_FIL: fil.toFixed(3), FIL_LAMES: pose === 'LAME' ? '12.' : '6.' } : {}), ...(eclats && !low ? { SITE_ECLATS: eclats.toFixed(3) } : {}), ...(poudre ? { SITE_POUDRE: poudre.toFixed(3) } : {}), SITE_PLIS: (plis || (['tole', 'metal', 'chrome', 'peinture', 'laque', 'plastique'].includes(micro) ? .42 : -.22)).toFixed(3), ...(micro === 'rouille' ? { SITE_ROUILLE: 1 } : {}), ...(low ? { SITE_LEGER: 1 } : {}) };
+    m.defines = { ...(m.defines || {}), ...(D ? { SITE_DIRTY: 1 } : {}), ...(metal ? { SITE_METAL: 1 } : {}), ...(drift ? { SITE_DRIFT: 1 } : {}), ...(pose ? { ['SITE_' + pose]: 1 } : {}), SITE_CLAIR: clair.toFixed(3), SITE_COULE: ['laque', 'plastique', 'gomme', 'papier', 'chrome', 'verni', 'toile'].includes(micro) ? '.35' : '1.' /* coulures : à peine sur les objets */, SITE_GRAIN: (low ? 0 : drift ? grain * 1.6 : grain).toFixed(3), ...(fil && !low ? { SITE_FIL: fil.toFixed(3), FIL_LAMES: pose === 'LAME' ? '12.' : '6.' } : {}), ...(eclats && !low ? { SITE_ECLATS: eclats.toFixed(3) } : {}), ...(poudre ? { SITE_POUDRE: poudre.toFixed(3) } : {}), SITE_PLIS: (plis || (['tole', 'metal', 'chrome', 'peinture', 'laque', 'plastique'].includes(micro) ? .42 : -.22)).toFixed(3), ...(micro === 'rouille' ? { SITE_ROUILLE: 1 } : {}), ...(creux && m.aoMap && !low ? { SITE_CREUX: creux[0].toFixed(4), CREUX_BAS: creux[1].toFixed(3), CREUX_HAUT: creux[2].toFixed(3), ...(micro === 'beton' ? { CREUX_BULLES: 1 } : {}) } : {}), ...(low ? { SITE_LEGER: 1 } : {}) };
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, U, { uHeight: MONDE.uHeight, uMonde: MONDE.uMonde, uCoeur: MONDE.uCoeur, uPied: MONDE.uPied, uMirror: MONDE.uMirror, uHaut: MONDE.uHaut }); s.uniforms.tMic = MONDE.tMic; s.uniforms.uNet = MONDE.uNet; if (D) { s.uniforms.mapD = { value: D.map }; s.uniforms.nrmD = { value: D.normalMap }; }
+      Object.assign(s.uniforms, U, { uSunDir: MONDE.uSunDir, uHeight: MONDE.uHeight, uMonde: MONDE.uMonde, uCoeur: MONDE.uCoeur, uPied: MONDE.uPied, uMirror: MONDE.uMirror, uHaut: MONDE.uHaut }); s.uniforms.tMic = MONDE.tMic; s.uniforms.uNet = MONDE.uNet; if (D) { s.uniforms.mapD = { value: D.map }; s.uniforms.nrmD = { value: D.normalMap }; }
       s.uniforms.uTint = { value: new THREE.Vector4(...(tint || [1, 1, 1, 0])) };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float uTime;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -73,7 +73,7 @@ export function createMaterials(ctx) {
 #endif
   vWP = (modelMatrix * wpS).xyz; vWN = inverseTransformDirection(transformedNormal, viewMatrix);`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; vec3 sDet = vec3(0.) /* pente du microrelief, teinte */, sTg, sTb, sPx, sPy; float sArete = 0., sEcl = 0., sRou = 0., sHf = 0.; vec3 sNeige = vec3(0.); uniform float uDecay, uSnow, uWet, uAsh, uTime, uMirror, uHaut; uniform vec4 uTint;
+varying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; vec3 sDet = vec3(0.) /* pente du microrelief, teinte */, sTg, sTb, sPx, sPy; float sArete = 0., sEcl = 0., sRou = 0., sHf = 0.; vec3 sNeige = vec3(0.); vec2 sPar = vec2(0.) /* décalage dû au relief, en mètres */; float sFond = 0., sOmbre = 1.; uniform vec3 uSunDir; uniform float uDecay, uSnow, uWet, uAsh, uTime, uMirror, uHaut; uniform vec4 uTint;
 #ifdef SITE_DIRTY
 uniform sampler2D mapD, nrmD;
 #endif
@@ -84,19 +84,37 @@ ${ROOF_GLSL}
 float sWear = 0., sSnow = 0., sWet = 0., sPud = 0., sSale = 0., sMousse = 0., sPres = 0., sRuis = 0.; vec2 sOnde = vec2(0.); vec4 sN, sN2, sOrm = vec4(1.); vec2 sUv, sDx, sDy, sSg = vec2(1.), sT, sTl; float sD = 0.;
 float h1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 // Pose des plaques : la même image, mais retournée et permutée d'une plaque à l'autre, donc sans motif répété.
-void pose(vec2 uv) { sUv = uv; sDx = dFdx(uv); sDy = dFdy(uv);
+void placer(vec2 uv) { sUv = uv;
 #if defined(SITE_DALLE)
   vec2 q = uv * 2., id = floor(q), l = q - id; float a = h1(id), b = h1(id + 7.7), c = h1(id + 3.1); sSg = vec2(a < .5 ? 1. : -1., b < .5 ? 1. : -1.); l = mix(1. - l, l, step(0., sSg)); sUv = (l + floor(vec2(c * 2., fract(c * 7.3) * 2.))) * .5;
 #elif defined(SITE_BANCHE)
   vec2 id = floor(uv); float a = h1(id), b = h1(id + 5.3); sSg.x = a < .5 ? 1. : -1.; sUv.x = uv.x * sSg.x + (b < .5 ? 0. : .5);
 #elif defined(SITE_MARCHE)
-  vec2 q = uv * .83, m = abs(fract(q * .5) * 2. - 1.); sUv = .03 + m * .44; sSg = sign(fract(q * .5) - .5) + 1e-3; sDx *= .37; sDy *= .37;
+  vec2 q = uv * .83, m = abs(fract(q * .5) * 2. - 1.); sUv = .03 + m * .44; sSg = sign(fract(q * .5) - .5) + 1e-3;
 #elif defined(SITE_LAME)
   // lames jointives : on ne lit que le cœur des planches de l'image, ni clous ni recouvrements
-  float q = uv.y * 12., id = floor(q), a = h1(vec2(id, 3.1)); sUv = vec2(uv.x + a * 7.3, 1. - .036 - (floor(a * 6.) + .22 + .52 * (q - id)) / 6.); sSg.y = -1.; sDx.y *= 1.04; sDy.y *= 1.04;
+  float q = uv.y * 12., id = floor(q), a = h1(vec2(id, 3.1)); sUv = vec2(uv.x + a * 7.3, 1. - .036 - (floor(a * 6.) + .22 + .52 * (q - id)) / 6.); sSg.y = -1.;
+#endif
+}
+void pose(vec2 uv, vec2 dx, vec2 dy) { placer(uv); sDx = dx; sDy = dy;
+#if defined(SITE_MARCHE)
+  sDx *= .37; sDy *= .37;
+#elif defined(SITE_LAME)
+  sDx.y *= 1.04; sDy.y *= 1.04;
 #endif
   sDx *= sSg * uNet; sDy *= sSg * uNet; }
+void pose(vec2 uv) { pose(uv, dFdx(uv), dFdy(uv)); } // point d'accroche des greffes de la ville (sites/ville/matieres.js) : garder cette ligne telle quelle
 #define lire(T) textureGrad(T, sUv, sDx, sDy)`)
+        .replace('#include <aomap_pars_fragment>', `#include <aomap_pars_fragment>
+#ifdef SITE_CREUX
+/* Profondeur en un point de la surface (0 dessus, 1 fond) : joints, trous de banche et fissures de l'image, bulles du béton. */
+float fond(vec2 uv, vec2 p, vec2 dx, vec2 dy, vec2 px, vec2 py) { placer(uv); float d = 1. - smoothstep(CREUX_BAS, CREUX_HAUT, textureGrad(aoMap, sUv, dx, dy).r);
+  #ifdef CREUX_BULLES
+    d = max(d, .42 * smoothstep(-.22, -.44, micro(0., p, px, py, 1.35).w));
+  #endif
+  return d; }
+#endif
+`)
         .replace('#include <map_fragment>', `
   vec3 sG = normalize(vWN); sPx = dFdx(vWP); sPy = dFdy(vWP);
   { // repère à plat ; sur un objet rond on se cale sur l'axe dominant, sinon le motif file à toute allure loin de l'origine
@@ -110,7 +128,19 @@ void pose(vec2 uv) { sUv = uv; sDx = dFdx(uv); sDy = dFdy(uv);
 #endif
   sExpo = sExp; sExp *= roofed(vWP, sG);
 #ifdef USE_MAP
-  pose(vMapUv); vec4 sC = lire(map);
+  vec2 sUv0 = vMapUv, sdx = dFdx(vMapUv), sdy = dFdy(vMapUv);
+  #ifdef SITE_CREUX
+  if (uHaut > .5 && sD < 6.5 && sArete < .01) { // relief réel : on suit le regard dans l'épaisseur jusqu'au fond des joints et des trous, puis on regarde si le soleil y entre
+    vec3 v = (vWP - cameraPosition) / sD, G = dot(v, sG) > 0. ? -sG : sG; float nv = max(-dot(v, G), .3) /* borné : au ras du mur le motif ne s'étire pas et les joints ne disparaissent pas */, prof = SITE_CREUX * smoothstep(6.5, 3., sD);
+    vec2 a = vec2(dot(sPx, sTg), dot(sPx, sTb)), b = vec2(dot(sPy, sTg), dot(sPy, sTb)); float det = a.x * b.y - a.y * b.x; det = abs(det) < 1e-12 ? 1e-12 : det; mat2 J = mat2(sdx * b.y - sdy * a.y, sdy * a.x - sdx * b.x) / det; // mètres -> image
+    vec2 t = vec2(dot(v, sTg), dot(v, sTb)) / nv * prof, dx = sdx * 1.5, dy = sdy * 1.5; float d0 = 0., d1 = 0., x = 0., xp = 0., pas = .1, j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + floor(mod(uTime * 60., 64.)) * 5.588, vec2(.06711056, .00583715)))) * pas;
+    for (int i = 0; i < 11; i++) { d1 = fond(sUv0 + J * (t * x), sT + t * x, dx, dy, a, b); if (d1 <= x + .02) break; d0 = d1 - x; xp = x; x += i == 0 ? pas * .35 + j : pas; }
+    if (x > 0.) x = min(mix(xp, x, clamp(d0 / max(d0 + x - d1, 1e-3), 0., 1.)), 1.);
+    sPar = t * x; sFond = max(d1, x) * smoothstep(6.5, 3., sD);
+    vec3 so = uSunDir; float ns = dot(so, G); if (ns > .03 && uNight < .9 && sD < 5.) { vec2 l = vec2(dot(so, sTg), dot(so, sTb)) / max(ns, .12) * prof; float o = 0., h = max(d1, x); for (int i = 1; i <= 4; i++) { float k = (float(i) - .35) * .25; vec2 q = sPar + l * k * max(h, .25); o = max(o, (h - max(h, .25) * k) - fond(sUv0 + J * q, sT + q, dx, dy, a, b)); } sOmbre = 1. - smoothstep(.02, .22, o) * smoothstep(5., 3., sD); }
+    sUv0 += J * sPar; sT += sPar; }
+  #endif
+  pose(sUv0, sdx, sdy); vec4 sC = lire(map);
   #ifdef SITE_DIRTY
     sWear = smoothstep(.0, .22, sN.r * .7 + sN2.g * .3 + uDecay * .92 - 1.02) * uDecay;
     if (sWear > .003) sC.rgb = mix(sC.rgb, lire(mapD).rgb, sWear);
@@ -249,29 +279,29 @@ void pose(vec2 uv) { sUv = uv; sDx = dFdx(uv); sDy = dFdy(uv);
   #endif
   normal = normalize(mix(normal, nonPerturbedNormal, max(sPud * .97, max(sSnow * .75, sRuis * .6))) + sNeige);
   if (uHaut * uWet > .6) { vec2 r = sOnde; if (sRuis > 0.) { float c = texture2D(uNoise, vec2(sT.x * 1.35 + .012, sT.y * .035 + .2)).g - texture2D(uNoise, vec2(sT.x * 1.35 - .012, sT.y * .035 + .2)).g; normal = normalize(normal - (viewMatrix * vec4(normalize(vec3(sG.z, 0., -sG.x)) * c * 2.4 * sRuis, 0.)).xyz); } normal = normalize(normal + (viewMatrix * vec4(r.x, 0., r.y, 0.)).xyz); }`)
-        .replace('#include <aomap_fragment>', '#ifdef USE_AOMAP\n { float o = sOrm.r; reflectedLight.indirectDiffuse *= o; reflectedLight.indirectSpecular *= computeSpecularOcclusion(saturate(dot(geometryNormal, geometryViewDir)), o, material.roughness); }\n#endif\n  if (uCoeur < .5) sAmb *= mix(.34, 1., sExpo); reflectedLight.indirectDiffuse *= sAmb * (1. - .35 * sSale); reflectedLight.indirectSpecular *= sAmb;\n  if (uCoeur < .5) { vec3 lu = texture2D(uLueurs, (vWP.xz + sG0.xz * 1.1) / uMonde.x + .5).rgb; float lh = vWP.y - groundY(vWP.xz); reflectedLight.indirectDiffuse += diffuseColor.rgb * lu * lu * uNight * (sG0.y > .5 ? 1. : .75) * exp(-max(0., lh - 3.5) * .42) * step(-1., lh) * step(-.3, sG0.y); }')
+        .replace('#include <aomap_fragment>', 'reflectedLight.directDiffuse *= sOmbre; reflectedLight.directSpecular *= sOmbre; reflectedLight.indirectDiffuse *= 1. - .45 * sFond; reflectedLight.indirectSpecular *= 1. - .7 * sFond;\n#ifdef USE_AOMAP\n { float o = sOrm.r; reflectedLight.indirectDiffuse *= o; reflectedLight.indirectSpecular *= computeSpecularOcclusion(saturate(dot(geometryNormal, geometryViewDir)), o, material.roughness); }\n#endif\n  if (uCoeur < .5) sAmb *= mix(.34, 1., sExpo); reflectedLight.indirectDiffuse *= sAmb * (1. - .35 * sSale); reflectedLight.indirectSpecular *= sAmb;\n  if (uCoeur < .5) { vec3 lu = texture2D(uLueurs, (vWP.xz + sG0.xz * 1.1) / uMonde.x + .5).rgb; float lh = vWP.y - groundY(vWP.xz); reflectedLight.indirectDiffuse += diffuseColor.rgb * lu * lu * uNight * (sG0.y > .5 ? 1. : .75) * exp(-max(0., lh - 3.5) * .42) * step(-1., lh) * step(-.3, sG0.y); }')
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a = 1. - uMirror * max(sPud, sWet * .78 * smoothstep(.93, .99, sG.y)) * (1. - sSnow);');
       if (m.clearcoat > 0) s.fragmentShader = s.fragmentShader.replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n clearcoatNormal = normalize(mix(clearcoatNormal, normal, .10 + .5 * sSnow) + sNeige);') // couche de vernis : tendue, avec un reste de peau d'orange ; elle part avec les éclats et se ternit sous la crasse
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.clearcoat *= (1. - max(sEcl, sRou * .7)) * (1. - sSnow) * (1. - .75 * sSale) * (1. - .30 * uDecay * smoothstep(.4, .8, sN2.g)); material.clearcoatRoughness = clamp(material.clearcoatRoughness + .16 * uDecay * sN2.b + max(sDet.z, 0.) * .5 + .3 * sSale, .03, 1.);')
         .replace('reflectedLight.indirectDiffuse *= sAmb', 'clearcoatSpecularIndirect *= sAmb; reflectedLight.indirectDiffuse *= sAmb');
       if (!/nonPerturbedNormal/.test(THREE.ShaderChunk.normal_fragment_begin)) s.fragmentShader = s.fragmentShader.replace('nonPerturbedNormal, max', 'normal, max');
     };
-    m.customProgramCacheKey = () => 'site' + micro + grain + '_' + fil + '_' + eclats + '_' + poudre + '_' + plis + (low ? 'L' : '') + (D ? 'D' : '') + (metal ? 'M' : '') + (drift ? 'I' : '') + (pose || '') + clair;
+    m.customProgramCacheKey = () => 'site' + micro + grain + '_' + fil + '_' + eclats + '_' + poudre + '_' + plis + '_' + (creux ?? '') + (low ? 'L' : '') + (D ? 'D' : '') + (metal ? 'M' : '') + (drift ? 'I' : '') + (pose || '') + clair;
     return m;
   }
   const std = p => new THREE.MeshStandardMaterial(p);
   const M = {
-    concrete: site(std({ ...pbr('concrete'), normalScale: new THREE.Vector2(.5, .5) }), { dirty: 'concrete_dirty', pose: 'BANCHE', clair: .94 }),
-    marche: site(std({ ...pbr('concrete_floor'), normalScale: new THREE.Vector2(.7, .7) }), { pose: 'MARCHE', clair: 1.04 }),
-    floor: site(std({ ...pbr('concrete_floor') }), { pose: 'DALLE', clair: .76 }),
-    asphalt: site(std({ ...pbr('asphalt') }), { micro: 'bitume' }),
-    rubble: site(std({ ...pbr('sandstone') }), { tint: [1.02, 1.0, .97, .82], micro: 'pierre' }),
-    panel: site(std({ ...pbr('panel') }), { metal: true }),
-    corrug: site(std({ ...pbr('corrug') }), { metal: true }),
+    concrete: site(std({ ...pbr('concrete'), normalScale: new THREE.Vector2(.5, .5) }), { dirty: 'concrete_dirty', pose: 'BANCHE', clair: .94, creux: [.018, .42, .74] }),
+    marche: site(std({ ...pbr('concrete_floor'), normalScale: new THREE.Vector2(.7, .7) }), { pose: 'MARCHE', clair: 1.04, creux: [.010, .3, .82] }),
+    floor: site(std({ ...pbr('concrete_floor') }), { pose: 'DALLE', clair: .76, creux: [.014, .3, .82] }),
+    asphalt: site(std({ ...pbr('asphalt') }), { micro: 'bitume', creux: [.012, .5, .84] }),
+    rubble: site(std({ ...pbr('sandstone') }), { tint: [1.02, 1.0, .97, .82], micro: 'pierre', creux: [.022, .36, .74] }),
+    panel: site(std({ ...pbr('panel') }), { metal: true, creux: [.008, .34, .84] }),
+    corrug: site(std({ ...pbr('corrug') }), { metal: true, creux: [.022, .70, .97] }),
     grating: site(std({ ...pbr('grating'), alphaTest: .24, side: THREE.DoubleSide }), { metal: true }),
     steel: site(std({ color: 0x8a8d8e, roughness: .42, metalness: .85, normalMap: tx?.pbr('metal').normalMap ?? null, roughnessMap: tx?.pbr('metal').ormMap ?? null }), { micro: 'metal', poudre: .6 }),
     rust: site(std({ ...pbr('rust'), color: 0xa89890, metalness: .18 }), { micro: 'rouille' }),
-    wood: site(std({ ...pbr('planks') }), { micro: 'bois', fil: 1.6 }),
+    wood: site(std({ ...pbr('planks') }), { micro: 'bois', fil: 1.6, creux: [.012, .32, .88] }),
     bark: site(std({ ...pbr('bark') }), { micro: 'ecorce' }),
     dark: site(std({ color: 0x1b1c1d, roughness: .7, metalness: .1 }), { micro: 'plastique', eclats: .5, poudre: .8, plis: .4 }),
     paint: site(std({ color: 0xffffff, roughness: .5, metalness: .05 }), { micro: 'peinture', eclats: 1, poudre: 1 }),
@@ -298,6 +328,21 @@ void pose(vec2 uv) { sUv = uv; sDx = dFdx(uv); sDy = dFdy(uv);
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.85, .5, uWet), .42, vHe.y);')
         .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n { float c = max(dot(normalize(vVu), uSunDir), 0.), o = mix(mix(.35, 1., vHe.x), 1., vHe.y * .5); reflectedLight.directDiffuse *= o * (1. + (.3 + 2.8 * c * c * c) * vec3(1.1, 1., .25) * (1. - uSnow * .7)); reflectedLight.indirectDiffuse *= o; reflectedLight.indirectSpecular *= o * .5; }'); };
     h.customProgramCacheKey = () => 'herbe-bac'; }
+  { // verre : le reflet garde sa force quelle que soit la transparence, le bord de vue renvoie plus ; voile, coulures et traces de doigts d'abord visibles dans la lumière, gouttes sous la pluie
+    const v = M.glass; v.onBeforeCompile = s => { Object.assign(s.uniforms, { uNoise: U.uNoise, uDecay: U.uDecay, uWet: U.uWet, uHaut: MONDE.uHaut, uTime: U.uTime });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;').replace('#include <project_vertex>', '#include <project_vertex>\n { vec4 w = vec4(transformed, 1.); \n#ifdef USE_INSTANCING\n w = instanceMatrix * w;\n#endif\n vWP = (modelMatrix * w).xyz; vWN = inverseTransformDirection(transformedNormal, viewMatrix); }');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform sampler2D uNoise; uniform float uDecay, uWet, uHaut, uTime; float vSale = 0., vGoutte = 0.; vec3 vBille = vec3(0.);')
+        .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness;
+  { vec3 n = normalize(vWN), T = abs(n.y) > .8 ? vec3(1., 0., 0.) : normalize(vec3(n.z, 0., -n.x)), B = abs(n.y) > .8 ? vec3(0., 0., 1.) : vec3(0., 1., 0.); vec2 p = vec2(dot(vWP, T), dot(vWP, B)); float d = distance(vWP, cameraPosition);
+    if (uHaut > .5) { float voile = texture2D(uNoise, p * .31).r * .6 + texture2D(uNoise, p * 1.7 + .3).g * .4, coule = texture2D(uNoise, vec2(p.x * 2.1, p.y * .06 + .4)).b, doigt = texture2D(uNoise, p * 4.3 + .6).a;
+    vSale = clamp((.05 + .30 * uDecay) * smoothstep(.35, .85, voile) + (.05 + .34 * uDecay) * smoothstep(.62, .92, coule) * (1. - .6 * uWet) + .05 * smoothstep(.62, .8, doigt) * smoothstep(.5, .7, voile), 0., .6); }
+    if (uHaut * uWet > .6 && d < 6. && abs(n.y) < .8) for (int k = 0; k < 2; k++) { float c = k == 0 ? .021 : .009; vec2 q = p / c, id = floor(q), f = fract(q) - .5; float h = fract(sin(dot(id, vec2(12.9898, 78.233)) + float(k)) * 43758.5453), r = .16 + .26 * fract(h * 17.); f -= (vec2(fract(h * 7.), fract(h * 31.)) - .5) * .4; f.y *= .82; float l = length(f), m = step(.45, h) * smoothstep(r, r * .7, l) * smoothstep(6., 2. + 2. * float(1 - k), d); vGoutte = max(vGoutte, m); vBille += (T * f.x + B * f.y) / r * m; }
+    roughnessFactor = clamp(roughnessFactor + vSale * .75, .04, 1.); }`)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = normalize(normal + (viewMatrix * vec4(vBille * 1.3, 0.)).xyz);')
+        .replace('#include <opaque_fragment>', `float vF = pow(1. - clamp(abs(dot(normal, geometryViewDir)), 0., 1.), 4.); diffuseColor.a = clamp(diffuseColor.a * mix(.45, 1., vF) + vSale * .75 + vGoutte * .10 + vF * .25, .04, .92);
+  outgoingLight = totalDiffuse * mix(vec3(.55), vec3(1.15, 1.1, 1.), clamp(vSale * 2.5, 0., 1.)) + min(totalSpecular, vec3(40.)) / diffuseColor.a;
+#include <opaque_fragment>`); };
+    v.customProgramCacheKey = () => 'site-verre'; }
   M.shard = site(std({ ...pbr('sandstone') }), { tint: [1.02, 1.0, .97, .82], drift: true, micro: 'pierre' });
 
   // Néons et ampoules : couleur de sommet × gain ; alpha de sommet < 1 = tube abîmé qui clignote.
