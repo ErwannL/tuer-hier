@@ -18,5 +18,11 @@ export function frise(save) {
     }) };
   });
 }
+/** Boucles d'un chapitre où une trace a été abattue à chaque course gagnée : à refaire sans en toucher une. Numéros de 1 à 4. */
+export const aRefaire = c => c.boucles.flatMap((b, k) => b?.ghostKills > 0 ? [k + 1] : []);
+/** « la boucle 3 », « les boucles 2 et 4 ». */
+export const enBoucles = L => (L.length > 1 ? 'les boucles ' : 'la boucle ') + (L.length > 1 ? L.slice(0, -1).join(', ') + ' et ' + L.at(-1) : L[0]);
+/** L'acte a-t-il déjà une fin ? Sa dernière boucle est alors finie, même sans temps. */
+export const acteFini = (save, acte) => (save?.fins ?? []).some(f => f.endsWith('2') === !!acte);
 /** Ce qu'il reste à voir, en nombres. */
 export const compteFrise = save => ({ fins: save?.fins?.length ?? 0, surFins: Object.keys(ENDINGS).length, bandes: LORE.filter(x => save?.seen?.includes(x.id)).length, surBandes: LORE.length });

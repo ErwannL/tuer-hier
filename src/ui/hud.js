@@ -5,6 +5,7 @@ import { REACTIONS, loreById } from '../story/story.js';
 const WEAPONS = { carabine: 'Carabine K-9', pistolet: 'Pistolet Écho', rail: 'Fusil à rail Minuit', lame: 'Lame', grenade: 'Grenade stase' };
 const RAIL = 60, NG = 8, NP = 8;
 
+/** Distance (m) où un enregistreur se signale. */ const BANDE = 70;
 export function createHud(ctx, root) {
   const set = (e, t) => { if (e._t !== t) { e._t = t; e.textContent = t; } }, cls = (e, c, on) => { on = !!on; if (e['_' + c] !== on) { e['_' + c] = on; e.classList.toggle(c, on); } };
   const mv = (e, x, y, r) => { const t = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)${r == null ? '' : ` rotate(${r.toFixed(1)}deg)`}`; if (e._m !== t) { e._m = t; e.style.transform = t; } };
@@ -24,11 +25,11 @@ export function createHud(ctx, root) {
   const hm = h('div.touche', h('i'), h('i'), h('i'), h('i'), h('em')), reload = h('div.recharge', h('i'));
   const hurts = Array.from({ length: 4 }, () => h('i.coup')); let hn = 0;
   // ---- monde ----
-  const tm = h('div.cible-m', h('i'), h('span')), gm = Array.from({ length: NG }, () => { const p = h('u'), n = h('b'), e = h('div.trace-m', h('i'), h('span', p, n)); e.p = p; e.n = n; return e; }), pm = Array.from({ length: NP }, () => h('div.ami-m', h('i'), h('span')));
+  const tm = h('div.cible-m', h('i'), h('span')), gm = Array.from({ length: NG }, () => { const p = h('u'), n = h('b'), e = h('div.trace-m', h('i'), h('span', p, n)); e.p = p; e.n = n; return e; }), pm = Array.from({ length: NP }, () => h('div.ami-m', h('i'), h('span'))), bm = [0, 1].map(() => h('div.bande-m', h('i'), h('span')));
   // ---- textes ----
   let relu = 0; const feed = h('div.fil-morts'), toast = h('div.annonces'), obj = h('div.objectif'), sub = h('div.sous-titres', { 'aria-live': 'polite' }), big = h('div.compte'), amis = h('div.amis');
   const pxN = h('b'), pxL = h('ol'), px = h('div.paradoxe', { 'aria-live': 'polite' }, h('p', h('span', 'Paradoxe'), pxN), pxL);
-  const el = h('div.hud', { hidden: true }, ...gm, ...pm, tm, ret, hm, reload, ...hurts, course, corps, arme, feed, amis, px, toast, obj, big, sub);
+  const el = h('div.hud', { hidden: true }, ...gm, ...pm, ...bm, tm, ret, hm, reload, ...hurts, course, corps, arme, feed, amis, px, toast, obj, big, sub);
   root.append(el);
 
   const v = new Vector3(), V = (p, y) => Array.isArray(p) ? v.set(p[0], p[1] + y, p[2]) : v.set(p.x, p.y + y, p.z);
@@ -118,7 +119,8 @@ export function createHud(ctx, root) {
           const a = L[i]; if (a.kind === 'ghost' && gi < NG && a.alive && a.pos) { V(a.pos, 2.15); const on = project(40), e = gm[gi++], d = dist(a.pos); cls(e, 'la', on && d > 3); if (on) { mv(e, W / 2 + out.x, H / 2 + out.y); set(e.n, (a.label ?? '') + (a.poids ? ` ×${a.poids}` : '')); cls(e, 'loin', multi ? d > 24 && Math.hypot(out.x, out.y) > 70 : d > 45 && !a.poids); cls(e, 'lourd', a.poids > 0); cls(e, 'violet', a.trouble); cls(e, 'marque', !!a.marque); if (a.marque && e._c !== a.marque) e.p.style.background = color(e._c = a.marque); } }
           else if (a.kind === 'remote' && ai < NP && a.pos) { V(a.pos, 2.2); const on = project(40), e = pm[ai++]; cls(e, 'la', on && a.alive !== false); if (on) { mv(e, W / 2 + out.x, H / 2 + out.y); set(e.lastChild, a.label ?? ''); if (e._c !== a.color) { e._c = a.color; e.style.color = color(a.color, '#e9e4da'); } } }
         }
-        while (gi < NG) cls(gm[gi++], 'la', false); while (ai < NP) cls(pm[ai++], 'la', false);
+        /* enregistreurs du chapitre : ils tiennent dans la main, on les signale quand on en approche */ let bi = 0; if (S.mode === 'career') for (const l of ctx.level?.lore ?? []) { if (l.off || bi > 1 || !l.pos) continue; const d = dist(l.pos); if (d > BANDE) continue; V(l.pos, .35); const on = project(40), e = bm[bi++]; cls(e, 'la', on); if (on) { mv(e, W / 2 + out.x, H / 2 + out.y); set(e.lastChild, `Enregistrement ${Math.round(d)} m`); } }
+        while (bi < 2) cls(bm[bi++], 'la', false); while (gi < NG) cls(gm[gi++], 'la', false); while (ai < NP) cls(pm[ai++], 'la', false);
       }
       // chronos des amis, quatre fois par seconde
       cls(amis, 'la', multi); if (multi && now > amiT) { amiT = now + 250; friends(S); }

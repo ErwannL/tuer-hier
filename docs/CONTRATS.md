@@ -350,3 +350,9 @@ Tout objet qu'on peut approcher se bâtit avec ces trousses : pas de boîte nue 
 - `ghostKills` d'une boucle garde la course la plus propre (elle décide de la fin). Elle ne peut donc pas dire si une trace a déjà été abattue : c'est `chapters[c].abattues[l]`, le plus grand nombre jamais abattu, course gagnée ou non, qui ne redescend jamais (`abat`, src/game/save.js).
 - Frise : « Traces épargnées » se lit sur `tuees === 0`, « Traces abattues » sur `abattues > 0`. Les deux peuvent être ouvertes. Une voie masquée dit comment l'ouvrir.
 - Essai : `CAS=voies ESSAI=$PWD/dev/jeu/bugs-node.mjs node dev/jeu/integral-node.mjs essai`.
+
+## Cases masquées et enregistrements (0.8.6)
+- Une case masquée dit toujours ce qui manque : boucles à refaire sans abattre de trace (`aRefaire`, src/game/frise.js), lieu de l'enregistrement et boucle la plus proche (`CACHETTES`, src/story/cachettes.js ; mêmes mots que le niveau, un test compare). La valider mène au bon endroit.
+- En carrière, un enregistreur du chapitre pas encore ramassé se signale à l'écran à moins de 70 m (`BANDE`, src/ui/hud.js).
+- La dernière boucle de l'acte II finit par un film et n'a pas de temps : « Fin » sur la frise, « finie » dans les listes.
+- Essais : `dev/jeu/cases.mjs` ; `node dev/level/bandes.mjs <époque>` dit si les enregistreurs sont accessibles à pied (escaliers raides et grappin non comptés).

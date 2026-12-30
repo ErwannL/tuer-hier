@@ -8,7 +8,7 @@ import { chapterIndex } from './hud.js';
 import { keyName, padName } from './keys.js'; import { DEFAULT_KEYS } from '../player/input.js'; import { debris, legende } from './look.js';
 import { levelOf } from '../game/medals.js'; import { dailyOf, dayKey, dayName, todayBest } from '../game/daily.js'; import { calendrier, contrats, contratsDe, genreDe, niveau, pastille, regle, sceaux, troncons } from './carnet.js';
 import { ACTES, CHAPTERS, ENDINGS, LORE, acteDe, derniere, resultText } from '../story/story.js';
-import { friseOuverte } from '../game/frise.js';
+import { acteFini, friseOuverte } from '../game/frise.js'; import { CACHETTES } from '../story/cachettes.js';
 import { MISSIONS } from '../game/missions/data.js';
 import { ERAS, siteDe } from '../world/layout.js';
 
@@ -22,7 +22,7 @@ const saved = (ui, c, l) => save(ui).chapters?.[c]?.loops?.[l] ?? null;
 export function listeBoucles(ui, i, depuis, vise = true) {
   const [uc, ul] = progress(ui), der = i === uc ? ul : 0;
   return h('ol', CHAPTERS[i].loops.map((o, k) => { const ok = i < uc || (i === uc && k <= ul), s = saved(ui, i, k);
-    return h('li', h('button.boucle', { disabled: !ok, 'data-first': vise && k === der, on: { click: () => ui.lance(i, k, depuis) } }, h('span', ok ? o.title : 'À venir'), h('small', ok ? spawnName(o.spawn) : ''), h('b', s?.time ? time(s.time) : ok ? 'à courir' : ''), h('em', s?.rank ?? ''), ok && sceaux(s?.sceaux, MISSIONS[i]?.[k]?.type, { court: true }))); }));
+    return h('li', h('button.boucle', { disabled: !ok, 'data-first': vise && k === der, on: { click: () => ui.lance(i, k, depuis) } }, h('span', ok ? o.title : 'À venir'), h('small', ok ? spawnName(o.spawn) : '', ok && s?.ghostKills > 0 && h('span.abattue', 'Trace abattue')), h('b', s?.time ? time(s.time) : ok ? k === 3 && i === ACTES[acteDe(i)].a && acteFini(save(ui), acteDe(i)) ? 'finie' : 'à courir' : ''), h('em', s?.rank ?? ''), ok && sceaux(s?.sceaux, MISSIONS[i]?.[k]?.type, { court: true }))); }));
 }
 export function progress(ui) { const u = save(ui).unlocked ?? [0, 0]; return [Math.min(u[0] ?? 0, CHAPTERS.length - 1), Math.min(u[1] ?? 0, 3)]; }
 const started = ui => { const [c, l] = progress(ui); return c + l > 0 || !!saved(ui, 0, 0)?.time; };
@@ -86,7 +86,7 @@ export const screens = {
       const found = lore(i).filter(x => seen.includes(x.id));
       const col = h('article.epoque', { style: { '--usure': E.decay }, class: open ? '' : 'ferme' },
         h('button.tete', { disabled: !open, 'aria-label': `Chapitre ${i + 1}`, on: { click: () => select(i), focus: () => ui.nav.survol || select(i) } }, cut(E.name.split(',')[0], fault(c.era), '58%'), h('small', E.name.split(',')[1])),
-        h('div.corps-e', h('h2', c.title), h('p', c.synopsis), loops, open && plan({ spawn: c.loops[i === uc ? ul : 3].spawn, past: c.loops.slice(0, i === uc ? ul : 3).map(o => o.spawn), large: true }), h('p.trouve', found.length ? found.map(x => h('button.lien', { on: { click: () => ui.show('lore', { item: x }) } }, x.title)) : 'Aucun enregistrement trouvé ici.')),
+        h('div.corps-e', h('h2', c.title), h('p', c.synopsis), loops, open && plan({ spawn: c.loops[i === uc ? ul : 3].spawn, past: c.loops.slice(0, i === uc ? ul : 3).map(o => o.spawn), large: true }), h('p.trouve', found.map(x => h('button.lien', { on: { click: () => ui.show('lore', { item: x }) } }, x.title)), found.length < lore(i).length && h('span', `À trouver : ${lore(i).filter(x => !found.includes(x)).map(x => CACHETTES[x.id][0]).join(' ; ')}`))),
         h('p.verrou', open ? c.title : `Termine le chapitre ${i}`));
       cols.push(col);
     });
