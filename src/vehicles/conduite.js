@@ -44,7 +44,7 @@ export function createConduite(ctx, api) {
     const pad = I.usingPad, gaz = pad ? (I.gachette?.(7) ?? 0) - (I.gachette?.(6) ?? 0) : I.moveY, dir = on ? I.moveX : 0; C.pilote = true;
     // clavier : le volant part vite et revient plus vite encore ; manette : courbe douce au centre
     if (pad) braque = damp(braque, Math.sign(dir) * Math.abs(dir) ** 1.35, 16, dt); else { const k = dir ? Math.sign(dir) !== Math.sign(braque) && braque ? 8 : 4.2 - 1.6 * clamp(x.speed / 32, 0, 1) : 6.5; braque += clamp(dir - braque, -k * dt, k * dt); }
-    C.cmd.gaz = on ? clamp(gaz, -1, 1) : 0; C.cmd.braque = clamp(braque, -1, 1); C.cmd.main = on && I.held('jump'); C.cmd.pique = on ? clamp(I.moveY, -1, 1) : 0; C.dort = false; if (x.feu && x.feu < 1.6) C.cmd.gaz *= .5;
+    C.cmd.gaz = on ? clamp(gaz, -1, 1) : J.guide?.gaz ?? 0; C.cmd.braque = clamp(braque, -1, 1); C.cmd.main = on ? I.held('jump') : !!J.guide?.main; C.cmd.pique = on ? clamp(I.moveY, -1, 1) : 0; C.dort = false; if (x.feu && x.feu < 1.6) C.cmd.gaz *= .5;
     if (on) { x.klaxon = I.held('horn'); if (I.pressed('lights')) x.phares = !x.phares; if (I.pressed('view')) { vue = vue === 'dedans' ? 'poursuite' : 'dedans'; ctx.settings.vueVehicule = vue; camInit = false; } }
     C.avance(dt, api.monde); etat(x); choque(x); if (v !== x) return; // projeté par le choc
     // porté par une plateforme mobile, retourné, noyé, tombé

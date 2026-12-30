@@ -333,3 +333,9 @@ Tout objet qu'on peut approcher se bâtit avec ces trousses : pas de boîte nue 
 - Après Échap, Chrome refuse la souris environ 1,3 s, puis exige un geste (Échap n'en est pas un). Le jeu n'attend pas et ne rouvre jamais la pause pour ça : `src/ui/souris.js` redemande la souris, puis affiche « Clique pour capturer la souris ».
 - Un appui sur Échap n'agit qu'une fois : `nav.js` le sert d'abord et le marque (`preventDefault`), `souris.js` et `input.js` l'ignorent alors, répétitions comprises.
 - Essai : `PAUSE=fenetre|plein|refus node tools/essai.mjs dev/jeu/pause.mjs 960 540` (faux navigateur aux règles de Chrome).
+
+## Du jeu aux scènes (0.8.3)
+- Demande d'Erwann : aucune scène ne doit couper l'action (moto en l'air, puis il marche). Fin de l'acte II : `src/cinema/arrivee.js` prend la main (`player.guide`), freine l'engin, attend le sol, fait descendre et marcher, puis lève la poussière avant d'ouvrir le film.
+- Tout autre passage se fait sous le voile : `ui.couvre(ms, 'noir' | 'sable')`, changer la caméra, `ui.decouvre(ms)`. Jamais de saut de caméra à découvert.
+- La caméra de mise à mort part de ce que le joueur voit (volant et vue arrière compris).
+- Essais : `dev/jeu/arrivee.mjs` (mesures ; `VUES=1` pour les images), `dev/jeu/raccords.mjs`, `dev/jeu/frise-menu.mjs`.

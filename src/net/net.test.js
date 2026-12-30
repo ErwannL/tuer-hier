@@ -285,7 +285,7 @@ test('room : 8 enregistrements de 60 Ko, 12 % de pertes', { timeout: 60000 }, as
 
 test('actes : le fantôme emporte ses explosions ; en direct, les amis les reçoivent une seule fois', { timeout: 30000 }, async () => {
   const hub = new FakeHub({ loss: 0.05, lag: [10, 40] }), { bots } = await room(3, hub, i => () => 1.6 + i * 0.1), acts = [{ a: 'x', k: 'fut:-12,3,40', t: 0.5 }]; for (const b of bots) { b.rec = (sp, t) => ({ ...makeRec(sp, t), acts }); b.vu = []; b.net.on('boum', e => b.vu.push(e)); }
-  bots[0].net.startMatch({ rounds: 2 }); await until(() => bots.every(b => b.net.phase === 'run')); bots[1].net.boum('fut:-12,3,40'); bots[1].net.boum('<script>'); bots[0].net.boum('bonbonne:4,0,9');
+  bots[0].net.startMatch({ rounds: 2 }); await until(() => bots.every(b => b.net.phase === 'run')); hub.loss = 0; /* une explosion en direct n'est envoyée qu'une fois, exprès : perdue, elle revient avec le fantôme */ bots[1].net.boum('fut:-12,3,40'); bots[1].net.boum('<script>'); bots[0].net.boum('bonbonne:4,0,9'); await sleep(200); hub.loss = 0.05;
   await until(() => bots.every(b => b.loads.length === 2), 15000); for (const b of bots) assert.deepEqual(b.net.ghosts.map(g => g.rec.acts), [acts, acts, acts]);
   assert.deepEqual(bots[1].vu.map(e => e.k), ['bonbonne:4,0,9']); assert.deepEqual(bots[0].vu.map(e => [e.id, e.k]), [[bots[1].net.id, 'fut:-12,3,40']]); assert.ok(bots[2].vu.length <= 2); for (const b of bots) await b.stop();
 });
