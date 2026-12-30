@@ -18,6 +18,12 @@ const fact = (k, v, c = '') => h('div' + c, h('dt', k), h('dd', v));
 const loopOf = (c, l) => CHAPTERS[c]?.loops[l];
 const save = ui => ui.ctx.game?.save ?? {};
 const saved = (ui, c, l) => save(ui).chapters?.[c]?.loops?.[l] ?? null;
+/** Les quatre boucles d'un chapitre, à rejouer. depuis : l'écran où l'on reviendra en quittant. */
+export function listeBoucles(ui, i, depuis, vise = true) {
+  const [uc, ul] = progress(ui), der = i === uc ? ul : 0;
+  return h('ol', CHAPTERS[i].loops.map((o, k) => { const ok = i < uc || (i === uc && k <= ul), s = saved(ui, i, k);
+    return h('li', h('button.boucle', { disabled: !ok, 'data-first': vise && k === der, on: { click: () => ui.lance(i, k, depuis) } }, h('span', ok ? o.title : 'À venir'), h('small', ok ? spawnName(o.spawn) : ''), h('b', s?.time ? time(s.time) : ok ? 'à courir' : ''), h('em', s?.rank ?? ''), ok && sceaux(s?.sceaux, MISSIONS[i]?.[k]?.type, { court: true }))); }));
+}
 export function progress(ui) { const u = save(ui).unlocked ?? [0, 0]; return [Math.min(u[0] ?? 0, CHAPTERS.length - 1), Math.min(u[1] ?? 0, 3)]; }
 const started = ui => { const [c, l] = progress(ui); return c + l > 0 || !!saved(ui, 0, 0)?.time; };
 /** Décalage des titres : la fêlure se referme à mesure qu'on remonte vers le neuf. */
@@ -63,23 +69,23 @@ export const screens = {
   },
 
   title(ui) {
+    ui.depuis = null;
     const key = dayKey(), D = save(ui).daily ?? {}, day = dailyOf(key), best = todayBest(D, key), A = save(ui).agent ?? { xp: 0, medals: [] };
     const g = ui.ctx.game, [c, l] = progress(ui), on = started(ui), done = !!save(ui).ending2;
     return { el: h('section.ecran.titre', h('p.version', 'Version ' + (typeof __VERSION__ === 'string' ? __VERSION__ : 'de travail')), h('div.colonne', logo(), h('nav.menu', { 'aria-label': 'Menu principal' },
       btn(on ? 'Continuer' : 'Commencer', () => on || save(ui).cine?.length ? g?.startCareer?.(c, l) : g?.firstRun?.(), { 'data-first': true, sub: done && derniere(c, l) ? 'Il reste d’autres fins' : on ? `${c === ACTES[1].de && !l ? 'Acte II, chapitre 6 : ' + CHAPTERS[c].title : `Chapitre ${c + 1}, boucle ${l + 1} : ${loopOf(c, l).title}`}` : 'La cible est toujours la même' }),
-      btn('Carrière', () => ui.show('career')), friseOuverte(save(ui)) && btn('Frise des fins', () => ui.show('frise'), { sub: `${save(ui).fins.length} fin${save(ui).fins.length > 1 ? 's' : ''} sur ${Object.keys(ENDINGS).length}` }), btn('Défi du jour', () => g?.startDaily?.(), { sub: best != null ? `${time(best)} s aujourd’hui` : day.consigne.title }), btn('Boucle infinie', () => ui.show('endless')), btn('Multijoueur', () => ui.show('multi')), btn('Agent', () => ui.show('agent'), { sub: `Niveau ${levelOf(A.xp).n}, ${A.medals.length} médaille${A.medals.length > 1 ? 's' : ''}` }), btn('Réglages', () => ui.show('settings')), btn('Crédits', () => ui.show('credits')))), slowNote(ui)) };
+      btn('Carrière', () => ui.show('career'), { sub: 'Choisir une boucle' }), friseOuverte(save(ui)) && btn('Frise des fins', () => ui.show('frise'), { sub: `${save(ui).fins.length} fin${save(ui).fins.length > 1 ? 's' : ''} sur ${Object.keys(ENDINGS).length}` }), btn('Défi du jour', () => g?.startDaily?.(), { sub: best != null ? `${time(best)} s aujourd’hui` : day.consigne.title }), btn('Boucle infinie', () => ui.show('endless')), btn('Multijoueur', () => ui.show('multi')), btn('Agent', () => ui.show('agent'), { sub: `Niveau ${levelOf(A.xp).n}, ${A.medals.length} médaille${A.medals.length > 1 ? 's' : ''}` }), btn('Réglages', () => ui.show('settings')), btn('Crédits', () => ui.show('credits')))), slowNote(ui)) };
   },
 
   career(ui, d = {}) {
-    const [uc, ul] = progress(ui), g = ui.ctx.game; let sel = Math.min(uc, d.chapitre ?? uc), acte = -1; const cols = [], frise = h('div.frise'), axe = [h('span'), h('span')], sous = h('p'), sel0 = sel, retour = d.chapitre != null && friseOuverte(save(ui)) ? () => ui.show('frise') : ui.back;
+    const [uc, ul] = progress(ui); let sel = Math.min(uc, d.chapitre ?? uc), acte = -1; const cols = [], frise = h('div.frise'), axe = [h('span'), h('span')], sous = h('p'), sel0 = sel;
     const seen = save(ui).seen ?? []; const lore = i => LORE.filter(x => x.chapter === i + 1);
     CHAPTERS.forEach((c, i) => {
       const open = i <= uc, E = ERAS[c.era];
-      const loops = h('ol', c.loops.map((o, k) => { const ok = i < uc || (i === uc && k <= ul), s = saved(ui, i, k);
-        return h('li', h('button.boucle', { disabled: !ok, 'data-first': i === sel0 && k === (sel0 === uc ? ul : 0), on: { click: () => g?.startCareer?.(i, k) } }, h('span', ok ? o.title : 'À venir'), h('small', ok ? spawnName(o.spawn) : ''), h('b', s?.time ? time(s.time) : ok ? 'à courir' : ''), h('em', s?.rank ?? ''), ok && sceaux(s?.sceaux, MISSIONS[i]?.[k]?.type, { court: true }))); }));
+      const loops = listeBoucles(ui, i, 'career', i === sel0);
       const found = lore(i).filter(x => seen.includes(x.id));
       const col = h('article.epoque', { style: { '--usure': E.decay }, class: open ? '' : 'ferme' },
-        h('button.tete', { disabled: !open, 'aria-label': `Chapitre ${i + 1}`, on: { click: () => select(i), focus: () => select(i) } }, cut(E.name.split(',')[0], fault(c.era), '58%'), h('small', E.name.split(',')[1])),
+        h('button.tete', { disabled: !open, 'aria-label': `Chapitre ${i + 1}`, on: { click: () => select(i), focus: () => ui.nav.survol || select(i) } }, cut(E.name.split(',')[0], fault(c.era), '58%'), h('small', E.name.split(',')[1])),
         h('div.corps-e', h('h2', c.title), h('p', c.synopsis), loops, open && plan({ spawn: c.loops[i === uc ? ul : 3].spawn, past: c.loops.slice(0, i === uc ? ul : 3).map(o => o.spawn), large: true }), h('p.trouve', found.length ? found.map(x => h('button.lien', { on: { click: () => ui.show('lore', { item: x }) } }, x.title)) : 'Aucun enregistrement trouvé ici.')),
         h('p.verrou', open ? c.title : `Termine le chapitre ${i}`));
       cols.push(col);
@@ -91,7 +97,7 @@ export const screens = {
       acte = a; frise.replaceChildren(...ACTES.map((B, k) => k === a ? cols.slice(B.de, B.a + 1).reverse() : volets[k]).reverse().flat()); axe[0].textContent = A.fin; axe[1].textContent = A.debut; sous.textContent = `${A.titre}. ${A.nom}.`;
     }
     select(sel);
-    return { el: h('section.ecran.carriere', h('header', ui.backBtn(retour), h('h1', 'Carrière'), sous, friseOuverte(save(ui)) && h('button.lien', { on: { click: () => ui.show('frise') } }, 'Voir la frise des fins')), frise, h('footer.axe', axe[0], h('i'), axe[1])), back: retour };
+    return { el: h('section.ecran.carriere', h('header', ui.backBtn(), h('h1', 'Carrière'), sous), frise, h('footer.axe', axe[0], h('i'), axe[1])), back: ui.back };
   },
 
   lore(ui, { item, retour }) {
