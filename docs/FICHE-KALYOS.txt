@@ -11,7 +11,7 @@ Couleur : #ff4b1f
 Source : tuer-hier-sources.zip (projet complet, à reconstruire avec npm install, node tools/build.mjs, node tools/livrer.mjs)
 Adresse https existante : aucune sur un domaine à part
 À servir : le dossier dist/ (index.html). Toutes les adresses sont relatives, rien ne vient d'un autre site.
-Version et taille : 0.8.5, 77 Mo de fichiers (limite 150) ; jouable après environ 12 Mo, le reste (autres cartes, images en pleine taille) arrive ensuite
+Version et taille : 0.8.6, 77 Mo de fichiers (limite 150) ; jouable après environ 12 Mo, le reste (autres cartes, images en pleine taille) arrive ensuite
 Serveur : Node 22, un seul fichier, sans npm install : node server/server.mjs
   Il sert la page et les salons. Mémoire mesurée : 99 Mo avec 96 joueurs simulés.
   Réglages : HOST, PORT, BASE, DATA (voir .env.example). État : api/info répond 200.
@@ -29,6 +29,7 @@ Nouveautés 0.4 : trois cartes (l'Institut, la ville basse, le désert du Site 1
   Une ancienne sauvegarde terminée ouvre directement le chapitre 6.
 Nouveautés 0.7 : décors, objets, véhicules, effets et sons enrichis sur les trois cartes ; contrats, sceaux, temps par tronçon et relance immédiate ;
   corrections de bugs (fin de l'acte I au téléphone, contrats perdus, sauvegardes abîmées).
+Nouveautés 0.8.6 : chaque case masquée de la frise dit quoi faire pour l'ouvrir ; les enregistrements ont un lieu écrit et un repère à l'écran à moins de 70 m.
 Nouveautés 0.8.5 : sur la frise, la voie « Traces abattues » s'ouvre aussi quand on rejoue un chapitre déjà fini proprement ; une voie masquée dit comment l'ouvrir.
 Nouveautés 0.8.4 : la frise des fins et la carrière sont deux écrans séparés ; un chapitre de la frise ouvre ses boucles sur place ; en quittant, on revient à l'écran d'où l'on vient.
 Nouveautés 0.8.3 : passages fluides du jeu aux scènes (l'engin freine, on en descend, on marche, puis la scène s'ouvre ; fondus ailleurs) ; frise des fins au menu principal ; mot « undefined » retiré.
