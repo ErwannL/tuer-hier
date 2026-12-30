@@ -36,6 +36,7 @@ export function loadSave() {
     if (r.kills) r.kills = cleanKills(r.kills);
     else if (n.ghostKills >= l && l) r.kills = Array.from({ length: l }, (_, i) => ({ k: 'b' + i, t: Math.max(0, x.time - 1) })); // sauvegarde 0.1 : toutes les traces avaient été abattues, l'heure n'était pas notée
   }));
+  CHAPTERS.forEach((C, c) => { const A = s.chapters?.[c]?.abattues; C.loops.forEach((_, l) => { const x = o.chapters[c].loops[l], vues = new Set((x?.rec?.kills ?? []).map(k => k.k).filter(k => /^b\d$/.test(k))).size; abat(o, c, l, Math.min(l, Math.max(0, num(A?.[l], 0) | 0, x?.ghostKills ?? 0, vues))); }); }); // avant la 0.8.5, rien n'était noté : la dernière course sait encore qui elle a abattu
   if (Array.isArray(s.unlocked)) o.unlocked = [Math.max(0, Math.min(CHAPTERS.length - 1, s.unlocked[0] | 0)), Math.max(0, Math.min(3, s.unlocked[1] | 0))];
   for (const C of CHAPTERS) if (num(s.endless?.[C.era])) o.endless[C.era] = s.endless[C.era];
   for (const k of ['seen', 'cine']) if (Array.isArray(s[k])) o[k] = s[k].filter(x => typeof x === 'string').slice(0, 160);
@@ -43,6 +44,10 @@ export function loadSave() {
   o.fins = Object.keys(ENDINGS).filter(k => k === o.ending || k === o.ending2 || Array.isArray(s.fins) && s.fins.includes(k));
   if (o.ending && o.unlocked[0] === ACTES[0].a && o.unlocked[1] === 3) o.unlocked = [ACTES[1].de, 0]; // carrière finie avant l'acte II : la suite est ouverte
   o.agent = cleanAgent(s.agent); o.daily = cleanDaily(s.daily); return o; // absents d'une sauvegarde 0.1 : on part de zéro sans toucher au reste
+}
+/** Traces abattues dans une boucle, au plus, toutes courses comprises (gagnées ou non). Ne redescend jamais, contrairement à ghostKills (la course la plus propre, qui décide de la fin). Rend vrai si c'est une première dans le chapitre. */
+export function abat(save, c, l, n) {
+  if (!(n > 0)) return false; const C = save.chapters[c], A = C.abattues ??= [0, 0, 0, 0], neuf = !A.some(Boolean); A[l] = Math.max(A[l] ?? 0, n); return neuf;
 }
 export const storeSave = s => write(K, s);
 /** Une boucle rejouée ne fait jamais perdre : le meilleur temps, ses passages, le meilleur rang et la course la plus propre restent acquis. La trace, elle, est toujours la dernière course : ce qu'on vient de faire est ce qui se rejoue dans les boucles suivantes. */

@@ -345,3 +345,8 @@ Tout objet qu'on peut approcher se bâtit avec ces trousses : pas de boîte nue 
 - Frise : un chapitre ouvre ses quatre boucles sur place (`.volet-f`), un second choix lance. Carrière : une date se déplie au clic, au clavier ou à la manette, jamais au survol (`ui.nav.survol`).
 - Lancer une boucle depuis un écran passe par `ui.lance(chapitre, boucle, 'frise' | 'career')` ; `game.quit()` y ramène sur le bon chapitre (`ui.menu`). Le menu principal remet `depuis` à zéro.
 - Essai : `dev/jeu/frise-menu.mjs`.
+
+## Les deux voies d'un chapitre (0.8.5)
+- `ghostKills` d'une boucle garde la course la plus propre (elle décide de la fin). Elle ne peut donc pas dire si une trace a déjà été abattue : c'est `chapters[c].abattues[l]`, le plus grand nombre jamais abattu, course gagnée ou non, qui ne redescend jamais (`abat`, src/game/save.js).
+- Frise : « Traces épargnées » se lit sur `tuees === 0`, « Traces abattues » sur `abattues > 0`. Les deux peuvent être ouvertes. Une voie masquée dit comment l'ouvrir.
+- Essai : `CAS=voies ESSAI=$PWD/dev/jeu/bugs-node.mjs node dev/jeu/integral-node.mjs essai`.

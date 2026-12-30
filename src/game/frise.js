@@ -5,8 +5,8 @@ export const VOIES = ['stable', 'tirer', 'poser'];
 /** La frise s'ouvre avec la première fin. */
 export const friseOuverte = save => (save?.fins?.length ?? 0) > 0;
 /**
- * [{ de, a, ouvert, fini, chapitres: [{ c, ouvert, fini, tuees, boucles: [boucle|null], bandes: [{ item, trouve }] }], fins: [{ id, voie, vue }] }]
- * tuees : traces abattues dans le chapitre, null tant qu'il n'est pas fini. Une fin vue vaut un acte fini, même si sa dernière boucle n'a pas laissé de temps (arme posée).
+ * [{ de, a, ouvert, fini, chapitres: [{ c, ouvert, fini, tuees, abattues, boucles: [boucle|null], bandes: [{ item, trouve }] }], fins: [{ id, voie, vue }] }]
+ * tuees : traces abattues dans le chapitre (la course la plus propre de chaque boucle, comme pour la fin), null tant qu'il n'est pas fini. abattues : le plus grand nombre jamais abattu ; les deux voies peuvent donc être vues. Une fin vue vaut un acte fini, même si sa dernière boucle n'a pas laissé de temps (arme posée).
  */
 export function frise(save) {
   const vues = save?.fins ?? [], uc = save?.unlocked?.[0] ?? 0, seen = save?.seen ?? [];
@@ -14,7 +14,7 @@ export function frise(save) {
     const fins = VOIES.map(voie => { const id = voie + (k ? '2' : ''); return { id, voie, vue: vues.includes(id), titre: ENDINGS[id].title }; }), fini = fins.some(f => f.vue);
     return { de: A.de, a: A.a, ouvert: uc >= A.de || fini, fini, fins, chapitres: CHAPTERS.slice(A.de, A.a + 1).map((C, i) => {
       const c = A.de + i, b = C.loops.map((_, l) => save?.chapters?.[c]?.loops?.[l] ?? null), done = fini || c < uc;
-      return { c, ouvert: done || c <= uc, fini: done, boucles: b, tuees: done ? b.reduce((n, x) => n + (x?.ghostKills ?? 0), 0) : null, bandes: LORE.filter(x => x.chapter === c + 1).map(item => ({ item, trouve: seen.includes(item.id) })) };
+      return { c, ouvert: done || c <= uc, fini: done, boucles: b, tuees: done ? b.reduce((n, x) => n + (x?.ghostKills ?? 0), 0) : null, abattues: b.reduce((n, x, l) => n + Math.max(x?.ghostKills ?? 0, save?.chapters?.[c]?.abattues?.[l] ?? 0), 0), bandes: LORE.filter(x => x.chapter === c + 1).map(item => ({ item, trouve: seen.includes(item.id) })) };
     }) };
   });
 }

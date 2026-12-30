@@ -28,9 +28,9 @@ export function friseScreen(ui, { neuve, chapitre } = {}) {
         c.ouvert && (() => ouvre(c.c, carte)), c.ouvert ? h('span.im', img(C.era)) : h('span.im.nuit'), h('span.nom', h('small', String(c.c + 1)), c.ouvert ? C.title : '???'), h('span.rangs', c.boucles.map(b => h('i', { class: b ? 'r' + b.rank : '' }, b?.rank ?? ''))));
       if (c.ouvert && c.c === chapitre && !neuve) retenu = carte;
       c.bandes.forEach((b, j) => { const y = j ? 39.5 : 4.5; lien(`M${x + CARTE / 2} ${j ? M + 8 : M - 8}V${j ? y - 2.5 : y + 2.5}`, b.trouve, 'fin'); noeud('bande-f' + (b.trouve ? '' : ' masque'), [x + CARTE / 2 - 7.5, y, 15, 5], b.trouve ? [b.item.title, [b.item.who, b.item.date].filter(Boolean).join(', '), 'Valider : lire'] : ['Enregistrement', c.ouvert ? `Il reste un enregistrement à trouver au chapitre ${c.c + 1}.` : 'Pas encore trouvé.'], b.trouve && (() => ui.show('lore', { item: b.item, retour: () => ui.show('frise') })), b.trouve ? b.item.title : '???'); });
-      for (const [y, ok, t, note] of [[14.5, c.tuees === 0, 'Traces épargnées', 'Tu n’as abattu aucun de ceux que tu as été.'], [29.5, c.tuees > 0, c.tuees > 1 ? `${c.tuees} traces abattues` : 'Trace abattue', 'Tu as tiré sur toi. Ça compte, à la fin.']]) {
+      for (const [y, ok, t, note] of [[14.5, c.tuees === 0, 'Traces épargnées', 'Tu n’as abattu aucun de ceux que tu as été.'], [29.5, c.abattues > 0, c.abattues > 1 ? `${c.abattues} traces abattues` : 'Trace abattue', c.tuees === 0 ? 'Tu as tiré sur toi. Une autre fois, tu t’es épargné.' : 'Tu as tiré sur toi. Ça compte, à la fin.']]) {
         const x0 = mx - ISSUE / 2; lien(trait(x + CARTE, M, x0, y), ok); lien(trait(x0 + ISSUE, y, fin, M), ok);
-        noeud('issue-f' + (y > M ? ' bas' : '') + (ok ? '' : ' masque'), [x0, y, ISSUE, 5.4], ok ? [t, note] : ['Autre voie', c.fini ? 'Tu as fait autrement dans ce chapitre.' : 'Rien n’est encore joué ici.'], null, ok ? t : '???');
+        noeud('issue-f' + (y > M ? ' bas' : '') + (ok ? '' : ' masque'), [x0, y, ISSUE, 5.4], ok ? [t, note] : ['Autre voie', !c.ouvert ? 'Rien n’est encore joué ici.' : y > M ? 'Rejoue la boucle 2, 3 ou 4 et abats une de tes traces.' : 'Finis chaque boucle au moins une fois sans abattre de trace.'], null, ok ? t : '???');
       }
       x = fin;
     });
