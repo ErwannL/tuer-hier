@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { SPAWNS, CORE, TARGET_ROUTES, PAR, SITES, siteDe, spawnsDe } from '../world/layout.js';
 import { ACTES, CHAPTERS, ENDINGS, finaleDe, acteDe, derniere, loreById, pickEnding } from '../story/story.js';
 import { Recorder } from './recorder.js'; import { createParadoxe } from './paradoxe.js';
-import { loadSave, storeSave, emptySave, saveSettings, mergeLoop } from './save.js';
-import { FANTOME } from '../world/couleurs.js'; import { createMulti } from './multi.js'; import { doux, surVol, traceVol } from './vol.js';
+import { loadSave, storeSave, emptySave, saveSettings, mergeLoop, abat } from './save.js';
+import { friseOuverte } from './frise.js'; import { FANTOME } from '../world/couleurs.js'; import { createMulti } from './multi.js'; import { doux, surVol, traceVol } from './vol.js';
 import { bindStyle } from './style.js'; import { Splits, bilanTroncons, ideal, mieux, ringTimes, troncons } from './splits.js'; import { dailyOf, dayKey, storeDaily, todayBest } from './daily.js';
 import { createGameSecrets } from './secrets.js';
 import { createScenes } from './scenes/index.js'; import { createCinema } from '../cinema/index.js';
@@ -159,7 +159,7 @@ export function createGame(ctx) {
       await ui.couvre(420); if (id !== run) return void ui.decouvre(300); game.orbit(); phase('menu'); if (!CHAPTERS[c].outro.length) ui.decouvre(600); if (CHAPTERS[c].outro.length) await ui.cutscene('outro:c' + (c + 1)); if (id !== run) return;
       if (c < CHAPTERS.length - 1) return game.startCareer(c + 1, 0); game.quit();
     },
-    quit() { const carriere = S.mode === 'career'; laisse(); /* un contrat annoncé rempli reste acquis */ run++; if (S.mode === 'multi') multi.leave(); timers = []; radio = []; choice = null; cutFilm(); film2.ferme(); hud.subtitle(null, ''); hud.objective(null); player.spawn({ pos: SPAWNS[S.spawn].pos, yaw: SPAWNS[S.spawn].yaw }); /* ni blessure, ni rechargement, ni grenade en vol derrière le menu */ style.reset(); mission.fin(); px.fin(); ctx.vehicles.reset(); actors.reset(); clock.clearEffects(); clock.running = false; player.enabled = false; player.unlock(); S.mode = null; S.ghosts = []; hud.show(false); post.clear?.(); Object.assign(post.state, { health: 1, danger: 0, scope: 0, focus: 0, rewind: 0 }); game.orbit(); phase('menu'); carriere && ui.menu ? ui.menu(S.chapter) : ui.show('title'); },
+    quit() { const carriere = S.mode === 'career'; laisse(); if (carriere) storeSave(game.save); /* traces abattues dans une course abandonnée */ /* un contrat annoncé rempli reste acquis */ run++; if (S.mode === 'multi') multi.leave(); timers = []; radio = []; choice = null; cutFilm(); film2.ferme(); hud.subtitle(null, ''); hud.objective(null); player.spawn({ pos: SPAWNS[S.spawn].pos, yaw: SPAWNS[S.spawn].yaw }); /* ni blessure, ni rechargement, ni grenade en vol derrière le menu */ style.reset(); mission.fin(); px.fin(); ctx.vehicles.reset(); actors.reset(); clock.clearEffects(); clock.running = false; player.enabled = false; player.unlock(); S.mode = null; S.ghosts = []; hud.show(false); post.clear?.(); Object.assign(post.state, { health: 1, danger: 0, scope: 0, focus: 0, rewind: 0 }); game.orbit(); phase('menu'); carriere && ui.menu ? ui.menu(S.chapter) : ui.show('title'); },
     pause() {
       if (!(['run', 'countdown', 'intro'].includes(S.phase) || film2.active && S.phase === 'won') || ui.current) return;
       if (S.mode === 'multi') { player.enabled = false; player.unlock(); ui.show('pause'); return; }
@@ -231,7 +231,7 @@ export function createGame(ctx) {
   ev.on('ghostKilledTarget', () => { if (S.phase === 'run' && S.mode !== 'multi') lose('ghost'); });
   ev.on('ghostKilled', ({ ghost, by }) => {
     const g = S.ghosts.find(x => x.actor === ghost); if (!g || !g.alive) return; if (by === 'player') px.choc(ghost.pos.clone().setY(ghost.pos.y + 1)); if (S.phase === 'run') px.efface(g, by); g.alive = false; beat();
-    if (by === 'player') { S.ghostKills++; if (g.key) rec?.kill(g.key, clock.t, px.cause()); S.stability = Math.max(0, 1 - .8 * S.ghostKills / S.ghosts.length); hud.killfeed({ killer: 'Toi', victim: g.label }); post.pulse?.('glitch', .8, 500); if (S.mode === 'multi') multi.ghostKilled(g.id); }
+    if (by === 'player') { S.ghostKills++; if (S.mode === 'career' && S.phase === 'run' && abat(game.save, S.chapter, S.loop, S.ghostKills) && friseOuverte(game.save)) hud.toast('Autre voie ouverte sur la frise des fins', 5000); if (g.key) rec?.kill(g.key, clock.t, px.cause()); S.stability = Math.max(0, 1 - .8 * S.ghostKills / S.ghosts.length); hud.killfeed({ killer: 'Toi', victim: g.label }); post.pulse?.('glitch', .8, 500); if (S.mode === 'multi') multi.ghostKilled(g.id); }
   });
   ev.on('playerDead', ({ cause }) => { if (S.phase !== 'run') return; if (S.mode === 'multi') return multi.died(); const id = run, time = clock.t; timers = []; choice = null; clock.running = false; radio = []; post.state.danger = 0; phase('dead'); const d = account({ won: false, reason: cause, time }); later(650, () => { if (id !== run) return; hud.show(false); player.unlock(); ui.show('dead', d); }); });
   ev.on('pointerlost', () => game.pause());
