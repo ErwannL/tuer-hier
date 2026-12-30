@@ -19,6 +19,8 @@ export function createUI(ctx) {
   let boot = true, floor = 0; const look = createLook(ctx, root);
   const kit = {
     ctx, nav, pleinEcran, get calm() { return calm(); }, show: (n, d) => ui.show(n, d), hide: () => ui.hide(), back: () => ui.show('title'),
+    /** Écran d'où une boucle est rejouée ('career' ou 'frise') : on y revient en quittant. Le menu principal l'oublie. */
+    depuis: null, lance(c, l, depuis) { kit.depuis = depuis; return ctx.game?.startCareer?.(c, l); },
     backBtn: (fn = kit.back, t = 'Retour') => h('button.retour', { 'data-retour': true, on: { click: () => fn() } }, h('span', { 'aria-hidden': 'true' }, '←'), t),
     apply(patch) { if (ctx.game?.applySettings) ctx.game.applySettings(patch); else { Object.assign(ctx.settings ??= {}, patch); ctx.events?.emit('settings', { settings: ctx.settings }); } },
   };
@@ -33,6 +35,8 @@ export function createUI(ctx) {
       const f = name === 'settings' ? settingsScreen : name === 'agent' ? agentScreen : name === 'frise' ? friseScreen : sceneScreens[name] ?? screens[name]; if (!f) return console.warn('[ui] écran inconnu', name);
       nav.emit('open'); mount(name, f(kit, data ?? {}));
     },
+    /** En quittant la carrière : l'écran où la boucle a été choisie, sur son chapitre ; sinon le menu principal. */
+    menu(chapitre) { ui.show(kit.depuis ?? 'title', { chapitre }); },
     hide() { if (boot && ui.current === 'loading') return; drop(); ui.current = null; delete document.documentElement.dataset.ecran; },
     /** Barre de chargement. p de 0 à 1 ; 0 avec un texte : panne. La barre ne recule jamais : pendant le démarrage, l'étape « époque » (0 à 1) n'avance que dans sa part. */
     loading(p, txt) {

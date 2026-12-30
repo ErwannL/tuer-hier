@@ -37,8 +37,8 @@ export function createNav(ctx, root) {
   addEventListener('mousedown', e => { if (capture) { e.preventDefault(); e.stopPropagation(); capture('Mouse' + e.button); } }, true);
   addEventListener('wheel', e => { if (capture) { e.stopPropagation(); capture(e.deltaY > 0 ? 'WheelDown' : 'WheelUp'); } }, true);
   addEventListener('contextmenu', e => { if (scr && scr.contains(e.target)) e.preventDefault(); });
-  let mx = -1, my = -1;
-  root.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || (e.clientX === mx && e.clientY === my)) return; mx = e.clientX; my = e.clientY; if (document.activeElement?.tagName === 'INPUT' && document.activeElement.type === 'text') return; const t = e.target.closest?.(SEL); if (t && scr?.contains(t) && t !== document.activeElement) { t.focus({ preventScroll: true }); emit('hover'); } });
+  let mx = -1, my = -1, survol = false;
+  root.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || (e.clientX === mx && e.clientY === my)) return; mx = e.clientX; my = e.clientY; if (document.activeElement?.tagName === 'INPUT' && document.activeElement.type === 'text') return; const t = e.target.closest?.(SEL); if (t && scr?.contains(t) && t !== document.activeElement) { survol = true; try { t.focus({ preventScroll: true }); } finally { survol = false; } emit('hover'); } });
   root.addEventListener('click', e => { if (e.target.closest?.('button')) emit(e.target.closest('[data-retour]') ? 'back' : 'click'); }, true);
   function pads() {
     raf = scr ? requestAnimationFrame(pads) : 0; const now = performance.now(); let p = null;
@@ -57,6 +57,8 @@ export function createNav(ctx, root) {
     /** open(écran, { back, keys, wait }) : keys(code) reçoit les touches libres, dont 'PadStart' 'PadL' 'PadR' 'PadX' 'PadY'. */
     open(el, o = {}) { scr = el; ouvert = performance.now(); back = o.back; extra = o.keys; enter = o.enter; blockUntil = performance.now() + (o.wait ?? 220); prev = Array(16).fill(true); if (ctx.player?.input?.usingPad) manette(true); dir = 'x'; focus(el.querySelector('[data-first]') || list()[0], true); if (!raf) raf = requestAnimationFrame(pads); },
     close() { scr = back = extra = enter = capture = padCapture = null; cancelAnimationFrame(raf); raf = 0; if (root.contains(document.activeElement)) document.activeElement.blur(); },
+    /** Vrai pendant que la souris, en passant, met un bouton en évidence : un survol ne doit rien ouvrir. */
+    get survol() { return survol; },
     focus, emit, capture(fn) { capture = fn; },
     /** Attend un bouton de manette ; fn(null) si une touche du clavier annule. */
     capturePad(fn) { padCapture = fn; capPrev = Array(16).fill(true); }, get manette() { return root.classList.contains('manette'); },

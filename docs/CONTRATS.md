@@ -339,3 +339,9 @@ Tout objet qu'on peut approcher se bâtit avec ces trousses : pas de boîte nue 
 - Tout autre passage se fait sous le voile : `ui.couvre(ms, 'noir' | 'sable')`, changer la caméra, `ui.decouvre(ms)`. Jamais de saut de caméra à découvert.
 - La caméra de mise à mort part de ce que le joueur voit (volant et vue arrière compris).
 - Essais : `dev/jeu/arrivee.mjs` (mesures ; `VUES=1` pour les images), `dev/jeu/raccords.mjs`, `dev/jeu/frise-menu.mjs`.
+
+## Choisir une boucle (0.8.4)
+- Demande d'Erwann : il aime les deux écrans de choix, mais pas mélangés. « Frise des fins » et « Carrière » ne se renvoient jamais l'un à l'autre ; ils ont chacun leur entrée au menu et leur titre.
+- Frise : un chapitre ouvre ses quatre boucles sur place (`.volet-f`), un second choix lance. Carrière : une date se déplie au clic, au clavier ou à la manette, jamais au survol (`ui.nav.survol`).
+- Lancer une boucle depuis un écran passe par `ui.lance(chapitre, boucle, 'frise' | 'career')` ; `game.quit()` y ramène sur le bon chapitre (`ui.menu`). Le menu principal remet `depuis` à zéro.
+- Essai : `dev/jeu/frise-menu.mjs`.
