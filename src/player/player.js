@@ -39,7 +39,9 @@ export function createPlayer(ctx) {
     /** Pour l'affichage : dispersion (demi-angle, rad), rechargement 0..1, charges de dash fractionnaires. */
     get spread() { return weapons.spread * DEG; }, get reloadProgress() { return weapons.reloading; }, get dashes() { return player.dashCharges + player.dashRecharge; }, maxDashes: M.dashCharges,
     get aiming() { return weapons.ads > .5; }, get dashing() { return dashT > 0; }, get sliding() { return slideOn; }, get crouched() { return crouched; }, get sprinting() { return sprinting; },
+    /** Mené par une scène, commandes coupées : { av: allure vers l'avant, 0..1 ; gaz, main : au volant } (src/cinema/arrivee.js). */ guide: null,
     spawn({ pos: p, yaw = 0, pitch = 0 }) {
+      player.guide = null;
       if (Array.isArray(p)) pos.fromArray(p); else pos.copy(p); vel.set(0, 0, 0); b.grounded = false; b.mover = null; b.noSnap = 0; b.h = M.h; b.stuck = 0;
       player.yaw = yaw; player.pitch = pitch; player.health = 100; player.alive = true; player.safe = false; player.focus = 1; player.dashCharges = M.dashCharges; player.dashRecharge = 0; player.grenades = 2;
       coyote = buffer = airTime = slideCool = wallT = wallLock = wallTouch = dashT = mantleT = trauma = roll = stepOff = dip = dipV = deadT = focusK = lean = dashK = drownT = fovK = 0; airJumps = 1; slideOn = crouched = sprinting = focusHeld = false; hurtAgo = 99; eyeH = M.eye; player.recoil.p = player.recoil.y = player.recoil.tp = player.recoil.ty = 0; lastWall.set(0, 0, 0); groundY = pos.y; grap.reset(); swing = 0;
@@ -118,7 +120,7 @@ export function createPlayer(ctx) {
     if (g && b.grounded && !m && !b.mover) { const u = -(vel.x * px + vel.z * pz), w = -(vel.x * n.x + vel.z * n.z) / n.y, e = pos.y - y - (u * w > 0 ? Math.sign(u) * Math.min(Math.abs(u), Math.abs(w)) * dt : 0); /* pente confirmée par deux appuis de suite ; l'arête d'une bordure n'en est pas une */ if (Math.abs(e) > .004) stepOff = clamp(stepOff - e, -.5, .5); } else if (Math.abs(b.stepDy) > .03) stepOff = clamp(stepOff - b.stepDy, -.5, .5);
   }
   function step(dt, on) {
-    const ph = ctx.physics; if (!ph) return; basis(); const mx = on ? input.moveX : 0, my = on ? input.moveY : 0, wasG = b.grounded;
+    const ph = ctx.physics; if (!ph) return; basis(); const mx = on ? input.moveX : 0, my = on ? input.moveY : player.guide?.av ?? 0, wasG = b.grounded;
     wish.copy(fwd).multiplyScalar(my).addScaledVector(right, mx); const wl = Math.min(1, wish.length()); if (wl > .001) wish.divideScalar(wish.length());
     if (!(mantleT > mantleDur * .35)) buffer -= dt; /* saut demandé pendant qu'on se hisse : gardé jusqu'au bord */ coyote -= dt; slideCool -= dt; wallLock -= dt; wallTouch -= dt; b.noSnap -= dt; dashK = Math.max(0, dashK - dt * 4);
     if (player.dashCharges < M.dashCharges) { player.dashRecharge += dt / M.dashRecharge; if (player.dashRecharge >= 1) { player.dashRecharge = 0; player.dashCharges++; } }

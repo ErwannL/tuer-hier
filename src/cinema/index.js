@@ -1,13 +1,13 @@
 // La scène de fin de l'acte II, vue du jeu : quand elle commence, comment on la passe, comment on choisit, ce qui vient après.
 // Le jeu garde la main sur les règles (sauvegarde, fin obtenue) ; ici on ne fait que tourner le film et rendre un choix.
 import { ecran, point } from '../core/ecran.js';
-import { h } from '../ui/dom.js'; import { DESERT } from '../sites/desert/plan.js'; // film.js et son.js ne se chargent qu'à la dernière boucle
+import { h } from '../ui/dom.js'; import { createArrivee, dedans } from './arrivee.js'; // film.js et son.js ne se chargent qu'à la dernière boucle
  import { L, T, suite } from './partition.js';
-const FIN = DESERT.fin, PORTEE = 15.5, GARDE = 1.2, TENIR = 1.5, FOND = { tirer2: 33.4, poser2: 45, stable2: 32.4 };
+const GARDE = 1.2, TENIR = 1.5, FOND = { tirer2: 33.4, poser2: 45, stable2: 32.4 };
 const manette = i => { try { for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) { const b = p.buttons[i]; if (b && (b.pressed || b.value > .5)) return true; } } catch { /* refusé */ } return false; };
 const axe = i => { try { for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) return Math.abs(p.axes[i] ?? 0) > .18 ? p.axes[i] : 0; } catch { /* refusé */ } return 0; };
 export function createCinema(ctx, game) {
-  let film = null, son = null, attente = null, etat = null, rate = false, ordre = [], rang = 0, fini = null, tenu = 0, choixT = 0, demande = 0, dit = 0, lent = 0, images = 0, vues = 0, grand = false, pauseVue = false; const touche = new Set(), avant = {};
+  const arrivee = createArrivee(ctx); let film = null, son = null, attente = null, etat = null, rate = false, ordre = [], rang = 0, fini = null, tenu = 0, choixT = 0, demande = 0, dit = 0, lent = 0, images = 0, vues = 0, grand = false, pauseVue = false; const touche = new Set(), avant = {};
   const who = h('span.nom'), text = h('p.replique', { 'aria-live': 'polite' }), noir = h('i.noir'), aide = h('p.passer'), jauge = h('i'), bTirer = h('button.tirer', 'Tirer'), bPoser = h('button.poser', h('span', 'Poser l’arme'), jauge), mode = h('p.mode'), choix = h('div.choisir', { hidden: true, role: 'group', 'aria-label': 'À toi de choisir' }, h('div', bTirer, bPoser), mode);
   const el = h('section.grandfilm', { hidden: true, 'aria-label': 'Scène de fin' }, noir, h('i.large.haut'), h('i.large.bas'), text, aide, choix); document.body.insertBefore(el, document.getElementById('ui'));
   const libre = () => etat && !ctx.ui.current && !game.frozen();
@@ -41,11 +41,11 @@ export function createCinema(ctx, game) {
     prepare, el, get active() { return !!etat; }, get choix() { return !!etat && !!film?.choix; }, get film() { return film; }, get etat() { return etat; }, passer, choisir,
     /** La cible du jeu laisse sa place au film, tant qu'il peut se jouer. */
     remplace: () => !rate,
-    /** Le joueur approche : le film commence s'il est prêt. stable : personne n'a été abattu dans l'acte. */
-    approche(p, stable) { if (etat || rate || !film || !son || Math.hypot(p.x - FIN.pos[0], p.z - FIN.pos[2]) > PORTEE) return false; ouvre({ stable }); ordre = suite(stable); rang = 0; joue(ordre[0]); return true; },
+    /** Le joueur approche : si le film est prêt, on lui prend la main en douceur (arrivee.js), puis le film s'ouvre. stable : personne n'a été abattu dans l'acte. */
+    approche(p, stable) { if (etat || arrivee.active || rate || !film || !son || !dedans(p)) return false; arrivee.commence(() => { ouvre({ stable }); ordre = suite(stable); rang = 0; joue(ordre[0]); }); return true; }, arrivee,
     /** Épilogue d'une des trois fins ; promesse tenue quand le panneau peut venir. */
     async epilogue(id) { if (!await prepare() || !film.bobines[id]) return false; if (!etat) ouvre({ stable: id === 'stable2' }); else if (etat.fige) { film.fige(false); etat.fige = false; el.classList.remove('fond'); } etat.epilogue = true; return new Promise(r => { fini = () => r(true); joue(id); }); },
-    ferme() { if (!etat) return; etat = null; fini = null; film.ferme(); son.ferme(); el.hidden = true; el.classList.remove('fond', 'au-choix'); resolution(false); delete document.documentElement.dataset.film; ctx.player.viewmodel.visible = true; touche.clear(); appui = false; },
+    ferme() { arrivee.annule(); if (!etat) return; etat = null; fini = null; film.ferme(); son.ferme(); el.hidden = true; el.classList.remove('fond', 'au-choix'); resolution(false); delete document.documentElement.dataset.film; ctx.player.viewmodel.visible = true; touche.clear(); appui = false; },
     /** Pause vue de l'extérieur de la boucle : le son se tait, les sous-titres restent. */
     pause(p) { if (!etat || p === pauseVue) return; pauseVue = p; el.classList.toggle('en-pause', p); son.pause(p); touche.clear(); appui = false; },
     update(dt) {

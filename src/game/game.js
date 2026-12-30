@@ -15,7 +15,7 @@ const LIMIT = 300, ICE = FANTOME, MAX_GHOSTS = 8, FILM = .28, FILM_MS = 1650; //
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 export function createGame(ctx) {
-  const { events: ev, clock, player, actors, ui, vfx, post } = ctx, hud = ui.hud, tmp = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  const { events: ev, clock, player, actors, ui, vfx, post } = ctx, hud = ui.hud, tmp = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), qa = new THREE.Quaternion();
   let run = 0, rec = null, cam = null, timers = [], radio = [], loaded = null, endless = null, choice = null, shotsAt = 0, hitsAt = 0, headshot = false, pausedPhase = null, starting = false, suivante = false;
   const S = { mode: null, phase: 'menu', chapter: 0, loop: 0, loops: 4, spawn: 'quai', era: 'nuit', timeToBeat: null, ghosts: [], ghostKills: 0, stability: 1, players: [], round: 0, rounds: 0 };
   const game = { state: S, save: loadSave() };
@@ -68,7 +68,7 @@ export function createGame(ctx) {
     if (film2.update(dt)) return; if (scenes.update(dt)) return;
     player.viewmodel.visible = !cam; if (!cam) return; cam.t += dt; const C = ctx.camera; if (cam.kind === 'film') return filmStep(C); post.state.speed = 0;
     if (cam.kind === 'orbit') { const k = cam.t * .035; C.position.set(Math.sin(k) * cam.r, cam.y + Math.sin(k * 2.3) * 3, Math.cos(k) * cam.r); a.set(0, cam.h, 0); a.x += Math.cos(k) * 9; a.z -= Math.sin(k) * 9; C.lookAt(a); }
-    else if (cam.kind === 'kill') { const k = cam.t * .22 + cam.a; C.position.set(cam.p.x + Math.sin(k) * 4.6, cam.p.y + 2.1 + cam.t * .12, cam.p.z + Math.cos(k) * 4.6); lens(C, 50); a.copy(cam.p); a.y += .7; const d = b.copy(C.position).sub(a), L = d.length(), h = ctx.physics.raycast(a, d.divideScalar(L), L); if (h) C.position.copy(a).addScaledVector(d, Math.max(1.2, h.distance - .3)); C.lookAt(a); }
+    else if (cam.kind === 'kill') { const k = cam.t * .22 + cam.a; C.position.set(cam.p.x + Math.sin(k) * 4.6, cam.p.y + 2.1 + cam.t * .12, cam.p.z + Math.cos(k) * 4.6); lens(C, 50); a.copy(cam.p); a.y += .7; const d = b.copy(C.position).sub(a), L = d.length(), h = ctx.physics.raycast(a, d.divideScalar(L), L); if (h) C.position.copy(a).addScaledVector(d, Math.max(1.2, h.distance - .3)); C.lookAt(a); if (cam.de && cam.t < .9) { const e = doux(cam.t / .9); C.position.lerpVectors(cam.de, b.copy(C.position), e); C.quaternion.slerpQuaternions(cam.q0, qa.copy(C.quaternion), e); lens(C, cam.fov + (50 - cam.fov) * e); } }
     else { const k = Math.min(1, cam.t / cam.dur), e = doux(k); surVol(path, e, C.position); a.lerpVectors(path.l0, path.l1, e * e); C.lookAt(a); post.state.rewind = Math.sin(Math.PI * k) * .85; if (k >= 1) { cam = null; post.state.rewind = 0; vfx.spawnIn(player.pos); } }
     C.updateMatrixWorld();
   }
@@ -76,17 +76,17 @@ export function createGame(ctx) {
   /** Mise à mort au ralenti : l'œil suit la balle jusqu'à la cible puis tourne autour. done : appelé à la fin, ou dès qu'une touche passe la scène. */
   function startFilm(e, done) {
     const p = actors.target.pos.clone(), eye = player.eye.clone(), away = eye.clone().sub(p).setY(0), far = away.length(), still = (ctx.settings.shake ?? 1) < .05 || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (far < .1) away.set(0, 0, 1); p.y += 1.1; film = { done, still, ang: Math.atan2(away.x, away.z), side: Math.random() < .5 ? 1 : -1, trip: still || far < 7 || e.weapon === 'lame' ? 0 : Math.min(.5, .22 + far * .004), hit: false, weapon: e.weapon }; cam = { kind: 'film', t: 0, p, eye };
+    if (far < .1) away.set(0, 0, 1); p.y += 1.1; film = { done, still, ang: Math.atan2(away.x, away.z), side: Math.random() < .5 ? 1 : -1, trip: still ? 0 : far < 7 || e.weapon === 'lame' ? .3 : Math.min(.5, .22 + far * .004), balle: far >= 7 && e.weapon !== 'lame', hit: false, weapon: e.weapon }; cam = { kind: 'film', t: 0, p, eye, q0: null, fov: 0 };
     clock.slowmo(.2, FILM_MS, .3); ev.emit('killcam', { on: true }); later(FILM_MS + film.trip * 600, endFilm);
   }
-  function endFilm() { const f = film; if (!f) return; film = null; ev.emit('killcam', { on: false }); if (cam?.kind === 'film') cam = { kind: 'kill', t: 0, a: f.ang + f.side * .9, p: cam.p.clone().setY(cam.p.y - 1.1) }; f.done(); }
+  function endFilm() { const f = film; if (!f) return; film = null; ev.emit('killcam', { on: false }); if (cam?.kind === 'film') cam = { kind: 'kill', t: 0, a: f.ang + f.side * .9, p: cam.p.clone().setY(cam.p.y - 1.1), de: ctx.camera.position.clone(), q0: ctx.camera.quaternion.clone(), fov: ctx.camera.fov }; f.done(); }
   function cutFilm() { if (film) { film = null; ev.emit('killcam', { on: false }); } }
   function lens(C, fov) { if (Math.abs(C.fov - fov) > .01) { C.fov = fov; C.updateProjectionMatrix(); } post.state.scope = 0; }
   function filmStep(C) {
-    const f = film ?? { ang: 0, side: 1, trip: 0, still: true }, t = cam.t - FILM; player.viewmodel.visible = t < 0; if (t < 0) return; post.state.speed = 0; post.state.focus = 0; const k = f.trip ? Math.min(1, t / f.trip) : 1, e = 1 - (1 - k) ** 3, w = Math.max(0, t - f.trip), r = 4.3 - Math.min(1.1, w * .7);
+    const f = film ?? { ang: 0, side: 1, trip: 0, still: true }, t = cam.t - FILM; player.viewmodel.visible = t < 0; if (t < 0) return; if (!cam.q0) { cam.q0 = C.quaternion.clone(); cam.eye.copy(C.position); cam.fov = C.fov; } /* on part de ce que le joueur voit vraiment : à pied, au volant ou derrière l'engin */ post.state.speed = 0; post.state.focus = 0; const k = f.trip ? Math.min(1, t / f.trip) : 1, e = 1 - (1 - k) ** 3, w = Math.max(0, t - f.trip), r = 4.3 - Math.min(1.1, w * .7);
     const an = f.ang + (f.still ? 0 : f.side * w * .75); b.set(Math.sin(an) * r, .35 + w * .5, Math.cos(an) * r); const L = b.length(), h = ctx.physics.raycast(cam.p, a.copy(b).divideScalar(L), L + .3); if (h) b.multiplyScalar(Math.max(.9, h.distance - .3) / L); b.add(cam.p);
-    if (k >= 1 && !f.hit) { f.hit = true; if (f.trip) { post.impactFrame({ strength: .34, point: cam.p, style: 'red' }); post.shock?.(cam.p, { radius: 3, strength: .6, ms: 500 }); } }
-    C.position.lerpVectors(cam.eye, b, e); C.lookAt(cam.p); lens(C, 46 + 16 * (1 - e)); if (k < 1) post.state.speed = .9; C.updateMatrixWorld();
+    if (k >= 1 && !f.hit) { f.hit = true; if (f.balle) { post.impactFrame({ strength: .34, point: cam.p, style: 'red' }); post.shock?.(cam.p, { radius: 3, strength: .6, ms: 500 }); } }
+    C.position.lerpVectors(cam.eye, b, e); C.lookAt(cam.p); if (k < 1) C.quaternion.slerpQuaternions(cam.q0, qa.copy(C.quaternion), Math.min(1, e * 1.5)); lens(C, cam.fov + (46 - cam.fov) * e); if (k < 1 && f.balle) post.state.speed = .9; C.updateMatrixWorld();
   }
 
   // ---------- départ d'une course (solo) ----------
@@ -156,7 +156,7 @@ export function createGame(ctx) {
       if (S.mode === 'endless') { S.loop++; prepareEndless(); return go(.9, 2); }
       if (S.mode === 'daily') return game.quit(); if (S.mode !== 'career' || suivante) return; /* deux boutons à la fois : une boucle d'avance, pas deux */ let { chapter: c, loop: l } = S; const id = ++run;
       if (l < 3) { suivante = true; try { await prepareCareer(c, l + 1); } finally { suivante = false; } if (id !== run) return; game.orbit(); if (c === 0 && game.save.cine.includes('suite0')) { game.save.cine = game.save.cine.filter(x => x !== 'suite0'); storeSave(game.save); await ui.cutscene('suite:c1'); } if (id === run) direct === true ? go(1.1, 2) : ui.show('briefing'); return; }
-      game.orbit(); phase('menu'); if (CHAPTERS[c].outro.length) await ui.cutscene('outro:c' + (c + 1)); if (id !== run) return;
+      await ui.couvre(420); if (id !== run) return void ui.decouvre(300); game.orbit(); phase('menu'); if (!CHAPTERS[c].outro.length) ui.decouvre(600); if (CHAPTERS[c].outro.length) await ui.cutscene('outro:c' + (c + 1)); if (id !== run) return;
       if (c < CHAPTERS.length - 1) return game.startCareer(c + 1, 0); game.quit();
     },
     quit() { laisse(); /* un contrat annoncé rempli reste acquis */ run++; if (S.mode === 'multi') multi.leave(); timers = []; radio = []; choice = null; cutFilm(); film2.ferme(); hud.subtitle(null, ''); hud.objective(null); player.spawn({ pos: SPAWNS[S.spawn].pos, yaw: SPAWNS[S.spawn].yaw }); /* ni blessure, ni rechargement, ni grenade en vol derrière le menu */ style.reset(); mission.fin(); px.fin(); ctx.vehicles.reset(); actors.reset(); clock.clearEffects(); clock.running = false; player.enabled = false; player.unlock(); S.mode = null; S.ghosts = []; hud.show(false); post.clear?.(); Object.assign(post.state, { health: 1, danger: 0, scope: 0, focus: 0, rewind: 0 }); game.orbit(); phase('menu'); ui.show('title'); },
@@ -202,7 +202,7 @@ export function createGame(ctx) {
   /** Course abandonnée d'une touche : ce qui avance les contrats reste acquis, sinon relancer coûterait quelque chose. */
   function laisse() { const p = S.phase === 'paused' ? pausedPhase : S.phase; if (S.mode === 'multi' || !S.mode || p !== 'run' || !style.S.n && !style.S.total && !S.troncons) return; const A = game.save.agent, avant = levelOf(A.xp), r = avance(A.contrats, enCours(), avant.n); A.xp += r.reduce((n, c) => n + (c.fait ? c.gain : 0), 0); storeSave(game.save); }
   function endRun() { px.fin(); post.state.rewind = 0; timers = []; choice = null; player.safe = true; clock.running = false; player.enabled = false; radio = []; post.state.danger = 0; }
-  function showResult(d, delay) { const id = run; later(delay, () => { if (id !== run) return; hud.show(false); player.unlock(); player.lookEnabled = false; if (actors.target) cam = cam?.kind === 'kill' ? cam : { kind: 'kill', t: 0, a: Math.random() * 6, p: actors.target.pos.clone() }; ui.show('result', d); }); }
+  function showResult(d, delay) { const id = run; later(delay, () => { if (id !== run) return; hud.show(false); player.unlock(); player.lookEnabled = false; if (!actors.target || cam?.kind === 'kill') return ui.show('result', d); /* course perdue loin de la cible : on y va les yeux fermés */ ui.couvre(260).then(() => { if (id === run) { if (actors.target) cam = { kind: 'kill', t: 0, a: Math.random() * 6, p: actors.target.pos.clone() }; ui.show('result', d); } ui.decouvre(450); }); }); }
   function win(e) {
     const time = clock.t, r = rec.finish(time), ttb = S.timeToBeat, killed = S.ghostKills, rank = rankOf(time), last = S.mode === 'career' && S.loop === 3; endRun(); phase('won');
     const d = { won: true, reason: e.weapon ?? 'player', time, timeToBeat: ttb, delta: ttb == null ? null : time - ttb, rank, stability: S.stability, ghostKills: killed, accuracy: accuracy(), headshot, last, rec: r };
@@ -221,7 +221,7 @@ export function createGame(ctx) {
   const tuees = () => game.save.chapters.reduce((n, C, i) => acteDe(i) === acteDe(S.chapter) ? n + C.loops.reduce((k, x) => k + (x?.ghostKills ?? 0), 0) : n, 0);
   function ending(shot) {
     const acte = acteDe(S.chapter), total = tuees() + (shot ? 0 : S.ghostKills), id = pickEnding({ shot, ghostKills: total, acte }), k = run; const done = S.phase === 'run'; if (done) { endRun(); phase('won'); }
-    game.save[acte ? 'ending2' : 'ending'] = id; if (!game.save.fins.includes(id)) game.save.fins.push(id); if (S.chapter === game.save.unlocked[0] && !derniere(S.chapter, 3)) game.save.unlocked = [S.chapter + 1, 0]; storeSave(game.save); if (done) account({ won: true, time: clock.t, rank: null, delta: null, accuracy: accuracy() }); /* sans tir, la fin compte aussi : médaille et expérience */ if (acte && film2.active) return void film2.epilogue(id).then(ok => { if (k !== run) return; player.unlock(); ui.show('ending', { id, skip: ok }); }); later(shot ? 3000 : 900, () => { if (k !== run) return; hud.show(false); player.unlock(); game.orbit(); ui.show('ending', { id }); });
+    game.save[acte ? 'ending2' : 'ending'] = id; if (!game.save.fins.includes(id)) game.save.fins.push(id); if (S.chapter === game.save.unlocked[0] && !derniere(S.chapter, 3)) game.save.unlocked = [S.chapter + 1, 0]; storeSave(game.save); if (done) account({ won: true, time: clock.t, rank: null, delta: null, accuracy: accuracy() }); /* sans tir, la fin compte aussi : médaille et expérience */ if (acte && film2.active) return void film2.epilogue(id).then(ok => { if (k !== run) return; player.unlock(); ui.show('ending', { id, skip: ok }); }); later(shot ? 3000 : 900, () => { if (k !== run) return; hud.show(false); player.unlock(); ui.couvre(700).then(() => { if (k === run) { game.orbit(); ui.show('ending', { id }); } ui.decouvre(700); }); });
   }
 
   // ---------- événements ----------
@@ -267,8 +267,8 @@ export function createGame(ctx) {
       const left = S.timeToBeat == null || S.mode === 'multi' ? 99 : S.timeToBeat - t; post.state.danger = Math.max(0, Math.min(1, 1 - left / 8));
       if (S.mode !== 'multi' && !S.finale && t > LIMIT && clock.running) lose('temps');
       for (const l of ctx.level.lore) if (!l.off && tmp.fromArray(l.pos).distanceTo(player.pos) < 1.9) { l.off = true; if (!game.save.seen.includes(l.id)) game.save.seen.push(l.id); storeSave(game.save); ev.emit('pickup', { id: l.id }); }
-      if (S.finale && S.era === 'tempete' && clock.running && player.alive && film2.approche(player.pos, !(tuees() + S.ghostKills))) { clock.running = false; player.enabled = false; player.lookEnabled = false; player.safe = true; radio = []; hud.show(false); hud.subtitle(null, ''); for (const m of actors.list) m.freeze?.(9999); }
-      secrets.update(); if (choice) { choice.hold = keys.has('KeyX') || padB() || player.input?.touche?.('poser') ? choice.hold + clock.realDt : 0; if (choice.hold > 1) { choice = null; ending(false); } }
+      if (S.finale && S.era === 'tempete' && clock.running && player.alive && film2.approche(player, !(tuees() + S.ghostKills))) { clock.running = false; radio = []; hud.show(false); hud.subtitle(null, ''); for (const m of actors.list) m.freeze?.(9999); }
+      film2.arrivee.update(clock.dt); secrets.update(); if (choice) { choice.hold = player.body.grounded && (keys.has('KeyX') || padB() || player.input?.touche?.('poser')) ? choice.hold + clock.realDt : 0; if (choice.hold > 1) { choice = null; ending(false); } }
     }
     if (S.phase === 'countdown' && !cam) mission.attente();
     sillage.update(); style.update(clock.dt); if (S.mode === 'multi') multi.post(); cameraUpdate(clock.realDt);
