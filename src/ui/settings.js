@@ -78,6 +78,7 @@ export function settingsScreen(ui, data) {
     ['Affichage', [
       range('Taille des compteurs', 'Vie, munitions, chrono, bulles d’aide.', 'hudScale', .7, 1.5, .05, pc),
       pick('Couleurs', 'Cible puis traces. Choisis la paire que tu distingues le mieux.', 'palette', [['origine', 'Orange et bleu'], ['jaune', 'Jaune et bleu'], ['magenta', 'Rose et bleu']]), legende(),
+      pick('Dialogues', 'Au toucher : chaque phrase attend que tu cliques ou touches l’écran.', 'dialogues', [['toucher', 'Au toucher'], ['auto', 'Automatiques']]), pick('Mini-carte', 'Tes traces en solo, tes amis en salon. La touche « Grande carte » ou un appui dessus l’agrandit.', 'mini', [['coin', 'Oui'], ['non', 'Non']]),
       bool('Sous-titres radio', null, 'subtitles'), pick('Taille des sous-titres', null, 'subSize', [[1, 'Normale'], [1.3, 'Grande'], [1.6, 'Très grande']])]],
     ['Confort', [
       bool('Flashes et éclairs', 'Non : les impacts et l’orage ne clignotent plus.', 'flashes'), range('Secousses de caméra', 'À zéro, la caméra de mise à mort reste fixe.', 'shake', 0, 1, .1, pc)]],

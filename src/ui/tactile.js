@@ -2,7 +2,7 @@
 import { h, s } from './dom.js'; import { ecran, point } from '../core/ecran.js';
 
 /** Dessins 24×24, au trait. */
-const TRAITS = {
+export const TRAITS = {
   fire: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 12h.01M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0', aim: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M12 9v6M9 12h6', jump: 'M5 13l7-7 7 7M12 6v13', crouch: 'M5 8l7 7 7-7M4 20h16', dash: 'M4 6l6 6-6 6M12 6l6 6-6 6',
   reload: 'M19 12a7 7 0 1 1-2.2-5.1M19 3v5h-5', grenade: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9', grapple: 'M12 3v10M6 12a6 6 0 0 0 12 0M6 12l-2 2M18 12l2 2M10 3h4', melee: 'M5 19l3-3M7 14l3 3M9 15L20 4l-1 6-7 7', next: 'M4 9h14l-4-4M20 15H6l4 4', focus: 'M7 4h10M7 20h10M8 4c0 5 8 6 8 8s-8 3-8 8M16 4c0 5-8 6-8 8s8 3 8 8',
   vehicle: 'M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M12 12v8M12 12L4.6 9.5M12 12l7.4-2.5', gaz: 'M12 20V5M6 11l6-6 6 6', frein: 'M12 4v15M6 13l6 6 6-6', view: 'M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6M12 10v4M10 12h4', lights: 'M9 5a7 7 0 0 0 0 14zM13 8h8M13 12h8M13 16h8', horn: 'M4 10v4h4l6 4V6L8 10zM17 9a4 4 0 0 1 0 6M19.5 6.5a8 8 0 0 1 0 11', pause: 'M8 5v14M16 5v14', poser: 'M12 3v11M7 9.5l5 5 5-5M4 20h16',

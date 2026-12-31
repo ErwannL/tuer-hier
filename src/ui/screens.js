@@ -9,7 +9,7 @@ import { keyName, padName } from './keys.js'; import { DEFAULT_KEYS } from '../p
 import { levelOf } from '../game/medals.js'; import { dailyOf, dayKey, dayName, todayBest } from '../game/daily.js'; import { calendrier, contrats, contratsDe, genreDe, niveau, pastille, regle, sceaux, troncons } from './carnet.js';
 import { ACTES, CHAPTERS, ENDINGS, LORE, acteDe, derniere, resultText } from '../story/story.js';
 import { acteFini, friseOuverte } from '../game/frise.js'; import { CACHETTES } from '../story/cachettes.js';
-import { MISSIONS } from '../game/missions/data.js';
+import { EPREUVES, aptes } from '../game/epreuves/data.js'; import { MISSIONS } from '../game/missions/data.js';
 import { ERAS, siteDe } from '../world/layout.js';
 
 const btn = (t, fn, p = {}) => h('button.choix-m', { ...p, on: { click: fn } }, h('span.mot', cut(t, '.05em', '60%')), p.sub && h('small', p.sub));
@@ -53,10 +53,12 @@ function tips(ui) {
 
 export const screens = {
   loading(ui) {
-    const n = h('b', '0'), t = h('p.etape', 'Ouverture des archives'), bar = h('i'), tip = h('p.conseil'), L = tips(ui); let k = Math.random() * L.length | 0, at = performance.now(), was = '';
+    const n = h('b', '0'), t = h('p.etape', 'Ouverture des archives'), bar = h('i'), tip = h('p.conseil'), L = tips(ui); let k = Math.random() * L.length | 0, at = performance.now(), was = '', vue = null;
+    /* la vue du lieu où l'on va, jamais un écran noir ; elle glisse lentement (style seul : elle bouge même quand la page travaille) */ const im = h('img.vue-c', { alt: '', 'aria-hidden': 'true' }), ou = h('p.lieu-c'); im.addEventListener('error', () => { im.hidden = true; });
+    const lieu = () => { const e = ui.ctx.eraVue ?? ui.ctx.era ?? globalThis.thAvant?.era; if (!e || e === vue || !ERAS[e]) return; vue = e; im.hidden = false; im.src = `assets/affiche/${e}.webp`; const C = CHAPTERS.find(c => c.era === e); ou.replaceChildren(...[siteDe(e).name, C && `Chapitre ${CHAPTERS.indexOf(C) + 1}, ${C.title}`].filter(Boolean).map((t, i) => h(i ? 'b' : 'span', t))); }; lieu();
     const tour = () => { tip.replaceChildren(h('span', L[k++ % L.length])); at = performance.now(); }; tour(); const iv = setInterval(tour, 6500);
-    const el = h('section.ecran.charge', logo(), h('div.charge-bas', h('p.pc', n, ' %'), t, h('div.barre', bar), tip, h('div.actions', act('Recharger la page', () => location.reload()), kalyos()))); // les boutons ne se voient qu'en cas de panne (style.css)
-    ui.setLoading = (p, txt, panne) => { n.textContent = Math.round(p * 100); bar.style.transform = `scaleX(${p})`; el.classList.toggle('panne', !!panne); if (panne) clearInterval(iv); if (txt && txt !== was) { t.textContent = was = txt; if (!panne && performance.now() - at > 5000) tour(); } }; // pendant une étape lourde la page ne bouge plus : on change de conseil entre deux
+    const el = h('section.ecran.charge', im, h('div.charge-haut', logo(), ou), h('div.charge-bas', h('p.astuce-c', 'Le savais-tu ?'), tip, h('div.barre', bar), h('div.pied-c', t, h('p.pc', n, ' %')), h('div.actions', act('Recharger la page', () => location.reload()), kalyos()))); // les boutons ne se voient qu'en cas de panne (style.css)
+    ui.setLoading = (p, txt, panne) => { lieu(); n.textContent = Math.round(p * 100); bar.style.transform = `scaleX(${p})`; el.classList.toggle('panne', !!panne); if (panne) clearInterval(iv); if (txt && txt !== was) { t.textContent = was = txt; if (!panne && performance.now() - at > 5000) tour(); } }; // pendant une étape lourde la page ne bouge plus : on change de conseil entre deux
     return { el, off: () => clearInterval(iv) };
   },
 
@@ -73,8 +75,8 @@ export const screens = {
     const key = dayKey(), D = save(ui).daily ?? {}, day = dailyOf(key), best = todayBest(D, key), A = save(ui).agent ?? { xp: 0, medals: [] };
     const g = ui.ctx.game, [c, l] = progress(ui), on = started(ui), done = !!save(ui).ending2;
     return { el: h('section.ecran.titre', h('p.version', 'Version ' + (typeof __VERSION__ === 'string' ? __VERSION__ : 'de travail')), h('div.colonne', logo(), h('nav.menu', { 'aria-label': 'Menu principal' },
-      btn(on ? 'Continuer' : 'Commencer', () => on || save(ui).cine?.length ? g?.startCareer?.(c, l) : g?.firstRun?.(), { 'data-first': true, sub: done && derniere(c, l) ? 'Il reste d’autres fins' : on ? `${c === ACTES[1].de && !l ? 'Acte II, chapitre 6 : ' + CHAPTERS[c].title : `Chapitre ${c + 1}, boucle ${l + 1} : ${loopOf(c, l).title}`}` : 'La cible est toujours la même' }),
-      btn('Carrière', () => ui.show('career'), { sub: 'Choisir une boucle' }), friseOuverte(save(ui)) && btn('Frise des fins', () => ui.show('frise'), { sub: `${save(ui).fins.length} fin${save(ui).fins.length > 1 ? 's' : ''} sur ${Object.keys(ENDINGS).length}` }), btn('Défi du jour', () => g?.startDaily?.(), { sub: best != null ? `${time(best)} s aujourd’hui` : day.consigne.title }), btn('Boucle infinie', () => ui.show('endless')), btn('Multijoueur', () => ui.show('multi')), btn('Agent', () => ui.show('agent'), { sub: `Niveau ${levelOf(A.xp).n}, ${A.medals.length} médaille${A.medals.length > 1 ? 's' : ''}` }), btn('Réglages', () => ui.show('settings')), btn('Crédits', () => ui.show('credits')))), slowNote(ui)) };
+      btn(on ? 'Continuer' : 'Commencer', () => on || save(ui).cine?.length ? g?.startCareer?.(c, l) : aptes(A) ? g?.firstRun?.() : ui.show('engagement'), { 'data-first': true, sub: done && derniere(c, l) ? 'Il reste d’autres fins' : on ? `${c === ACTES[1].de && !l ? 'Acte II, chapitre 6 : ' + CHAPTERS[c].title : `Chapitre ${c + 1}, boucle ${l + 1} : ${loopOf(c, l).title}`}` : 'La cible est toujours la même' }),
+      btn('Carrière', () => ui.show('career'), { sub: 'Choisir une boucle' }), btn('Enrôlement', () => ui.show('enrolement'), { sub: aptes(A) === EPREUVES.length ? 'Agent apte' : `Une épreuve par arme et par outil, ${aptes(A)} sur ${EPREUVES.length}` }), friseOuverte(save(ui)) && btn('Frise des fins', () => ui.show('frise'), { sub: `${save(ui).fins.length} fin${save(ui).fins.length > 1 ? 's' : ''} sur ${Object.keys(ENDINGS).length}` }), btn('Défi du jour', () => g?.startDaily?.(), { sub: best != null ? `${time(best)} s aujourd’hui` : day.consigne.title }), btn('Boucle infinie', () => ui.show('endless')), btn('Multijoueur', () => ui.show('multi')), btn('Agent', () => ui.show('agent'), { sub: `Niveau ${levelOf(A.xp).n}, ${A.medals.length} médaille${A.medals.length > 1 ? 's' : ''}` }), btn('Réglages', () => ui.show('settings')), btn('Crédits', () => ui.show('credits')))), slowNote(ui)) };
   },
 
   career(ui, d = {}) {

@@ -38,7 +38,7 @@ export function createCoach(ctx, root) {
   }
   onLayout(() => { if (cur) { const k = t; show(cur); t = k; } });
   return { update() {
-    const g = ctx.game, on = g?.state.phase === 'run' && g.state.mode !== 'multi' && ctx.player.alive && !ctx.player.guide; // mené par une scène : plus de conseils if (!on) { if (cur || el.className !== 'bulle') { cur = null; el.className = 'bulle'; } urgent = false; runT = 0; dist = 0; x = ctx.player?.pos.x ?? 0; z = ctx.player?.pos.z ?? 0; return; }
+    const g = ctx.game, on = g?.state.phase === 'run' && g.state.mode !== 'multi' && g.state.mode !== 'epreuve' && ctx.player.alive && !ctx.player.guide; /* mené par une scène : plus de conseils */ if (!on) { if (cur || el.className !== 'bulle') { cur = null; el.className = 'bulle'; } urgent = false; runT = 0; dist = 0; x = ctx.player?.pos.x ?? 0; z = ctx.player?.pos.z ?? 0; return; }
     const dt = ctx.clock.realDt, P = ctx.player.pos; runT += dt; dist += Math.min(1, Math.hypot(P.x - x, P.z - z)); x = P.x; z = P.z;
     if (urgent) { urgent = false; if (cur !== ECART && !done('ecart')) { rest = 0; show(ECART); } }
     if (cur) { if (shown !== mode()) { const k = t; show(cur); t = k; } t += dt; if (cur.moved ? dist > cur.moved : cur.done?.(ctx)) finish(cur); else if (cur !== ECART && ['volant', 'vue', 'sauteur'].includes(cur.id) !== !!ctx.player.vehicle && t > .4) { cur = null; rest = .4; el.className = 'bulle'; } else if (t > (cur.long ?? (STEPS.indexOf(cur) < 4 ? 14 : 7))) { ctx.game.coachDone(cur.id); cur = null; rest = 4; el.className = 'bulle'; } return; }

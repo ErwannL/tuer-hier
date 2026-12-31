@@ -93,7 +93,11 @@ export async function createFilm(ctx) {
     for (const s of D.spots) s.shadow.autoUpdate = !s.shadow.map || s.intensity > .01;
     for (let i = 0; i < 2; i++) { const s = i ? l.cle2 : l.cle, x = i ? toi : lui; boule.center.copy(x.pos); boule.center.y += .85; const vu = cone.intersectsSphere(boule); s.shadow.autoUpdate = !s.shadow.map || s.intensity > .01 && vu;  }
   }
+  /** Le temps avance, sauf si la phrase suivante (ou la fin de la bobine) effacerait une phrase que personne n'a eu le temps de lire : S.lu, donné par l'interface. */
+  function retient(N, t, dt) { const n = t + dt; if (S.reel >= (S.lu ?? 0)) return n; const s = N.dits[S.dit + 1]?.[0] ?? N.duree; return Number.isFinite(s) && n >= s ? Math.max(t, s - 1e-3) : n; }
   const api = {
+    /** Prochain moment à voir après t : une phrase ou un plan. null : fin de la bobine. */
+    apres(t = S.t) { const N = S.b, L = [...N.dits.map(d => d[0] - .15), ...N.plans.map(p => p.t)].filter(x => x > t + .6 && x < N.duree - .2); return L.length ? Math.min(...L) : null; },
     D, S, A, film, bobines: BOBINES, acteurs: () => ({ lui: A.lui, toi: S.b.toi.absent ? null : toi, passant, ...Object.fromEntries(S.b.traces ? traces.map((o, i) => ['trace' + i, o]) : []) }), sol: solY, get active() { return S.on; }, get choix() { return S.on && !!S.b.choix; },
     /** cb : { dit(qui, texte, s), plan, bobine, noir(k), choix(), fin(), brule }. */
     ouvre({ stable = false, depuis = 'ouverture', t = 0, ...o } = {}) { Object.assign(cb, o); S.on = true; S.stable = stable; S.reel = 0; S.L = {}; S.L0 = null; S.lx = S.ly = 0; ctx.post.film = film; C.near = .04; C.updateProjectionMatrix(); entre(depuis, t); camera(1); },
@@ -106,8 +110,8 @@ export async function createFilm(ctx) {
     /** 0..1 : la pression sur « poser ». Il a déjà fini le geste quand tu le commences. */
     pose(k) { S.hold = k; },
     update(dt) {
-      if (!S.on) return; const N = S.b; dt = Math.min(dt, .06); S.reel += dt; if (!S.fige) S.t += dt; const t = S.t;
-      while (S.dit + 1 < N.dits.length && N.dits[S.dit + 1][0] <= t) { const d = N.dits[++S.dit]; cb.dit?.(d[1], d[2], d[3]); }
+      if (!S.on) return; const N = S.b; dt = Math.min(dt, .06); S.reel += dt; if (!S.fige) S.t = retient(N, S.t, dt); const t = S.t;
+      while (S.dit + 1 < N.dits.length && N.dits[S.dit + 1][0] <= S.t) { const d = N.dits[++S.dit]; cb.dit?.(d[1], d[2], d[3]); }
       etat(N, t); const J = lui.part; if (N.choix) { // miroir en avance : il tourne la tête avec toi, et ses mains s'ouvrent avant les tiennes
         S.vlx += ((S.lx - (S.px ?? S.lx)) / Math.max(dt, .001) - S.vlx) * .2; S.px = S.lx; S.av = mix(S.av ?? 0, (S.lx + S.vlx * .28) * .55, 1 - Math.exp(-dt * 7)); (S.tete ??= J.tete[0][1])[0] = -S.av; J.tete = [[0, S.tete]]; const h = Math.min(1, S.hold * 2.2); S.hv = mix(S.hv ?? 0, h, 1 - Math.exp(-dt * 9)); J.mains = N.lui.mains; if (S.hv > .02) J.buste = [[0, [mix(.18, .30, S.hv), 0, 0]]]; }
       lui.update(dt, t); if (!N.toi.absent) toi.update(dt, t); if (passant?.root.visible) passant.update(dt, t); reperes(); lumiere(N, t); D.eclaire(S.L, dt); masques(N, t); camera(dt); ombres(); S.noir = S.fige ? 0 : N.noir ? piste(N.noir, t) : 0; cb.noir?.(S.noir); D.scene.updateMatrixWorld();

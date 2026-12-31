@@ -4,7 +4,7 @@ import { storeSave } from './save.js';
 export const trouves = save => SECRETS.reduce((n, s) => n + (save.seen?.includes(s.id) ? 1 : 0), 0);
 
 export function createGameSecrets(ctx, game) {
-  const { events: ev, player, ui } = ctx, S = game.state, solo = () => S.mode && S.mode !== 'multi';
+  const { events: ev, player, ui } = ctx, S = game.state, solo = () => S.mode && S.mode !== 'multi' && S.mode !== 'epreuve';
   return {
     total: SECRETS.length, get trouves() { return trouves(game.save); },
     poser() { ctx.level.secrets?.poser(solo() ? S.era : '', game.save.seen); },

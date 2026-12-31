@@ -1,8 +1,8 @@
-// Lecture de dialogues : la scène 3D reste visible, une ligne à la fois en bas de l'image.
+// Lecture de dialogues : la scène 3D reste visible, une ligne à la fois en bas de l'image. Le joueur passe à la suite ; `auto` : les lignes défilent seules.
 import { h } from './dom.js';
 const V = t => t === 'Cible Zéro' ? ' cible' : '';
 /** Joue des lignes dans `host` ; promesse résolue à la fin. ctl reçoit next() et skip(). */
-export function playLines(host, lines, ctl, { auto = true } = {}) {
+export function playLines(host, lines, ctl, { auto = false } = {}) {
   return new Promise(done => {
     let i = -1, timer = 0, over = false;
     const who = h('p.qui'), text = h('p.dit'), bar = h('div.avance', ...lines.map(() => h('i'))); host.replaceChildren(who, text, bar);
