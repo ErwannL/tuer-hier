@@ -15,7 +15,7 @@ const STEPS = [
   { id: 'elan', keys: ['dash'], pad: 'LB', text: 'pour un élan. Deux charges, elles reviennent.', ev: 'dash', wait: 6 },
   { id: 'viser', keys: ['aim'], pad: 'LT', text: 'pour viser, et encore une fois pour arrêter. La tête, c’est plus court.', tenuText: 'pour viser. La tête, c’est plus court.', when: c => near(c, 60), done: c => c.player.aiming },
   { id: 'focus', keys: ['focus'], pad: 'Stick droit', text: 'pour ralentir le monde autour de toi.', when: c => c.game.state.loop > 0 && near(c, 45), done: c => c.player.focusActive > .3 },
-  { id: 'grappin', keys: ['grapple'], pad: 'Croix à droite', text: 'pour lancer le grappin. Saute pour lâcher.', when: c => c.player.grapple?.can, ev: 'grapple' },
+  { id: 'grappin', keys: ['grapple'], pad: 'Croix à droite', text: 'vers un toit : le grappin t’y monte tout seul. Saute pour lâcher.', when: c => c.player.grapple?.can, ev: 'grapple' },
   { id: 'paradoxe', keys: [], pad: '', text: 'Un × au-dessus d’une trace : la tuer change la suite, et arrête le chrono un instant.', when: c => c.game.state.ghosts.some(g => g.alive && g.poids > 1 && g.dist < 60), ev: 'paradoxe' },
   { id: 'volant', keys: ['jump'], pad: 'A', text: 'pour le frein à main. L’arrière glisse, garde le volant tourné.', when: c => c.player.vehicle && c.player.vehicle.speed > 11, done: c => c.player.vehicle?.corps.cmd.main },
   { id: 'vue', keys: ['view'], pad: 'Croix à droite', text: 'pour voir l’engin de derrière.', when: c => c.player.vehicle && c.player.vehicle.speed > 6, done: c => c.player.vehicle?.modele.dedans === false },

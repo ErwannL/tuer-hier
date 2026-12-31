@@ -139,6 +139,7 @@ export function createHud(ctx, root) {
   on('countdown', e => hud.countdown(e?.n ?? 0));
   on('ghostKilled', e => { hud.react('ghostKilled'); });
   on('ghostKilledTarget', () => hud.react('ghostKilledTarget'));
+  let grapT = -9; on('grappleMiss', e => { const t = performance.now(); if (t - grapT < 1500) return; grapT = t; hud.toast(e.loin ? `Trop loin pour le grappin : ${Math.round(e.loin)} m, il en fait ${e.range}` : 'Rien à accrocher : vise un mur ou un toit', 1800); }); on('dry', e => { if (e.weapon === 'grappin') hud.toast('Grappin : il se recharge', 1200); });
   on('pickup', e => { const l = loreById(e?.id); if (l) hud.toast(`Enregistrement trouvé : ${l.title}. Il t’attend dans Carrière.`, 4200); });
   let alerted = 0; on('guardAlert', () => { if (!alerted++) hud.react('guardAlert'); }); on('phase', e => { if (e?.phase === 'countdown' || e?.phase === 'intro') alerted = 0; });
   on('settings', () => { if (ctx.settings?.subtitles === false) sub.replaceChildren(); });

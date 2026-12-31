@@ -222,7 +222,7 @@ export const screens = {
   credits(ui, d = {}) {
     const back = d.back ?? ui.back, item = (t, x) => h('div', h('dt', t), h('dd', x));
     return { el: h('section.ecran.credits', h('header', ui.backBtn(back), h('h1', 'Crédits')), h('div.defile', logo(),
-      h('dl', item('Idée originale', 'L’auteur du projet'), item('Code, décors, sons, histoire', 'Écrits avec Claude, d’Anthropic')),
+      h('dl', item('Idée originale', 'Erwann Laplante'), item('Code, décors, sons, histoire', 'Écrits avec Claude, d’Anthropic')),
       h('h2', 'Logiciels'), h('dl', item('three.js', 'Licence MIT, © les auteurs de three.js'), item('three-mesh-bvh', 'Licence MIT, © Garrett Johnson'), item('N8AO', 'CC0 1.0, N8python'), item('ws', 'Licence MIT, © Einar Otto Stangvik et contributeurs')),
       h('h2', 'Matières, lumières, sons'), h('dl', item('Textures et ciels', 'Images du domaine public (CC0 1.0), retouchées pour le jeu'), item('Sons', 'Synthèse originale et sons de Kenney (kenney.nl), CC0 1.0')),
       h('h2', 'Caractères'), h('dl', item('Hier Texte et Hier Affiche', 'Dessinés pour le jeu à partir d’Inter, © 2016 The Inter Project Authors. SIL Open Font License 1.1, texte complet dans assets/fonts/OFL.txt')),

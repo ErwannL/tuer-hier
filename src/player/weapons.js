@@ -140,7 +140,7 @@ export function createWeapons(ctx, player) {
   // Grenade stase : bille physique qui rebondit, puis fige ce qui l'entoure.
   function launch() {
     player.grenades--; const mesh = player.viewmodel?.grenadeMesh?.() ?? null; aimWith(0); o.copy(player.eye); r.set(1, 0, 0).applyQuaternion(player.quat); tmp.copy(o).addScaledVector(d, .35).addScaledVector(r, -.18); tmp.y -= .06;
-    if (ctx.physics && !ctx.physics.los(o, tmp)) tmp.copy(o); const b = { pos: tmp.clone(), vel: d.clone().multiplyScalar(GRENADE.speed).addScaledVector(player.vel, player.vehicle ? 1 : .6), t: 0, bounced: 0, mesh, spin: new THREE.Vector3(7, 3, 5) }; b.vel.y += 2.4; if (mesh) { mesh.position.copy(b.pos); ctx.scene?.add(mesh); } balls.push(b); ev.emit('grenade', { pos: b.pos });
+    if (ctx.physics && !ctx.physics.los(o, tmp)) tmp.copy(o); const b = { pos: tmp.clone(), vel: d.clone().multiplyScalar(GRENADE.speed).addScaledVector(player.vel, player.vehicle ? 1 : .6), t: 0, bounced: 0, mesh, spin: new THREE.Vector3(7, 3, 5) }; b.vel.y += 2.4; if (mesh) mesh.position.copy(b.pos); balls.push(b); ev.emit('grenade', { pos: b.pos });
   }
   const R = .07;
   function ballStep(b, dt) {
@@ -154,7 +154,7 @@ export function createWeapons(ctx, player) {
     const point = b.pos.clone(); let n = 0; for (const a of ctx.actors?.list ?? []) if (a.alive && a.kind !== 'target' && a.kind !== 'remote') { end.copy(a.pos); end.y += 1; if (end.distanceTo(point) < GRENADE.radius) { a.freeze?.(GRENADE.freeze); n++; } }
     ev.emit('stasis', { point, radius: GRENADE.radius, seconds: GRENADE.freeze, count: n }); player.addShake(Math.max(0, .35 - point.distanceTo(player.pos) * .02)); return true;
   }
-  function free(b) { b.mesh?.removeFromParent(); }
+  function free(b) { if (b.mesh) b.mesh.visible = false; }
   const seen = { kill: false, targetKilled: false, ghostKilled: false }; for (const k in seen) ev.on(k, () => { seen[k] = true; });
   api.setLoadout(['carabine', 'pistolet', 'rail', 'lame']); return api;
 }

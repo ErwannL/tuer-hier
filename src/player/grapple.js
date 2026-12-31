@@ -4,44 +4,75 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { siteDe } from '../world/layout.js';
 
+/** Aide (0.9.1) : cone et coneDoigt, la moitié de l'angle où l'accroche est cherchée autour du réticule (9 et 12 degrés) ; bord, hauteur de mur où un appui
+ *  trouve tout seul le bord du toit ; garde, délai pendant lequel un second appui nerveux ne décroche pas. */
 /** Mètres, secondes. Vitesses sous les bornes de src/net/match.js (32 m/s à plat, 24 m/s en montée, 18 m/s de moyenne). */
 export const GRAPPLE = {
-  range: 28, near: 2.6, hook: 150, charges: 2, recharge: 3.6, tension: .05, pull: 46, speed: 20, climb: 15, cap: 22, gravity: .38, steer: 20, calm: 2.2,
-  arrive: 1.3, time: 2.6, jumpUp: 3.4, jumpMin: 6.6, jumpMax: 10.5, jumpOut: 1.6, hop: 5, hopMax: 8, miss: .45, blind: .22, cone: .042,
+  range: 32, near: 2.6, hook: 150, charges: 2, recharge: 3.6, tension: .05, pull: 46, speed: 20, climb: 15, cap: 22, gravity: .38, steer: 20, calm: 2.2,
+  arrive: 1.3, time: 2.6, jumpUp: 3.4, jumpMin: 6.6, jumpMax: 10.5, jumpOut: 1.6, hop: 5, hopMax: 8, miss: .45, blind: .3, cone: .157, coneDoigt: .21, bord: 6.5, garde: .3,
 };
 const G = GRAPPLE, clamp = (x, a, b) => x < a ? a : x > b ? b : x, mkHit = () => ({ point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0, surface: '', object: null, mover: null });
 
 export function createGrapple(ctx, player) {
-  const ev = ctx.events, vel = player.vel, pos = player.pos, hit = mkHit(), hit2 = mkHit(), look = mkHit(), sight = mkHit(), inv = new THREE.Matrix4();
+  const ev = ctx.events, vel = player.vel, pos = player.pos, hit = mkHit(), hit2 = mkHit(), hb = mkHit(), look = mkHit(), sight = mkHit(), inv = new THREE.Matrix4();
   const anchor = new THREE.Vector3(), local = new THREE.Vector3(), normal = new THREE.Vector3(), from = new THREE.Vector3(), tip = new THREE.Vector3(), n = new THREE.Vector3(), n0 = new THREE.Vector3(), o = new THREE.Vector3(), d = new THREE.Vector3(), v = new THREE.Vector3(), r = new THREE.Vector3(), u = new THREE.Vector3();
-  let mover = null, t = 0, blind = 0, slow = 0, wait = 0, flown = 0, pulled = false, seenK = 0, ringI = 0, lastRing = -1;
+  const BAS = new THREE.Vector3(0, -1, 0), HAUT = new THREE.Vector3(0, 1, 0); let mover = null, t = 0, blind = 0, slow = 0, wait = 0, flown = 0, pulled = false, seenK = 0, ringI = 0;
   const g = {
     /** 'idle' | 'fire' (le crochet vole) | 'pull' (accroché) | 'miss' (il revient à vide) */
-    state: 'idle', charges: G.charges, recharge: 0, max: G.charges, /** Une surface est à portée sous le réticule. */ can: false, distance: 0, anchor, tip, dir: n, tension: 0, side: 0, age: 9,
+    state: 'idle', charges: G.charges, recharge: 0, max: G.charges, /** Une surface est à portée sous le réticule. */ can: false, distance: 0, anchor, tip, dir: n, tension: 0, side: 0, age: 9, /** Le crochet tient un bord ou un toit : à l'arrivée, on y monte. */ bord: false, normal, /** Le repère est posé sur un bord ou un toit. */ get vise() { return g.can && c.bord; },
     get on() { return g.state === 'pull'; }, get busy() { return g.state !== 'idle'; }, /** Engin accroché (src/vehicles), ou null. */ get engin() { return mover?.src.engin ?? null; }, press, release, step, tick, aim, reset, draw,
   };
   const emit = (phase, a, b) => ev.emit('grapple', { phase, from: a, to: b });
   function solid(h) { return !!h && h.distance >= G.near && !h.object?.userData?.invisible && h.object?.name !== 'col-bord' && h.surface !== 'water' && Math.max(Math.abs(h.point.x), Math.abs(h.point.z)) < siteDe(ctx.era).size / 2 - 18 && h.point.y < 135; }
-  /** Rayon i : 0 au centre, 1..8 autour (tolérance d'environ 2,4 degrés). */
-  function ray(i, out) {
-    o.copy(player.eye); d.copy(player.aimDir); if (i) { const a = i * .7854; r.set(1, 0, 0).applyQuaternion(player.quat); u.set(0, 1, 0).applyQuaternion(player.quat); d.addScaledVector(r, Math.cos(a) * G.cone).addScaledVector(u, Math.sin(a) * G.cone).normalize(); }
-    const h = ctx.physics.raycast(o, d, G.range, out); return solid(h) ? h : null;
+  /** Rayon i : 0 au centre, puis quatre couronnes de huit, de plus en plus larges. */
+  const COURONNES = 4, RAYONS = 1 + COURONNES * 8, ecart = i => i ? Math.ceil(i / 8) / COURONNES : 0;
+  function vers(i) { o.copy(player.eye); d.copy(player.aimDir); if (i) { const a = i * .7854 + Math.ceil(i / 8) * .3927, k = ecart(i) * (player.input.tactile || player.input.usingPad ? G.coneDoigt : G.cone); r.set(1, 0, 0).applyQuaternion(player.quat); u.set(0, 1, 0).applyQuaternion(player.quat); d.addScaledVector(r, Math.cos(a) * k).addScaledVector(u, Math.sin(a) * k).normalize(); } }
+  function ray(i, out) { vers(i); const h = ctx.physics.raycast(o, d, G.range, out); return solid(h) ? h : null; }
+  /** Le bord où l'on montera depuis un mur ou un dessous de dalle touché : la place de s'y tenir, et rien entre les deux. Écrit bp (où mordre) et bn (vers le vide), rend true. */
+  function bord(h) {
+    const ph = ctx.physics; let { x, y, z } = h.point, nx = h.normal.x, nz = h.normal.z; const m = Math.hypot(nx, nz);
+    if (h.normal.y < -.5) { // dessous d'un toit qui dépasse : on cherche son arête, du côté du joueur
+      nx = pos.x - x; nz = pos.z - z; const l = Math.hypot(nx, nz); if (l < .5) return false; nx /= l; nz /= l; const t = ph.raycast(o.set(x, y + 3, z), BAS, 3, hb); if (!t || t.normal.y < .72) return false; const ty = t.point.y; let k = .2;
+      for (; k < 2.3; k += .3) if (!ph.raycast(o.set(x + nx * k, y - .3, z + nz * k), HAUT, ty - y + 1.8, hb)) break; if (k > 2.2) return false; x += nx * (k - .25); z += nz * (k - .25);
+    } else { if (m < .8) return false; nx /= m; nz /= m; }
+    for (const H of [G.bord, 3.2, 1.4]) for (const e of [.55, .3, .12]) { // le toit, ou le muret qui le borde
+      const t = ph.raycast(o.set(x - nx * e, y + H, z - nz * e), BAS, H + .3, hb); if (!t || t.normal.y < .72 || t.point.y < pos.y + .9) continue; const ty = t.point.y;
+      let k = .45; while (k < 1.8 && ph.raycast(o.set(x + nx * k, y, z + nz * k), HAUT, ty - y + 1.5, hb)) k += .35; if (k > 1.7) continue; // une corniche dépasse : on mord son arête, pas le mur dessous
+      const q = k > .46 ? k - .36 : 0, X = x + nx * q, Z = z + nz * q; let s = ty; if (q) { const c = ph.raycast(o.set(X - nx * e, ty + 1.2, Z - nz * e), BAS, 2, hb); if (!c || c.normal.y < .72) continue; s = c.point.y; }
+      if (ph.raycast(o.set(X + nx * .45, s + 1, Z + nz * .45), d.set(-nx, 0, -nz), .5 + e, hb)) continue; // rien derrière le bord
+      if (!ph.fits(X - nx * e, s + .08, Z - nz * e, .34, 1.1)) continue; bp.set(X + nx * .02, s - .04, Z + nz * .02); bn.set(nx, 0, nz); return true;
+    }
+    return false;
   }
-  /** Une fois par image : l'accroche est-elle possible ? Deux rayons au plus. */
+  /**
+   * Le meilleur point où mordre : ce qu'on vise, ou le bord le plus proche du réticule. Un bord ou un toit au-dessus de soi passe avant un pan de mur, et le sol à ses pieds en dernier, seulement si on le vise :
+   * personne ne lance un grappin pour aller là où il est déjà. Écrit dans c, rend false s'il n'y a rien.
+   */
+  const c = { point: new THREE.Vector3(), normal: new THREE.Vector3(), mover: null, distance: 0, bord: false }, bp = new THREE.Vector3(), bn = new THREE.Vector3();
+  function cherche() {
+    let note = 1e9; for (let i = 0; i < RAYONS; i++) {
+      const e = ecart(i); if (e > note) break; const h = ray(i, hit); if (!h) continue; const sol = h.normal.y > .72, haut = h.point.y > pos.y + 1.2; let b = false, k = e;
+      if (sol && haut) b = true; else if (sol) { if (i) continue; k += 1.2; } else if (h.mover?.engin) k -= .5; else { b = bord(h); if (!b) k += .45; } if (k >= note) continue;
+      note = k; c.point.copy(b && !sol ? bp : h.point); c.normal.copy(b && !sol ? bn : h.normal); c.mover = h.mover; c.distance = c.point.distanceTo(player.eye); c.bord = b;
+    }
+    return note < 1e9;
+  }
+  /** Une fois par image : l'accroche est-elle possible ? Un rayon au centre ; toute la recherche une image sur quatre. */
   function aim() {
-    if (!ctx.physics || !player.alive || !player.enabled) { g.can = false; return; }
-    let h = ray(0, look); if (!h) { if (lastRing < 0) { ringI = ringI % 8 + 1; h = ray(ringI, look); lastRing = h ? ringI : -1; } else if (!(h = ray(lastRing, look))) lastRing = -1; } else lastRing = -1;
-    seenK = h ? 5 : seenK - 1; g.can = seenK > 0; if (h) g.distance = h.distance;
+    if (!ctx.physics || !player.alive || !player.enabled || g.busy) { g.can = false; seenK = 0; return; }
+    if (++ringI % 4 === 0 || !g.can && ringI % 2 === 0) { if (cherche()) seenK = 6; else seenK = 0; } g.can = seenK > 0; if (g.can) g.distance = c.distance;
   }
   function press() {
-    if (g.state === 'pull') { release('stop'); return; } if (g.state !== 'idle' || wait > 0 || !player.alive || !ctx.physics) return;
+    if (g.state === 'pull') { if (g.age > G.garde + .1) release('stop'); return; } if (g.state !== 'idle' || wait > 0 || !player.alive || !ctx.physics) return;
     if (g.charges < 1) { ev.emit('dry', { weapon: 'grappin' }); return; }
-    let h = null; for (let i = 0; i < 9 && !h; i++) h = ray(i, hit); if (!h?.mover?.engin) h = ctx.vehicles?.croche(player.eye, player.aimDir, G.range, hit2) ?? h; if (!h) d.copy(player.aimDir);
-    from.copy(player.eye); tip.copy(from); t = 0; flown = 0; g.age = 0; pulled = false; player.input.rumble(.25, .5, 70);
-    if (h) {
-      anchor.copy(h.point); normal.copy(h.normal); mover = h.mover ? ctx.physics.movers.find(m => m.src === h.mover) ?? null : null; if (mover) local.copy(anchor).applyMatrix4(inv.copy(mover.mat).invert());
+    const vu = cherche(), E = c.mover?.engin ? null : ctx.vehicles?.croche(player.eye, player.aimDir, G.range, hit2); if (E) { c.point.copy(E.point); c.normal.copy(E.normal); c.mover = E.mover; c.bord = false; }
+    from.copy(player.eye); tip.copy(from); t = 0; flown = 0; g.age = 0; pulled = false; g.bord = false; player.input.rumble(.25, .5, 70);
+    if (vu || E) {
+      anchor.copy(c.point); normal.copy(c.normal); g.bord = c.bord; mover = c.mover ? ctx.physics.movers.find(m => m.src === c.mover) ?? null : null; if (mover) local.copy(anchor).applyMatrix4(inv.copy(mover.mat).invert());
       g.charges--; g.state = 'fire';
-    } else { const w = ctx.physics.raycast(o, d, G.range, hit); anchor.copy(o).addScaledVector(d, w ? w.distance : G.range); normal.copy(d).negate(); mover = null; g.state = 'miss'; } // rien d'accrochable : charge gardée
+    } else { // rien d'accrochable : charge gardée, et on dit pourquoi
+      vers(0); const w = ctx.physics.raycast(o, d, 160, hit), loin = w && w.distance > G.range; anchor.copy(o).addScaledVector(d, w ? Math.min(G.range, w.distance) : G.range); normal.copy(d).negate(); mover = null; g.state = 'miss'; ev.emit('grappleMiss', { loin: loin ? w.distance : 0, range: G.range });
+    }
     emit('fire', from, anchor);
   }
   function release(why = 'stop') { if (g.state === 'idle') return; const was = g.state; g.state = 'idle'; g.tension = 0; wait = .16; if (was === 'pull' || was === 'fire') emit('release', from, anchor); g.why = why; fade.t = .22; }
@@ -79,9 +110,9 @@ export function createGrapple(ctx, player) {
   }
   /** Après le déplacement : faut-il lâcher ? Renvoie '' ou la raison. */
   g.check = dt => {
-    chest(from); n.subVectors(goal(v), from); const L = n.length(); n.divideScalar(L || 1); if (!pulled) return ''; if (L < G.arrive) return 'arrivee'; if (t > G.time) return 'temps'; if (L > G.range + 6) return 'loin';
+    chest(from); n.subVectors(goal(v), from); const L = n.length(); n.divideScalar(L || 1); if (!pulled) return ''; if (L < (g.bord ? .45 : G.arrive)) return 'arrivee'; if (t > G.time) return 'temps'; if (L > G.range + 6) return 'loin';
     if (t > .15 && n.dot(n0) < -.15) return 'passe'; const E = mover?.src.engin; if ((E ? u.subVectors(vel, E.vel).length() : vel.length()) < 3) { if ((slow += dt) > .22) return 'bloque'; } else slow = 0;
-    o.copy(player.eye); d.subVectors(anchor, o); const D = d.length(); if (D > 1.2) { d.divideScalar(D); if (ctx.physics.raycast(o, d, D - .45, sight)) { if ((blind += dt) > G.blind) return 'coupe'; } else blind = 0; } return '';
+    o.copy(player.eye); d.subVectors(anchor, o); const D = d.length(); if (D > 1.2) { d.divideScalar(D); if (ctx.physics.raycast(o, d, D - .45, sight)) { if ((blind += dt) > (g.bord ? .8 : G.blind)) return 'coupe'; } else blind = 0; } return '';
   };
 
   // ---------- câble ----------
@@ -108,13 +139,16 @@ export function createGrapple(ctx, player) {
   // ---------- repère : quatre coins autour du réticule quand ça accroche, deux traits pour les charges ----------
   let last = '';
   function build() {
-    const ret = globalThis.document?.querySelector?.('.hud .ret'); if (!ret) return; mark = document.createElement('div'); mark.setAttribute('aria-hidden', 'true'); Object.assign(mark.style, { position: 'absolute', left: '0', top: '0', opacity: '0', transition: 'opacity .09s, transform .09s' });
+    const ret = globalThis.document?.querySelector?.('.hud .ret')?.parentNode; if (!ret) return; mark = document.createElement('div'); mark.setAttribute('aria-hidden', 'true'); Object.assign(mark.style, { position: 'absolute', left: '50%', top: '50%', opacity: '0', transition: 'opacity .09s', pointerEvents: 'none' });
     for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const c = document.createElement('span'), s = c.style; Object.assign(s, { position: 'absolute', width: '6px', height: '6px', left: (x < 0 ? -25 : 19) + 'px', top: (y < 0 ? -25 : 19) + 'px' }); s[x < 0 ? 'borderLeft' : 'borderRight'] = s[y < 0 ? 'borderTop' : 'borderBottom'] = '2px solid #e9e4da'; mark.append(c); }
-    mark.jauges = []; for (let i = 0; i < 2; i++) { const c = document.createElement('span'); Object.assign(c.style, { position: 'absolute', width: '13px', height: '3px', top: '31px', left: (i ? 2 : -15) + 'px', background: '#e9e4da', transformOrigin: 'left' }); mark.append(c); mark.jauges.push(c); } ret.append(mark);
+    { const c = mark.fleche = document.createElement('span'); Object.assign(c.style, { position: 'absolute', left: '-8px', top: '-7px', borderLeft: '8px solid transparent', borderRight: '8px solid transparent', borderBottom: '12px solid #e9e4da', filter: 'drop-shadow(0 0 1px #0e1013)' }); mark.append(c); } // le crochet tient un bord : on va monter
+    const bas = mark.bas = document.createElement('div'); Object.assign(bas.style, { position: 'absolute', left: '50%', top: '50%', opacity: '0', transition: 'opacity .09s', pointerEvents: 'none' }); bas.setAttribute('aria-hidden', 'true'); mark.jauges = []; for (let i = 0; i < 2; i++) { const c = document.createElement('span'); Object.assign(c.style, { position: 'absolute', width: '13px', height: '3px', top: '31px', left: (i ? 2 : -15) + 'px', background: '#e9e4da', transformOrigin: 'left' }); bas.append(c); mark.jauges.push(c); } ret.append(mark, bas);
   }
   function repere() {
-    if (!mark) { if (!ctx.ui) return; build(); if (!mark) return; } const can = g.can && g.charges > 0 && !g.busy, a = can ? 2 : g.busy || g.charges < G.charges ? 1 : 0, f = Math.round(g.recharge * 13), key = a + '/' + g.charges + '/' + f; if (key === last) return; last = key;
-    mark.style.opacity = a === 2 ? '.95' : a ? '.5' : '0'; mark.style.transform = can ? 'scale(1)' : 'scale(1.35)'; for (let i = 0; i < 4; i++) mark.children[i].style.opacity = can ? '1' : '0'; for (let i = 0; i < 2; i++) mark.jauges[i].style.transform = `scaleX(${i < g.charges ? 1 : i === g.charges ? Math.max(.04, f / 13) : .04})`;
+    if (!mark) { if (!ctx.ui) return; build(); if (!mark) return; } const can = g.can && g.charges > 0 && !g.busy, a = can ? 2 : g.busy || g.charges < G.charges ? 1 : 0, f = Math.round(g.recharge * 13); let mx = 0, my = 0;
+    if (can) { v.copy(c.point).project(ctx.camera); if (v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1) { mx = Math.round(v.x * innerWidth / 2); my = Math.round(-v.y * innerHeight / 2); } } // les coins se posent là où le crochet va mordre
+    const key = `${a}/${g.charges}/${f}/${mx}/${my}/${c.bord}`; if (key === last) return; last = key;
+    mark.style.opacity = can ? '.95' : '0'; mark.fleche.style.opacity = c.bord ? '1' : '0'; mark.bas.style.opacity = a === 2 ? '.95' : a ? '.5' : '0'; mark.style.transform = `translate(${mx}px, ${my}px)` + (can ? '' : ' scale(1.35)'); for (let i = 0; i < 4; i++) mark.children[i].style.opacity = can ? '1' : '0'; for (let i = 0; i < 2; i++) mark.jauges[i].style.transform = `scaleX(${i < g.charges ? 1 : i === g.charges ? Math.max(.04, f / 13) : .04})`;
   }
   return g;
 }

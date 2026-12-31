@@ -73,12 +73,16 @@ function lanceur(M) {
   for (const f of [-154, -86]) K.lathe(M.sangle, [[45, f - 7], [47, f - 6], [47, f + 6], [45, f + 7]], { seg: 28 }); return K.build('lanceur', '');
 }
 
+/** La grenade lancée a ses propres matériaux : partagés avec l'arme en main, ils changeraient de lampes, donc de programme, deux fois par image. */
+const copies = new Map(), copie = m => { let c = copies.get(m); if (!c) { const u = m.userData; m.userData = {}; c = m.clone(); m.userData = u; c.userData = u; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; copies.set(m, c); } return c; };
+function bille(g) { g.traverse(o => { o.layers.set(0); if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(copie) : copie(o.material); }); g.visible = false; g.name = 'grenade-lancee'; return g; }
+
 export function createViewmodel(ctx, player, weapons) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 16 / 9, .012, 12), root = new THREE.Group(), rig = new THREE.Group(); scene.add(root); root.add(rig);
   const sun = new THREE.DirectionalLight(0xffffff, 0), sky = new THREE.HemisphereLight(0xbfd2de, 0x4a453d, 0), flash = new THREE.PointLight(0xffb066, 0, 3, 2), lampes = [0, 1].map(() => { const l = new THREE.DirectionalLight(0xffffff, 0); l.userData.d = new THREE.Vector3(0, 1, 0); scene.add(l, l.target); return l; }); scene.add(sun, sun.target, sky); root.add(flash);
   sun.castShadow = (ctx.settings?.quality ?? 'high') !== 'low'; Object.assign(sun.shadow.camera, { left: -.62, right: .62, top: .62, bottom: -.62, near: .1, far: 5 }); sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0008; sun.shadow.normalBias = .0006; sun.shadow.radius = 2; sun.shadow.camera.layers.enable(5); // couche des doublures d'ombre
   const mats = createMats(ctx), guns = createModels(mats); for (const k in guns) { guns[k].root.visible = false; rig.add(guns[k].root); const P = Object.values(guns[k].parts), seule = o => !P.includes(o); for (const p of P) if (p.isGroup) doublure(p, .0025, seule); doublure(guns[k].root, .0025, seule); }
-  const gren = grenade(mats), ball = grenade(mats); gren.visible = false; let hands = null, cur = guns.carabine, curId = '', leftPose = null;
+  const gren = grenade(mats), billes = [0, 1].map(() => bille(grenade(mats))); gren.visible = false; ctx.scene?.add(...billes); /* rangées dans le monde, cachées : la répétition du chargement les dessine, et le premier lancer ne prépare plus rien */ let hands = null, cur = guns.carabine, curId = '', leftPose = null;
   const sillage = trainee(); root.add(sillage); // la traînée suit la lame, calculée sur sa courbe et non sur les images passées
   const armR = new THREE.Group(), armL = new THREE.Group(), left = new THREE.Group(), right = new THREE.Group(); root.add(armR, armL, left); rig.add(right); left.add(gren);
 
@@ -113,7 +117,7 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
     ejectWorld(p, v) { p.set(cur.eject[0] * .001, cur.eject[1] * .001, -cur.eject[2] * .001); toWorld(p); v.set(2.5 + Math.random() * 1.1, 1.5 + Math.random() * .9, .3 + Math.random() * .6).applyQuaternion(player.quat); return p; },
     /** Compile d'avance les programmes de toutes les armes (à appeler sous l'écran de chargement, une fois scene.environment en place). */
     async warmup(renderer = ctx.renderer) { await vm.ready; light(1); const all = []; scene.traverse(o => { if (!o.visible) { all.push(o); o.visible = true; } }); try { await renderer.compileAsync(scene, camera); } finally { for (const o of all) o.visible = false; } },
-    grenadeMesh() { ball.traverse(o => { o.layers.set(0); }); ball.position.set(0, 0, 0); ball.rotation.set(0, 0, 0); return ball.parent ? ball.clone() : ball; },
+    grenadeMesh() { const m = billes.find(m => !m.visible) ?? billes[0]; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.visible = true; if (!m.parent) ctx.scene?.add(m); return m; },
     setQuality(ql) { mats.fin(ql); sun.castShadow = ql !== 'low'; const s = ql === 'ultra' ? 2048 : 1024; if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.set(s, s); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
   };
   ctx.events?.on('settings', () => vm.setQuality(ctx.settings?.quality)); vm.setQuality(ctx.settings?.quality);
