@@ -1,7 +1,7 @@
 // Enrôlement, côté jeu : monte une épreuve (data.js), la fait vivre, rend « apte » ou « inapte ». Ni garde, ni trace, ni classement ; rien ne touche à la carrière.
 import * as THREE from 'three';
 import { SPAWNS } from '../../world/layout.js'; import { storeSave } from '../save.js';
-import { createMarques } from '../missions/marques.js'; import { zone } from '../missions/objets.js'; import { Mannequin } from './mannequin.js'; import { epreuve, ou } from './data.js';
+import { createMarques } from '../missions/marques.js'; import { zone } from '../missions/objets.js'; import { Mannequin } from './mannequin.js'; import { arepasser, epreuve, ou, REVU } from './data.js';
 export const ERE = 'zenith'; const PRIX = 100, V3 = THREE.Vector3;
 export function createEpreuves(ctx, game, k) {
   const { events: ev, clock, player, actors, ui } = ctx, S = game.state, hud = ui.hud, marques = createMarques(ctx); let e = null, E = null, ancien = null;
@@ -27,13 +27,13 @@ export function createEpreuves(ctx, game, k) {
   function depart() { const id = k.bump(); ui.hide(); player.lock(); k.setCam(null); hud.show(true); player.lookEnabled = true; hud.objective(e.nom, ''); game.setPhase('countdown'); for (let n = 3; n > 0; n--) game.later((3 - n) * 480, () => { if (k.run() === id) ev.emit('countdown', { n }); }); game.later(1440, () => { if (k.run() === id) { ev.emit('countdown', { n: 0 }); clock.t = 0; clock.running = true; player.enabled = true; game.setPhase('run'); } }); }
   function finir(ok, pourquoi = '') {
     if (!E || E.fini) return; E.fini = true; const t = clock.t, A = game.save.agent, avant = A.aptes[e.id]; k.endRun(); marques.clear(); let gain = 0; const id = k.run();
-    if (ok) { if (!avant) { A.xp += gain = PRIX; } if (!avant || t < avant) A.aptes[e.id] = Math.round(t * 100) / 100; storeSave(game.save); if (!avant || t < avant) ev.emit('record', {}); }
+    if (ok) { if (!avant && !arepasser(A, e.id)) { A.xp += gain = PRIX; } if (e.id in REVU) A.revu[e.id] = REVU[e.id]; /* repassée avec le nouvel outil : pas payée deux fois */ if (!avant || t < avant) A.aptes[e.id] = Math.round(t * 100) / 100; storeSave(game.save); if (!avant || t < avant) ev.emit('record', {}); }
     const d = { id: e.id, ok, pourquoi, temps: t, avant, gain }; game.setPhase(ok ? 'won' : 'lost'); game.later(ok ? 900 : 600, () => { if (k.run() !== id) return; hud.show(false); player.unlock(); player.lookEnabled = false; ui.show('epreuve', d); });
   }
   ev.on('jump', x => { if (enCours() && x.double) E.fait.add('double'); }); ev.on('slide', x => { if (enCours() && x.on) E.fait.add('glisse'); }); ev.on('dash', () => { if (enCours()) E.fait.add('elan'); });
   const REGLES = {
     corps(E) { if (E.i === 0) { if (dedans(E.but)) { ote(E.but); E.but = null; E.fait.clear(); E.i = 1; } } else if (E.fait.has(['', 'double', 'glisse', 'elan'][E.i])) { E.fait.clear(); if (++E.i > 3) return true; son('ramasse', { vol: .5 }); } return false; },
-    grappin(E) { E.i = player.pos.y > 20 ? 1 : 0; return dedans(E.but) && player.body.grounded; },
+    grappin(E) { const g = player.grapple; E.i = player.pos.y > 20 ? 2 : g.busy || g.can && g.vise ? 1 : 0; return dedans(E.but) && player.body.grounded; },
     volant(E) { if (E.i === 0) { if (player.vehicle) E.i = 1; } else if (E.i === 1) { if (player.vehicle && dedans(E.but)) { ote(E.but); son('ramasse', { vol: .6 }); const p = E.e.portes[++E.porte]; E.but = p ? cercle(p, 4.2) : null; if (!p) E.i = 2; } } else if (!player.vehicle) return true; return false; },
     examen(E) { const reste = E.cibles.filter(c => c.alive && !c.lame).length; if (reste) { E.i = 0; return false; } if (!E.last) { const [x, z, y] = E.e.toit; E.last = cible([x, z], ctx.physics.ground(x, z, 40) ?? y); E.last.lame = true; } E.i = player.pos.y > 20 ? 2 : 1; return !E.last.alive; },
   };

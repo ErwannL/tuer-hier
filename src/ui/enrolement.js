@@ -1,5 +1,5 @@
 // Enrôlement : la liste des épreuves, la fiche d'une épreuve avant de la passer, et le tampon après. Rien ne presse : on lit, puis on touche « Commencer ».
-import { h, cut, s, time } from './dom.js'; import { EPREUVES, aptes, epreuve, suivante } from '../game/epreuves/data.js'; import { avecTouches } from './keys.js'; import { TRAITS } from './tactile.js';
+import { h, cut, s, time } from './dom.js'; import { EPREUVES, aptes, arepasser, epreuve, suivante } from '../game/epreuves/data.js'; import { avecTouches } from './keys.js'; import { TRAITS } from './tactile.js';
 const DESSIN = { corps: 'jump', carabine: 'fire', pistolet: 'aim', rail: 'dash', lame: 'melee', stase: 'grenade', focus: 'focus', grappin: 'grapple', volant: 'vehicle', examen: 'poser' };
 const icone = id => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'signe-e' }, s('path', { d: TRAITS[DESSIN[id]] }));
 const act = (t, fn, p = {}) => h('button.agir', { ...p, on: { click: fn } }, t), agent = ui => ui.ctx.game?.save?.agent ?? {};
@@ -16,7 +16,7 @@ export const enrolementScreens = {
   enrolement(ui) {
     const A = agent(ui), n = aptes(A), N = EPREUVES.length, vise = suivante(A)?.id ?? EPREUVES[0].id;
     return { el: h('section.ecran.enrole.defile', h('header', ui.backBtn(ui.back), h('h1', 'Enrôlement'), h('p', n === N ? 'Tu es apte à tout. Tu peux battre tes temps.' : `Une épreuve par arme et par outil. Apte à ${n} sur ${N}.`)), n === N && tampon('Agent apte', '.grand-t'),
-      h('ol.epreuves', EPREUVES.map((e, i) => { const t = A.aptes?.[e.id]; return h('li', h('button.epreuve', { class: t ? 'ok' : '', 'data-first': e.id === vise, on: { click: () => ui.show('epreuve', { avant: e.id }) } }, icone(e.id), h('span', h('b', `${i + 1}. ${e.nom}`), h('small', t ? `Ton temps : ${time(t)} s` : e.sigle)), t ? tampon('Apte') : h('em', 'À passer'))); }))), back: () => ui.show('title') };
+      h('ol.epreuves', EPREUVES.map((e, i) => { const t = A.aptes?.[e.id]; return h('li', h('button.epreuve', { class: t ? 'ok' : '', 'data-first': e.id === vise, on: { click: () => ui.show('epreuve', { avant: e.id }) } }, icone(e.id), h('span', h('b', `${i + 1}. ${e.nom}`), h('small', t ? `Ton temps : ${time(t)} s` : arepasser(A, e.id) ? 'Il a changé' : e.sigle)), t ? tampon('Apte') : h('em', arepasser(A, e.id) ? 'À repasser' : 'À passer'))); }))), back: () => ui.show('title') };
   },
   /** { avant: id } : la fiche seule. { id, ok, pourquoi, temps, avant, gain } : le résultat, puis la suite. */
   epreuve(ui, d = {}) {

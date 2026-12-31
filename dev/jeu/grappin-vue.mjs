@@ -1,0 +1,10 @@
+// Grappin au doigt et au clavier, dessiné : repère sur le bord, montée, arrivée, message hors de portée. TEL=1 node tools/essai.mjs dev/jeu/grappin-vue.mjs
+import { debloque } from './lib.mjs';
+export default async ({ url, br }) => {
+  const T = process.env.TEL === '1', c = await br.newContext(T ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true } : { viewport: { width: 800, height: 450 } }), p = await c.newPage(), n = T ? 'gt-' : 'gp-'; p.setDefaultTimeout(200000); p.on('pageerror', e => console.log('[ERREUR]', e.message, e.stack?.slice(0, 400)));
+  await p.addInitScript(() => { localStorage.setItem('tuer-hier.alerte', '1'); localStorage.setItem('tuer-hier.reglages', JSON.stringify({ quality: 'low', qualityFrom: 'choix' })); }); await p.addInitScript(debloque); await p.goto(url + '#essai'); await p.waitForFunction(() => document.documentElement.dataset.ecran === 'title', null, { polling: 200 });
+  const vue = async q => { await p.evaluate(() => { TH.post.clear(); TH.step(1 / 60); }); await p.screenshot({ path: `shots/jeu/${n}${q}.jpg`, type: 'jpeg', quality: 86 }); }, pas = s => p.evaluate(s => { for (let i = 0; i < s * 60; i++) TH.step(1 / 60, false); }, s), etat = () => p.evaluate(() => { const P = TH.player, g = P.grapple; return JSON.stringify([g.state, 'bord ' + g.vise, 'y ' + P.pos.y.toFixed(1), P.state]); });
+  await p.evaluate(() => TH.game.startEpreuve('grappin')); await p.waitForFunction(() => TH.game.state.phase === 'countdown' && !TH.ui.current, null, { polling: 200 }); await pas(2); await p.evaluate(() => { TH.player.yaw = .1; TH.player.pitch = .3; }); await pas(.2); console.log('vise', await etat()); await vue('1-vise');
+  if (T) { const b = await p.evaluate(() => { const r = document.querySelector('.b-grapple').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }); await p.touchscreen.tap(...b); } else { await p.keyboard.down('KeyT'); await pas(.05); await p.keyboard.up('KeyT'); }
+  await pas(.3); console.log('monte', await etat()); await vue('2-monte'); await pas(1.4); console.log('arrivé', await etat()); await vue('3-toit');
+};

@@ -25,7 +25,7 @@ const DEG = Math.PI / 180;
 export function createPlayer(ctx) {
   const b = createBody(), pos = b.pos, vel = b.vel, input = createInput(ctx), ev = ctx.events;
   const eye = new THREE.Vector3(), dir = new THREE.Vector3(), wish = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), tan = new THREE.Vector3(), wallN = new THREE.Vector3(), lastWall = new THREE.Vector3();
-  const mA = new THREE.Vector3(), mB = new THREE.Vector3(), dashDir = new THREE.Vector3(), rayO = new THREE.Vector3(), rayD = new THREE.Vector3(), quat = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
+  const mA = new THREE.Vector3(), mB = new THREE.Vector3(), mC = new THREE.Vector3(), mantleDir = new THREE.Vector3(), dashDir = new THREE.Vector3(), rayO = new THREE.Vector3(), rayD = new THREE.Vector3(), quat = new THREE.Quaternion(), eul = new THREE.Euler(0, 0, 0, 'YXZ');
   const hitA = { point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0 }, hitB = { point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0 }, sweepOut = { t: 1, hit: false, normal: new THREE.Vector3() }, tmp = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
   let coyote = 0, buffer = 0, airJumps = 1, airTime = 0, sprinting = false, slideCool = 0, slideOn = false, crouched = false, wallT = 0, wallLock = 0, wallSide = 0, wallTouch = 0, dashT = 0, dashPre = 0, mantleT = 0, mantleDur = 0, mantleV = 0, mantleMover = null, groundY = 0, stepAcc = 0, hurtAgo = 99, foot = 1;
   let trauma = 0, time = 0, roll = 0, eyeH = M.eye, stepOff = 0, dip = 0, dipV = 0, fovK = 0, bobT = 0, bobA = 0, tiltX = 0, deadT = 0, focusK = 0, focusHeld = false, lean = 0, dashK = 0, drownT = 0, swing = 0, landRoll = 0;
@@ -181,10 +181,16 @@ export function createPlayer(ctx) {
     const ph = ctx.physics; endSlide(); endWall(.25); coyote = 0; if (!grap.step(dt, wish, wl, M.gravity)) { tidy(dt); return; }
     if (buffer > 0) { grapJump(); }
     const vx = vel.x, vy = vel.y, vz = vel.z; deplace(ph, dt); if (b.ceiling && vy > 1 && !b.grounded) coinTete(ph, vx, vy, vz); player.yaw += b.yawDelta; airTime = b.grounded ? 0 : airTime + dt; if (b.grounded) land(true); if (!grap.on) { tidy(dt); return; }
-    if (b.wall && my > .1 && tryMantle(my)) return; const why = grap.check(dt); if (why) {
+    if (grap.bord && surBord()) return; if (b.wall && my > .1 && tryMantle(my)) return; const why = grap.check(dt); if (why) {
       grap.release(why); airJumps = 1; groundY = pos.y; if (why === 'arrivee' || why === 'bloque') { if (tryMantle(1, M.mantle)) return; if (grap.anchor.y > pos.y + .9 && !b.ceiling) { vel.y = clamp(vel.y, GRAPPLE.hop, GRAPPLE.hopMax); b.grounded = false; b.noSnap = .1; } } // un appui au bord : on passe par-dessus au lieu de s'écraser dessous
     }
     tidy(dt);
+  }
+  /** Le crochet tient un bord : dès qu'il est à portée de bras on y monte, où que l'on regarde et sans rien appuyer. */
+  function surBord() {
+    const A = grap.anchor, N = grap.normal, dy = A.y - pos.y, plat = N.y > .72; let x = A.x - pos.x, z = A.z - pos.z; if (Math.hypot(x, z) > 2.1 || dy > 2.7 || dy < -1.2) return false; const v = vel.length(); mC.copy(fwd); let ok = false;
+    for (const e of [.55, .3, .12]) { const X = plat ? x : x - N.x * e, Z = plat ? z : z - N.z * e, l = Math.hypot(X, Z); if (l < .05) continue; fwd.set(X / l, 0, Z / l); if (ok = monte(plat ? Math.max(.4, l) : l, 2.8)) { mantleV = clamp(v * .4, 3, 9.5); mantleDir.set(plat ? fwd.x : -N.x, 0, plat ? fwd.z : -N.z); break; } }
+    fwd.copy(mC); return ok;
   }
   function grapJump() { const h = Math.hypot(vel.x, vel.z), s = Math.max(h, Math.min(GRAPPLE.cap, h + GRAPPLE.jumpOut)); if (h > .5) { vel.x *= s / h; vel.z *= s / h; } vel.y = clamp(vel.y + GRAPPLE.jumpUp, GRAPPLE.jumpMin, Math.max(GRAPPLE.jumpMax, vel.y)); grap.release('saut'); airJumps = 1; groundY = pos.y; jumped(false, false); }
   /** Tête accrochée au coin d'une dalle pendant la montée : si 24 cm de côté suffisent, on contourne et le saut continue. */
@@ -226,12 +232,17 @@ export function createPlayer(ctx) {
   // Rétablissement
   function tryMantle(my, reach) {
     if (my < .1 || (reach === undefined && (vel.y > 2.6 || airTime < .05))) return false; const ph = ctx.physics, max = reach ?? Math.max(M.mantleAir, groundY + M.mantle - pos.y); if (reach === undefined && !b.wall && wallTouch <= 0 && dashT <= 0) return false;
-    for (let d = .5; d < .8; d += .24) {
-      rayO.set(pos.x + fwd.x * d, pos.y + max + .06, pos.z + fwd.z * d); const h = ph.raycast(rayO, DOWN, max - .36, hitB); if (!h || h.normal.y < .72) continue; const ly = h.point.y, up = ly - pos.y; if (up > max || up < .43) continue;
-      if (reach === undefined && vel.y > 0 && vel.y * vel.y / (2 * M.gravity) > up + .1) return false; // le saut suffit : on ne le vole pas
-      rayO.set(pos.x, ly + .2, pos.z); if (ph.raycast(rayO, fwd, d + .1, hitA)) continue; if (ph.sweepCapsule(pos, tmp.set(0, up + .03, 0), M.r - .03, b.h, sweepOut).hit) continue; if (ph.fits(pos.x + fwd.x * .3, pos.y, pos.z + fwd.z * .3, M.r - .02, b.h)) continue;
-      const x = pos.x + fwd.x * d, z = pos.z + fwd.z * d, top = ly + M.r * (1 / h.normal.y - 1), tall = ph.fits(x, top + .03, z, M.r, M.h); if (!tall && !ph.fits(x, top + .03, z, M.r, M.hCrouch)) continue; // top : pieds de la capsule posée sur une pente (escalier, talus)
-      mA.copy(pos); mB.set(x, top + .01, z); mantleMover = h.mover ? ph.movers.find(m => m.src === h.mover) : null; mantleV = Math.max(5.2, Math.min(9.5, Math.hypot(vel.x, vel.z, 0), 9.5), sprinting ? 7.5 : 0); mantleDur = (up < 1.1 ? .16 : .2) + up * .1; mantleT = 1e-4; mantleTick = -1; endWall(0); endSlide(); if (grap.on) grap.release('bord'); buffer = 0; dashT = 0; if (!tall) { b.h = M.hCrouch; crouched = true; } vel.set(0, 0, 0); b.grounded = false; b.mover = null; ev.emit('mantle', { height: up }); return true;
+    for (let d = .5; d < .8; d += .24) if (monte(d, max, reach === undefined)) return true;
+    return false;
+  }
+  /** Se hisser à d mètres devant (selon fwd), au plus max plus haut. libre : à la course, seulement contre un vrai mur et si le saut n'y suffit pas. */
+  function monte(d, max, libre) {
+    const ph = ctx.physics, bordK = grap.on && grap.bord; {
+      rayO.set(pos.x + fwd.x * d, pos.y + max + .06, pos.z + fwd.z * d); const h = ph.raycast(rayO, DOWN, max - (bordK ? -.6 : .36), hitB); if (!h || h.normal.y < .72) return false; const ly = h.point.y, up = ly - pos.y; if (up > max || up < (bordK ? -.6 : .43)) return false;
+      if (libre && vel.y > 0 && vel.y * vel.y / (2 * M.gravity) > up + .1) return false; // le saut suffit : on ne le vole pas
+      rayO.set(pos.x, ly + .2, pos.z); if (ph.raycast(rayO, fwd, d + .1, hitA)) return false; if (up > 0 && ph.sweepCapsule(pos, tmp.set(0, up + .03, 0), M.r - .03, b.h, sweepOut).hit) return false; if (!bordK && ph.fits(pos.x + fwd.x * .3, pos.y, pos.z + fwd.z * .3, M.r - .02, b.h)) return false;
+      const x = pos.x + fwd.x * d, z = pos.z + fwd.z * d, top = ly + M.r * (1 / h.normal.y - 1), tall = ph.fits(x, top + .03, z, M.r, M.h); if (!tall && !ph.fits(x, top + .03, z, M.r, M.hCrouch)) return false; // top : pieds de la capsule posée sur une pente (escalier, talus)
+      mA.copy(pos); mB.set(x, top + .01, z); mantleMover = h.mover ? ph.movers.find(m => m.src === h.mover) : null; mantleV = Math.max(5.2, Math.min(9.5, Math.hypot(vel.x, vel.z, 0), 9.5), sprinting ? 7.5 : 0); mantleDur = (up < 1.1 ? .16 : .2) + Math.max(0, up) * .1; mantleT = 1e-4; mantleTick = -1; mantleDir.set(0, 0, 0); endWall(0); endSlide(); if (grap.on) grap.release('bord'); buffer = 0; dashT = 0; if (!tall) { b.h = M.hCrouch; crouched = true; } vel.set(0, 0, 0); b.grounded = false; b.mover = null; ev.emit('mantle', { height: up }); return true;
     }
     return false;
   }
@@ -239,7 +250,7 @@ export function createPlayer(ctx) {
   function mantleStep(dt) {
     mantleT += dt; if (mantleMover && mantleTick !== time) { mantleTick = time; mA.applyMatrix4(mantleMover.delta); mB.applyMatrix4(mantleMover.delta); }
     const k = Math.min(1, mantleT / mantleDur), u = Math.min(1, k / .72), y = 1 - (1 - u) * (1 - u), f = clamp((k - .42) / .58, 0, 1), h = f * f * (3 - 2 * f); pos.set(mA.x + (mB.x - mA.x) * h, mA.y + (mB.y - mA.y) * y, mA.z + (mB.z - mA.z) * h); player.mantleK = Math.sin(k * Math.PI);
-    if (k >= 1) { mantleT = 0; player.mantleK = 0; vel.set(fwd.x * mantleV, 0, fwd.z * mantleV); b.grounded = true; b.normal.set(0, 1, 0); b.noSnap = 0; airJumps = 1; airTime = 0; groundY = pos.y; coyote = M.coyote; lastWall.set(0, 0, 0); ctx.physics.move(b, 1e-4); } tidy(dt);
+    if (k >= 1) { mantleT = 0; player.mantleK = 0; { const D = mantleDir.lengthSq() ? mantleDir : fwd; vel.set(D.x * mantleV, 0, D.z * mantleV); } b.grounded = true; b.normal.set(0, 1, 0); b.noSnap = 0; airJumps = 1; airTime = 0; groundY = pos.y; coyote = M.coyote; lastWall.set(0, 0, 0); ctx.physics.move(b, 1e-4); } tidy(dt);
   }
 
   function setFlags() {

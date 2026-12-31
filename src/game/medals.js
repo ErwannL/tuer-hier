@@ -1,5 +1,5 @@
 // Progression de l'agent : médailles, niveaux, finitions d'arme, statistiques. Tout est pur : le jeu passe un résumé de course.
-import { cleanAptes } from './epreuves/data.js';
+import { cleanAptes, cleanRevu, REVU } from './epreuves/data.js';
 import { avance, cleanContrats, emptyContrats, lu } from './contrats.js';
 /**
  * run : { won, mode, time, rank, delta, part, weapon, dist, finAir, hurt, others, ghosts, ghostKills, tags, kills, combo, style, head, chapter, loop, tour, consigne }
@@ -70,7 +70,7 @@ export const tenueOf = a => TENUES.find(t => t.id === a.tenue && t.ok(a))?.id ??
 const GRADES = [[1, 'Volontaire'], [5, 'Agent'], [10, 'Agent confirmé'], [15, 'Ancien'], [20, 'Contrôleur'], [26, 'Archiviste'], [33, 'Témoin'], [45, 'Homme de la veille'], [60, 'Volontaire zéro']];
 export const gradeOf = n => GRADES.findLast(g => n >= g[0])[1];
 const STATS = ['runs', 'wins', 'kills', 'heads', 'near', 'ghosts', 'rankS', 'bestCombo', 'bestStyle', 'seconds'];
-export const emptyAgent = () => ({ xp: 0, medals: [], skin: 'origine', tenue: 'service', sillage: 'origine', coach: [], aptes: {}, contrats: emptyContrats(), stats: Object.fromEntries(STATS.map(k => [k, 0])) });
+export const emptyAgent = () => ({ xp: 0, medals: [], skin: 'origine', tenue: 'service', sillage: 'origine', coach: [], aptes: {}, revu: { ...REVU }, contrats: emptyContrats(), stats: Object.fromEntries(STATS.map(k => [k, 0])) });
 
 /** Expérience totale pour atteindre le niveau n : 200 pour le 2, puis 40 de plus à chaque marche. */
 export const xpFor = n => (n - 1) * 200 + (n - 1) * (n - 2) * 20;
@@ -81,7 +81,7 @@ export const skinOf = a => unlocked(a.xp).includes(a.skin) ? a.skin : 'origine';
 export function cleanAgent(x) {
   const o = emptyAgent(); if (!x || typeof x !== 'object') return o; const n = (v, m = 1e7) => Number.isFinite(v) ? Math.max(0, Math.min(m, Math.floor(v))) : 0, L = v => Array.isArray(v) ? v : [];
   o.xp = n(x.xp); for (const k of STATS) o.stats[k] = n(x.stats?.[k]); o.medals = MEDALS.map(m => m.id).filter(id => L(x.medals).includes(id)); o.coach = [...new Set(L(x.coach).filter(c => typeof c === 'string' && c.length < 16))].slice(0, 20);
-  if (typeof x.skin === 'string') { o.skin = x.skin; o.skin = skinOf(o); } if (typeof x.tenue === 'string') { o.tenue = x.tenue; o.tenue = tenueOf(o); } if (typeof x.sillage === 'string') { o.sillage = x.sillage; o.sillage = sillageOf(o); } o.contrats = cleanContrats(x.contrats); o.aptes = cleanAptes(x.aptes); return o;
+  if (typeof x.skin === 'string') { o.skin = x.skin; o.skin = skinOf(o); } if (typeof x.tenue === 'string') { o.tenue = x.tenue; o.tenue = tenueOf(o); } if (typeof x.sillage === 'string') { o.sillage = x.sillage; o.sillage = sillageOf(o); } o.contrats = cleanContrats(x.contrats); o.aptes = cleanAptes(x.aptes); o.revu = cleanRevu(x.revu, o.aptes); for (const id in o.revu) if (o.revu[id] === 0) delete o.aptes[id]; return o;
 }
 const RANK = { S: 60, A: 40, B: 20, C: 0 };
 /** Fin de course : compte tout et rend ce qui vient d'être gagné. save : { agent, chapters, ending, daily }. hasard : pour les essais. */
