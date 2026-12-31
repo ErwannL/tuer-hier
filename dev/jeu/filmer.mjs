@@ -8,7 +8,7 @@ const micro = () => { const C = AudioNode.prototype.connect; AudioNode.prototype
 /** Le déroulé, posé dans la page : FILM.pas(dt, dessine) avance ; FILM.t = secondes ; FILM.fin = instant où tout est dit. */
 const deroule = ({ FIN, deux }) => {
   const F = globalThis.FILM = { t: 0, fin: null }, P = TH.player, vise = () => { const c = TH.actors.target?.chestPos; if (!c) return; const d = [c.x - P.eye.x, c.y + .25 - P.eye.y, c.z - P.eye.z]; P.yaw = Math.atan2(-d[0], -d[2]); P.pitch = Math.asin(d[1] / Math.hypot(...d)); }, touche = (t, o) => window.dispatchEvent(t.startsWith('key') ? new KeyboardEvent(t, { code: o }) : new MouseEvent(t, { button: 0 }));
-  TH.game.state.ghostKills = FIN.startsWith('stable') ? 0 : 1; let joue = false, relache = false, h = 0; const CHOIX = 12.5;
+  TH.settings.dialogues = 'auto'; /* personne ne touche l'écran */ TH.game.state.ghostKills = FIN.startsWith('stable') ? 0 : 1; let joue = false, relache = false, h = 0; const CHOIX = 12.5;
   if (deux && FIN !== 'commun') TH.game.cinema.epilogue(FIN).then(() => { F.fin ??= F.t; });
   else if (deux) { P.spawn({ pos: [0, .1, 41], yaw: 0 }); P.enabled = true; } else { P.spawn({ pos: [0, 26.1, 21.8], yaw: 0 }); P.enabled = true; }
   F.pas = (dt, dessine) => {

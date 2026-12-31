@@ -10,10 +10,10 @@ export const DEFAULTS = { quality: 'high', resolution: 'auto', qualityFrom: '', 
   sensAim: 1, aimLock: true, aimToggle: false, crouchToggle: false, vueVehicule: 'dedans', clavier: 'auto', // souris et clavier
   sensPad: 1, padDeadL: .14, padDeadR: .1, padCurve: 'normale', rumble: 1, padKeys: {}, // manette
   sensTact: 1, tailleTact: 1, pleinTact: true, // téléphone
-  palette: 'origine', hudScale: 1, cross: 'arme', crossColor: 'os', crossSize: 1, crossAlpha: 1, subSize: 1 }; // affichage
+  palette: 'origine', hudScale: 1, cross: 'arme', crossColor: 'os', crossSize: 1, crossAlpha: 1, subSize: 1, dialogues: 'toucher', mini: 'coin' }; // affichage
 /** Bornes et choix permis : une valeur abîmée ou trop ancienne revient à l'origine. */
 const RANGE = { sens: [.05, 5], sensAim: [.2, 2.5], sensPad: [.2, 2.5], sensTact: [.2, 3], tailleTact: [.7, 1.3], fov: [70, 120], padDeadL: [0, .4], padDeadR: [0, .4], rumble: [0, 1], shake: [0, 1], hudScale: [.7, 1.5], crossSize: [.5, 2], crossAlpha: [.2, 1], subSize: [1, 1.6], volMaster: [0, 1], volSfx: [0, 1], volMusic: [0, 1] };
-const ONE_OF = { resolution: ['auto', '1080', '1440', '2160'], clavier: ['auto', 'azerty', 'qwerty'], vueVehicule: ['dedans', 'poursuite'], padCurve: ['douce', 'normale', 'directe'], palette: ['origine', 'jaune', 'magenta'], cross: ['arme', 'croix', 'point', 'cercle', 'rien', ...RETICULES.map(r => r.id)], crossColor: ['os', 'vert', 'jaune', 'cyan', 'rose'] };
+const ONE_OF = { resolution: ['auto', '1080', '1440', '2160'], clavier: ['auto', 'azerty', 'qwerty'], vueVehicule: ['dedans', 'poursuite'], dialogues: ['toucher', 'auto'], mini: ['coin', 'non'], padCurve: ['douce', 'normale', 'directe'], palette: ['origine', 'jaune', 'magenta'], cross: ['arme', 'croix', 'point', 'cercle', 'rien', ...RETICULES.map(r => r.id)], crossColor: ['os', 'vert', 'jaune', 'cyan', 'rose'] };
 
 export function loadSettings() {
   const s = read(KS) ?? {}, o = { ...DEFAULTS, keys: {} };

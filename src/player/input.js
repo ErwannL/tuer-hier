@@ -6,13 +6,13 @@ export const DEFAULT_KEYS = {
   jump: 'Space', sprint: 'ShiftLeft', crouch: 'KeyC', dash: 'KeyQ', focus: 'KeyF', // Q physique = A en AZERTY ; pas de Ctrl : Ctrl+W fermerait l'onglet
   fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', melee: ['KeyE', 'Mouse3'], grenade: ['KeyG', 'Mouse1'], grapple: ['KeyT', 'Mouse4'],
   weapon1: 'Digit1', weapon2: 'Digit2', weapon3: 'Digit3', weapon4: 'Digit4', next: 'WheelDown', prev: 'WheelUp', last: 'KeyX',
-  vehicle: 'KeyV', view: 'KeyB', horn: 'KeyH', lights: 'KeyL',
+  vehicle: 'KeyV', view: 'KeyB', horn: 'KeyH', lights: 'KeyL', carte: 'Tab',
 };
 /** Nom lisible d'une action, pour l'écran des réglages. */
 export const ACTION_NAMES = {
   forward: 'Avancer', back: 'Reculer', left: 'Aller à gauche', right: 'Aller à droite', jump: 'Sauter', sprint: 'Sprinter', crouch: 'S’accroupir, glisser', dash: 'Élan', focus: 'Focus (ralenti)',
   fire: 'Tirer', aim: 'Viser', reload: 'Recharger', melee: 'Coup de lame', grenade: 'Grenade stase', grapple: 'Grappin', weapon1: 'Arme 1', weapon2: 'Arme 2', weapon3: 'Arme 3', weapon4: 'Arme 4', next: 'Arme suivante', prev: 'Arme précédente', last: 'Dernière arme',
-  vehicle: 'Monter, descendre', view: 'Vue au volant', horn: 'Klaxon', lights: 'Phares',
+  vehicle: 'Monter, descendre', view: 'Vue au volant', horn: 'Klaxon', lights: 'Phares', carte: 'Grande carte',
 };
 const PAD = { jump: [0], crouch: [1], reload: [2], next: [3], dash: [4], melee: [5], aim: [6], fire: [7], focus: [11], grenade: [12], grapple: [15] /* LB sert déjà à l'élan : croix à droite */, prev: [14], last: [13], vehicle: [3] /* près d'un engin seulement ; ailleurs, arme suivante */ };
 /** Au volant, la manette change de rôle : RT accélère, LT freine, A frein à main, RB tire, LB vise. */

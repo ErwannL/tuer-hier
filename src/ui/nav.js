@@ -1,5 +1,5 @@
 // Navigation commune : clavier, souris et manette déplacent le même focus. Un seul élément en évidence à la fois.
-const SEL = 'a[href],button:not([disabled]),input:not([disabled]),[tabindex="0"]';
+const SEL = 'a[href],button:not([disabled]):not([data-hors]),input:not([disabled]),[tabindex="0"]';
 export function createNav(ctx, root) {
   let scr = null, ouvert = 0, back = null, extra = null, enter = null, raf = 0, prev = {}, rep = 0, dir = '', blockUntil = 0, capture = null, padCapture = null, lastT = 0; const manette = b => root.classList.toggle('manette', !!b);
   const emit = action => ctx.events?.emit('ui', { action });

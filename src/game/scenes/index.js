@@ -17,9 +17,11 @@ export function createScenes(ctx, game) {
     arret(t) { const l = ctx.level.lights[0]; coeur ??= { l, i: l.intensity }; const m = ctx.level.materials.core?.uniforms?.uGain; coeur.m = m; coeur.g ??= m?.value; later(t, () => { ctx.audio.play('machine_mort', { rate: .5, vol: 1.2 }); ctx.post.shock(new V3(0, 64, 0), { radius: 40, strength: .9, ms: 2200 }); ctx.post.pulse('hush', 1, 3000); let k = 1; todo.push({ step(dt) { k = Math.max(0, k - dt * .7); l.intensity = coeur.i * k; if (m) m.value = coeur.g * k; } }); }); },
   };
   function later(t, f) { todo.push({ t, f }); }
+  /** Un plan qui parle attend le joueur : c'est lui qui passe à la suite (réglage « Dialogues »). Les plans muets et la phrase coupée net avancent seuls. */
+  const tient = c => ctx.settings.dialogues !== 'auto' && c.p.dit !== undefined && !c.p.coupe && !!c.lignes[c.p.dit];
   function poser(i) {
     const c = cur, p = c.plans[i]; c.i = i; c.p = p; c.t = 0; todo = []; P.live.clear(); placer(p, 0); p.acte?.(s); P.coupe(); const txt = p.dit === undefined ? null : c.lignes[p.dit]; c.dur = Math.max(p.t, txt && !p.coupe ? 1 + txt.text.length * .054 : 0) / (c.vite ?? 1);
-    ctx.post.clear?.(); ctx.post.state.rewind = p.rewind ?? 0; if (i) raccord(p.entre); c.on?.({ i, n: c.plans.length, ligne: txt, plan: p, dur: c.dur, entre: p.entre });
+    ctx.post.clear?.(); ctx.post.state.rewind = p.rewind ?? 0; if (i) raccord(p.entre); c.on?.({ i, n: c.plans.length, ligne: txt, plan: p, dur: c.dur, tient: tient(c), entre: p.entre });
   }
   function raccord(e) {
     const { post, audio } = ctx; post.hold?.(.3);
@@ -50,7 +52,7 @@ export function createScenes(ctx, game) {
       for (let i = 0; i < todo.length; i++) { const x = todo[i]; if (x.step) x.step(dt); else if (c.t >= x.t) { todo.splice(i--, 1); x.f(); } }
       placer(c.p, Math.min(1, c.t / c.dur)); P.update(dt); // la caméra d'abord : les regards et le reflet la suivent
       if (c.t > .35 && c.p.rewind) ctx.post.state.rewind = Math.max(0, c.p.rewind * (1 - (c.t - .35) / .8));
-      if (c.t >= c.dur && !c.repos) api.next(); return true;
+      if (c.t >= c.dur && !c.repos && !tient(c)) api.next(); return true;
     },
   };
   return api;

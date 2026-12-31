@@ -4,7 +4,7 @@ import { SPAWNS, CORE, TARGET_ROUTES, PAR, SITES, siteDe, spawnsDe } from '../wo
 import { ACTES, CHAPTERS, ENDINGS, finaleDe, acteDe, derniere, loreById, pickEnding } from '../story/story.js';
 import { Recorder } from './recorder.js'; import { createParadoxe } from './paradoxe.js';
 import { loadSave, storeSave, emptySave, saveSettings, mergeLoop, abat } from './save.js';
-import { friseOuverte } from './frise.js'; import { FANTOME } from '../world/couleurs.js'; import { createMulti } from './multi.js'; import { doux, surVol, traceVol } from './vol.js';
+import { friseOuverte } from './frise.js'; import { FANTOME } from '../world/couleurs.js'; import { createEpreuves } from './epreuves/index.js'; import { createMulti } from './multi.js'; import { doux, surVol, traceVol } from './vol.js';
 import { bindStyle } from './style.js'; import { Splits, bilanTroncons, ideal, mieux, ringTimes, troncons } from './splits.js'; import { dailyOf, dayKey, storeDaily, todayBest } from './daily.js';
 import { createGameSecrets } from './secrets.js';
 import { createScenes } from './scenes/index.js'; import { createCinema } from '../cinema/index.js';
@@ -29,15 +29,17 @@ export function createGame(ctx) {
 
   // ---------- préparation ----------
   game.loadEra = async id => {
-    if (loaded === id) return; ctx.era = id; ui.loading(.1, 'On change de date'); await wait(40);
+    if (loaded === id) return; ctx.era = ctx.eraVue = id; ui.loading(.1, 'On change de date'); await wait(40);
     const tenue = ctx.actors.tenues?.(siteDe(id).id); await ctx.env.setEra(id); ui.loading(.45, siteDe(id) === SITES.institut ? 'On rebâtit l’Institut' : 'On rebâtit les lieux'); await wait(20);
     await ctx.level.setEra(id); ctx.env.refreshRoofs?.(); ui.loading(.8, 'On vérifie que le sol tient'); await wait(20);
-    ctx.physics.build([...ctx.env.colliders, ...ctx.level.colliders], ctx.level.movers); ev.emit('era', { id }); ctx.audio.setEra(id); loaded = id; await Promise.all([tenue, ctx.vehicles?.modeles.ready, ctx.textures?.ready?.()].map(p => p?.catch?.(() => {}))); ui.loading(1); await wait(60); ui.hide();
+    ctx.physics.build([...ctx.env.colliders, ...ctx.level.colliders], ctx.level.movers); ev.emit('era', { id }); ctx.audio.setEra(id); loaded = id; await Promise.all([tenue, ctx.vehicles?.modeles.ready, ctx.textures?.ready?.()].map(p => p?.catch?.(() => {}))); await ui.mini?.prepare(); ui.loading(1); await wait(60); ui.hide();
   };
+  /** Plus rien de la course d'avant : minuteurs, effets, textes, chrono. */
+  function vide() { timers = []; radio = []; choice = null; presse = null; cutFilm(); film2.ferme(); style.reset(); annonces.clear(); S.gap = null; own = null; bouts = null; S.seuils = null; S.troncons = 0; clock.clearEffects(); clock.t = 0; clock.running = false; vfx.clear(); post.clear?.(); hud.objective(null); hud.subtitle(null, ''); Object.assign(post.state, { rewind: 0, danger: 0, glitch: 0 }); }
   /** Remet la scène à zéro : cible, gardes, fantômes. */
   game.stage = ({ era, spawn, ghosts = [], guards = .3, finale = false }) => {
     const M = S.mode === 'career' ? missionOf(S.chapter, S.loop) : null; const D = S.mode === 'career' ? departs(M, ghosts, S.chapter) : []; mission.avance = D.length ? Math.min(...D) : 0; mission.departs = Object.fromEntries(ghosts.map((g, i) => [g.key, D[i] ?? 0])); if (D.some(x => x > 0)) ghosts = ghosts.map((g, i) => ({ ...g, rec: decale(g.rec, D[i]) })); mission.fin();
-    timers = []; radio = []; choice = null; presse = null; cutFilm(); film2.ferme(); style.reset(); annonces.clear(); S.gap = null; own = null; bouts = null; S.seuils = null; S.troncons = 0; clock.clearEffects(); clock.t = 0; clock.running = false; vfx.clear(); post.clear?.(); hud.objective(null); hud.subtitle(null, ''); Object.assign(post.state, { rewind: 0, danger: 0, glitch: 0 });
+    vide();
     ctx.vehicles?.reset(); actors.reset(); actors.ghostsKill = !finale && S.mode !== 'multi'; actors.spawnTarget(era); actors.setFinale(finale); if (finale && era === 'tempete') { film2.prepare(); actors.target.cache = film2.remplace(); }
     let posts = ctx.level.guardPosts(era, guards, spawn); if (finale) { const f = siteDe(era) === SITES.institut ? [0, 0, 0] : TARGET_ROUTES[era][0].p; posts = posts.filter(p => Math.hypot(p.route[0][0] - f[0], p.route[0][2] - f[2]) > CORE.terraceR + 8); }
     posts = mission.postes(M, posts); const gardes = actors.spawnGuards(posts, guards).map((actor, i) => ({ actor, poste: posts[i] }));
@@ -144,9 +146,11 @@ export function createGame(ctx) {
     changeContrat(i) { change(game.save.agent.contrats, i, levelOf(game.save.agent.xp).n); storeSave(game.save); },
     contrats: () => game.save.agent.contrats.actifs.map(lu),
     coachDone(id) { const L = game.save.agent.coach; if (!L.includes(id)) { L.push(id); storeSave(game.save); } },
+    /** Enrôlement : une épreuve d'aptitude (src/game/epreuves). */
+    startEpreuve: id => begin(() => epreuves.lance(id)),
     startEndless: era => begin(async () => { S.mode = 'endless'; S.finale = false; endless = { era, ghosts: [], last: null }; S.loop = 0; S.loops = 0; await game.loadEra(era); prepareEndless(); game.orbit(); ui.show('briefing'); }),
     retry() {
-      if (S.mode === 'multi' || !S.mode || S.phase === 'menu') return; laisse(); const id = ++run;
+      if (S.mode === 'multi' || !S.mode || S.phase === 'menu') return; if (S.mode === 'epreuve') return epreuves.relance(); laisse(); const id = ++run;
       if (S.mode === 'endless') { endless.ghosts = []; endless.last = null; S.loop = 0; prepareEndless(); return again(); }
       (S.mode === 'daily' ? prepareDaily(S.daily.key) : prepareCareer(S.chapter, S.loop)).then(() => { if (id === run) again(); });
     },
@@ -159,7 +163,7 @@ export function createGame(ctx) {
       await ui.couvre(420); if (id !== run) return void ui.decouvre(300); game.orbit(); phase('menu'); if (!CHAPTERS[c].outro.length) ui.decouvre(600); if (CHAPTERS[c].outro.length) await ui.cutscene('outro:c' + (c + 1)); if (id !== run) return;
       if (c < CHAPTERS.length - 1) return game.startCareer(c + 1, 0); game.quit();
     },
-    quit() { const carriere = S.mode === 'career'; laisse(); if (carriere) storeSave(game.save); /* traces abattues dans une course abandonnée */ /* un contrat annoncé rempli reste acquis */ run++; if (S.mode === 'multi') multi.leave(); timers = []; radio = []; choice = null; cutFilm(); film2.ferme(); hud.subtitle(null, ''); hud.objective(null); player.spawn({ pos: SPAWNS[S.spawn].pos, yaw: SPAWNS[S.spawn].yaw }); /* ni blessure, ni rechargement, ni grenade en vol derrière le menu */ style.reset(); mission.fin(); px.fin(); ctx.vehicles.reset(); actors.reset(); clock.clearEffects(); clock.running = false; player.enabled = false; player.unlock(); S.mode = null; S.ghosts = []; hud.show(false); post.clear?.(); Object.assign(post.state, { health: 1, danger: 0, scope: 0, focus: 0, rewind: 0 }); game.orbit(); phase('menu'); carriere && ui.menu ? ui.menu(S.chapter) : ui.show('title'); },
+    quit() { const carriere = S.mode === 'career'; laisse(); if (carriere) storeSave(game.save); /* traces abattues dans une course abandonnée */ /* un contrat annoncé rempli reste acquis */ run++; if (S.mode === 'multi') multi.leave(); const eleve = S.mode === 'epreuve'; if (eleve) epreuves.quitte(); timers = []; radio = []; choice = null; cutFilm(); film2.ferme(); hud.subtitle(null, ''); hud.objective(null); player.spawn({ pos: SPAWNS[S.spawn].pos, yaw: SPAWNS[S.spawn].yaw }); /* ni blessure, ni rechargement, ni grenade en vol derrière le menu */ style.reset(); mission.fin(); px.fin(); ctx.vehicles.reset(); actors.reset(); clock.clearEffects(); clock.running = false; player.enabled = false; player.unlock(); S.mode = null; S.ghosts = []; hud.show(false); post.clear?.(); Object.assign(post.state, { health: 1, danger: 0, scope: 0, focus: 0, rewind: 0 }); game.orbit(); phase('menu'); eleve ? ui.show('enrolement') : carriere && ui.menu ? ui.menu(S.chapter) : ui.show('title'); },
     pause() {
       if (!(['run', 'countdown', 'intro'].includes(S.phase) || film2.active && S.phase === 'won') || ui.current) return;
       if (S.mode === 'multi') { player.enabled = false; player.unlock(); ui.show('pause'); return; }
@@ -197,10 +201,10 @@ export function createGame(ctx) {
   /** Résumé d'une course en cours, pour les contrats : ni réussie, ni ratée. */
   const enCours = () => { const s = style.S; return { won: false, mode: S.mode, tags: s.tags, combo: s.bestN, style: s.total + s.chain, accuracy: null, troncons: S.troncons }; }, annonces = new Set();
   /** Un contrat rempli s'annonce tout de suite, une fois par course. */
-  function guette() { if (S.phase !== 'run' || S.mode === 'multi') return; for (const id of remplis(game.save.agent.contrats, enCours())) if (!annonces.has(id)) { annonces.add(id); ev.emit('contrat', { id, text: lu(game.save.agent.contrats.actifs.find(a => a.id === id)).text }); } }
+  function guette() { if (S.phase !== 'run' || S.mode === 'multi' || S.mode === 'epreuve') return; for (const id of remplis(game.save.agent.contrats, enCours())) if (!annonces.has(id)) { annonces.add(id); ev.emit('contrat', { id, text: lu(game.save.agent.contrats.actifs.find(a => a.id === id)).text }); } }
   ev.on('combo', guette);
   /** Course abandonnée d'une touche : ce qui avance les contrats reste acquis, sinon relancer coûterait quelque chose. */
-  function laisse() { const p = S.phase === 'paused' ? pausedPhase : S.phase; if (S.mode === 'multi' || !S.mode || p !== 'run' || !style.S.n && !style.S.total && !S.troncons) return; const A = game.save.agent, avant = levelOf(A.xp), r = avance(A.contrats, enCours(), avant.n); A.xp += r.reduce((n, c) => n + (c.fait ? c.gain : 0), 0); storeSave(game.save); }
+  function laisse() { const p = S.phase === 'paused' ? pausedPhase : S.phase; if (S.mode === 'multi' || S.mode === 'epreuve' || !S.mode || p !== 'run' || !style.S.n && !style.S.total && !S.troncons) return; const A = game.save.agent, avant = levelOf(A.xp), r = avance(A.contrats, enCours(), avant.n); A.xp += r.reduce((n, c) => n + (c.fait ? c.gain : 0), 0); storeSave(game.save); }
   function endRun() { px.fin(); post.state.rewind = 0; timers = []; choice = null; player.safe = true; clock.running = false; player.enabled = false; radio = []; post.state.danger = 0; }
   function showResult(d, delay) { const id = run; later(delay, () => { if (id !== run) return; hud.show(false); player.unlock(); player.lookEnabled = false; if (!actors.target || cam?.kind === 'kill') return ui.show('result', d); /* course perdue loin de la cible : on y va les yeux fermés */ ui.couvre(260).then(() => { if (id === run) { if (actors.target) cam = { kind: 'kill', t: 0, a: Math.random() * 6, p: actors.target.pos.clone() }; ui.show('result', d); } ui.decouvre(450); }); }); }
   function win(e) {
@@ -233,7 +237,7 @@ export function createGame(ctx) {
     const g = S.ghosts.find(x => x.actor === ghost); if (!g || !g.alive) return; if (by === 'player') px.choc(ghost.pos.clone().setY(ghost.pos.y + 1)); if (S.phase === 'run') px.efface(g, by); g.alive = false; beat();
     if (by === 'player') { S.ghostKills++; if (S.mode === 'career' && S.phase === 'run' && abat(game.save, S.chapter, S.loop, S.ghostKills) && friseOuverte(game.save)) hud.toast('Autre voie ouverte sur la frise des fins', 5000); if (g.key) rec?.kill(g.key, clock.t, px.cause()); S.stability = Math.max(0, 1 - .8 * S.ghostKills / S.ghosts.length); hud.killfeed({ killer: 'Toi', victim: g.label }); post.pulse?.('glitch', .8, 500); if (S.mode === 'multi') multi.ghostKilled(g.id); }
   });
-  ev.on('playerDead', ({ cause }) => { if (S.phase !== 'run') return; if (S.mode === 'multi') return multi.died(); const id = run, time = clock.t; timers = []; choice = null; clock.running = false; radio = []; post.state.danger = 0; phase('dead'); const d = account({ won: false, reason: cause, time }); later(650, () => { if (id !== run) return; hud.show(false); player.unlock(); ui.show('dead', d); }); });
+  ev.on('playerDead', ({ cause }) => { if (S.phase !== 'run') return; if (S.mode === 'multi') return multi.died(); if (S.mode === 'epreuve') return epreuves.mort(); const id = run, time = clock.t; timers = []; choice = null; clock.running = false; radio = []; post.state.danger = 0; phase('dead'); const d = account({ won: false, reason: cause, time }); later(650, () => { if (id !== run) return; hud.show(false); player.unlock(); ui.show('dead', d); }); });
   ev.on('pointerlost', () => game.pause());
   let perdu = false, averti = false; /* navigateur qui refuse d'enregistrer, ou mémoire pleine : on le dit une fois, au départ suivant */ ev.on('phase', e => { if (e.phase === 'run' && perdu && !averti) { averti = true; hud.toast('Ton navigateur refuse d’enregistrer : ta progression s’effacera en quittant', 7000); } });
   ev.on('finaleApproach', () => { for (const m of actors.list) if (m.kind === 'guard' || m.kind === 'drone' || m.kind === 'turret') m.freeze?.(9999); talk('approach'); });
@@ -244,6 +248,7 @@ export function createGame(ctx) {
   const padB = () => { try { for (const p of navigator.getGamepads?.() ?? []) if (p?.buttons[1]?.pressed) return true; } catch { /* refusé */ } return false; };
 
   const multi = game.multi = createMulti(ctx, game, { ghostRow: id => S.ghosts.find(g => g.id === id), say, setCam: c => { cam = c; }, endRun, newRecorder: r => { rec = r; }, getRecorder: () => rec, bump: () => ++run });
+  const epreuves = game.epreuves = createEpreuves(ctx, game, { vide, endRun, setCam: c => { cam = c; }, newRecorder: r => { rec = r; }, bump: () => ++run, run: () => run });
 
   Promise.resolve(player.viewmodel?.ready).then(habiller, () => {});
 
@@ -265,13 +270,13 @@ export function createGame(ctx) {
       if (clock.running && S.mode !== 'multi') { const r = mission.update(clock.dt); if (r) lose(r); }
       for (const g of S.ghosts) if (g.alive) g.dist = g.actor.pos.distanceTo(player.pos);
       const left = S.timeToBeat == null || S.mode === 'multi' ? 99 : S.timeToBeat - t; post.state.danger = Math.max(0, Math.min(1, 1 - left / 8));
-      if (S.mode !== 'multi' && !S.finale && t > LIMIT && clock.running) lose('temps');
+      if (S.mode !== 'multi' && S.mode !== 'epreuve' && !S.finale && t > LIMIT && clock.running) lose('temps');
       for (const l of ctx.level.lore) if (!l.off && tmp.fromArray(l.pos).distanceTo(player.pos) < 1.9) { l.off = true; if (!game.save.seen.includes(l.id)) game.save.seen.push(l.id); storeSave(game.save); ev.emit('pickup', { id: l.id }); }
       if (S.finale && S.era === 'tempete' && clock.running && player.alive && film2.approche(player, !(tuees() + S.ghostKills))) { clock.running = false; radio = []; hud.show(false); hud.subtitle(null, ''); for (const m of actors.list) m.freeze?.(9999); }
       film2.arrivee.update(clock.dt); secrets.update(); if (choice) { choice.hold = player.body.grounded && (keys.has('KeyX') || padB() || player.input?.touche?.('poser')) ? choice.hold + clock.realDt : 0; if (choice.hold > 1) { choice = null; ending(false); } }
     }
     if (S.phase === 'countdown' && !cam) mission.attente();
-    sillage.update(); style.update(clock.dt); if (S.mode === 'multi') multi.post(); cameraUpdate(clock.realDt);
+    sillage.update(); style.update(clock.dt); if (S.mode === 'multi') multi.post(); else if (S.mode === 'epreuve') epreuves.update(clock.dt); cameraUpdate(clock.realDt);
   };
   return game;
 }

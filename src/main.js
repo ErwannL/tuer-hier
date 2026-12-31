@@ -48,9 +48,9 @@ const acteurs = ctx => { const p = createActors(ctx); p.catch(() => {}); return 
 function derriere(ui) {
   const L = ui.loading, H = ui.hide, F = { ouvert: true }, sauve = loadSave(), vide = { mode: null, phase: 'menu', chapter: 0, loop: 0, loops: 4, ghosts: [], players: [] }; let vrai = null, p = 0, txt = '', voulu = null, ok; const pret = new Promise(r => { ok = r; }), aFaire = [];
   const note = document.createElement('div'); note.setAttribute('role', 'status'); Object.assign(note.style, { position: 'fixed', right: '28px', bottom: '24px', font: '400 14px/1.3 "Hier Texte", system-ui, sans-serif', color: '#e9e4da', opacity: '.72', pointerEvents: 'none', transition: 'opacity .6s' }); document.body.append(note);
-  const demande = cle => (...a) => { if (vrai) return vrai[cle](...a); voulu = [cle, a]; note.hidden = true; L.call(ui, p, txt || 'Ouverture des archives'); };
+  const demande = cle => (...a) => { if (vrai) return vrai[cle](...a); voulu = [cle, a]; note.hidden = true; ctx.eraVue = cle === 'startCareer' ? CHAPTERS[a[0]]?.era : cle === 'startEndless' ? a[0] : cle === 'startDaily' ? dailyOf(typeof a[0] === 'string' ? a[0] : dayKey()).era : cle === 'startEpreuve' ? 'zenith' : CHAPTERS[0].era; L.call(ui, p, txt || 'Ouverture des archives'); };
   const apres = (qui, cle) => async (...a) => { await pret; return qui()[cle](...a); };
-  const multi = new Proxy({}, { get: (_, k) => vrai ? vrai.multi[k] : apres(() => vrai.multi, k) }), DEMANDES = new Set(['startCareer', 'startEndless', 'startDaily', 'firstRun']);
+  const multi = new Proxy({}, { get: (_, k) => vrai ? vrai.multi[k] : apres(() => vrai.multi, k) }), DEMANDES = new Set(['startCareer', 'startEndless', 'startDaily', 'firstRun', 'startEpreuve']);
   ctx.game = new Proxy({}, { get(_, k) {
     if (vrai) return vrai[k]; if (k === 'save') return sauve; if (k === 'state') return vide; if (k === 'multi') return multi; if (DEMANDES.has(k)) return demande(k);
     if (k === 'applySettings') return patch => { Object.assign(ctx.settings, patch); if (patch.quality) { ctx.settings.autoQuality = true; ctx.settings.qualityFrom = 'choix'; } saveSettings(ctx.settings); ctx.events.emit('settings', { settings: ctx.settings }); ctx.resize?.(); };
