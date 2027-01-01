@@ -388,3 +388,9 @@ Tout objet qu'on peut approcher se bâtit avec ces trousses : pas de boîte nue 
 - Manche et gant au volant : tenue `siege` de `skins.js`, celle du corps assis ; elle n'est pas proposée au joueur.
 - La maquette de la grande carte est taillée sous l'écran de chargement (`minicarte.prepare`), plus au premier appui sur Tab.
 - `dev/jeu/enr-singe.mjs` : enrôlement avec une sauvegarde 0.9.1, vrais clics, touches au hasard ; `SEULES=`, `GRAINE=`.
+
+## Son propre corps vu du siège (0.10.2)
+- `T.oeil` (types.js) est l'axe du cou, pas l'œil. `camera()` (conduite.js) met les yeux devant lui (`COU` : avant, plus avant quand on baisse la tête, haut) et les fait tourner autour. Posés sur l'axe, ils étaient dans le buste : on voyait à travers.
+- Le corps du conducteur se dessine des deux côtés (`conducteur()`, src/actors/index.js) : l'intérieur d'une manche ou d'un col n'est pas un trou.
+- Essai : `dev/jeu/corps-vu.mjs` lance un rayon par point d'écran et compte les peaux vues de dos (cinq engins, six gestes, 28 regards). À relancer si un siège, un œil ou la pose assise change. `VUES=1` dessine ; à pied : `dev/jeu/pieds-vus.mjs`.
+- Menu, carrière finie (`reste()`, src/game/frise.js) : fins manquantes, sinon enregistrements manquants (« Continuer » ouvre la carrière au chapitre voulu), sinon tout est trouvé. Un enregistrement n'est pas une fin. Essai : `dev/jeu/reste-menu.mjs`.

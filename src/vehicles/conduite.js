@@ -4,6 +4,8 @@ import { F } from '../game/recorder.js'; import { siteDe } from '../world/layout
 import { h } from '../ui/dom.js'; import { toucheDe } from '../ui/keys.js';
 import { clamp, damp, wrap } from './sim.js'; import { asseoir } from './assis.js'; import { B } from '../actors/rig.js';
 const V = () => new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0), DEG = Math.PI / 180;
+/** Des cervicales aux yeux : vers l’avant, en plus quand on baisse la tête, vers le haut (m). */
+const COU = [.17, .05, .02];
 const o = V(), d = V(), p = V(), r = V(), oeil = V(), cg = V(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qy = new THREE.Quaternion(), qa = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), hit = { point: V(), normal: V(), distance: 0, surface: '', object: null, mover: null };
 /** Le, la, l' : pour les phrases. */
 const NOM = { berline: 'la berline', '4x4': 'le tout-terrain', moto: 'la moto', camion: 'le camion', motoneige: 'la motoneige' };
@@ -14,7 +16,7 @@ const BRAS = ['L', 'R'].map(c => ['uarm', 'farm', 'hand', 'fingA', 'fingB', 'thu
 export function createConduite(ctx, api) {
   let v = null, cap = 0, calme = 0, vue = 'dedans', avant = null, proche = null, tour = 0, corps = null, choc = V(), chocV = V(), cam = V(), camInit = false, fov = 0, lacet = 0, braque = 0, tirT = 9, dom = null, noyade = 0, pencheX = 0, pencheZ = 0, hier = V(), acc = V(), tete = 0;
   const P = () => ctx.player, armes = () => ctx.player.weaponSystem;
-  const S = { get vue() { return vue; }, get v() { return v; }, get proche() { return proche; }, entre, sort, quitte, conduire, camera, rendu, cogne, encaisse, dit, warmup, cherche, /** Bras du conducteur montrés : [gauche, droit] (essais). */ bras: () => corps?.root.visible ? BRAS.map(L => +L.some(k => !corps.anim.hide[k])) : [0, 0], get armeSortie() { return !!v && tirT < 1.3; } };
+  const S = { get vue() { return vue; }, get v() { return v; }, get proche() { return proche; }, entre, sort, quitte, conduire, camera, rendu, cogne, encaisse, dit, warmup, cherche, /** Corps du conducteur (essais). */ get corps() { return corps; }, /** Bras du conducteur montrés : [gauche, droit] (essais). */ bras: () => corps?.root.visible ? BRAS.map(L => +L.some(k => !corps.anim.hide[k])) : [0, 0], get armeSortie() { return !!v && tirT < 1.3; } };
 
   // ---------- monter ----------
   /** Engin à portée de main : le plus proche, devant plutôt que derrière. */
@@ -83,7 +85,7 @@ export function createConduite(ctx, api) {
     const base = clamp(s.fov ?? 95, 60, 125); const z = A.zoom; let hf;
     if (vue === 'dedans') {
       const part = T.deux ? .55 : T.glisse ? .75 : .86; q.identity().slerp(q2, part); e.set(clamp(J.pitch + rc.p, -1.35, 1.2), wrap(J.yaw - cap) + rc.y, 0); qa.copy(qy).multiply(q).multiply(q2.setFromEuler(e)); J.quat.copy(qa); J.aimDir.set(0, 0, -1).applyQuaternion(qa);
-      const L = clamp(wrap(J.yaw - cap), -2.4, 2.4), sort = clamp(Math.abs(L) - 1.35, 0, 1); oeil.set(T.oeil[0] + pencheX + (T.deux || T.glisse ? 0 : -Math.sign(L) * -sort * .12 * (L > 0 ? 1 : -.4)), T.oeil[1] + saut, T.oeil[2] + pencheZ - Math.abs(L) * .03).addScaledVector(o.copy(choc).applyQuaternion(q.copy(x.quat).invert()), 1); J.eye.copy(oeil).applyQuaternion(x.caisse).add(x.pos);
+      /* T.oeil est l’axe du cou : les yeux sont devant lui et tournent autour, sinon le regard part de l’intérieur du buste */ const L = clamp(wrap(J.yaw - cap), -2.4, 2.4), bas = clamp(-J.pitch, 0, 1.35) / 1.35, av = COU[0] + COU[1] * bas, sort = clamp(Math.abs(L) - 1.35, 0, 1); oeil.set(T.oeil[0] + pencheX + (T.deux || T.glisse ? 0 : -Math.sign(L) * -sort * .12 * (L > 0 ? 1 : -.4)), T.oeil[1] + saut, T.oeil[2] + pencheZ).addScaledVector(o.copy(choc).applyQuaternion(q.copy(x.quat).invert()), 1); oeil.x -= Math.sin(L) * av; oeil.z -= Math.cos(L) * av; oeil.y += COU[2]; J.eye.copy(oeil).applyQuaternion(x.caisse).add(x.pos);
       C.position.copy(J.eye); C.position.y += n1(1) * (tr * .04 + vib); e.set(n1(3) * (tr * .06 + vib * 1.5), n1(4) * tr * .05, n1(5) * (tr * .07 + vib) - pencheX * .5); C.quaternion.copy(qa).multiply(q2.setFromEuler(e)); hf = base + clamp((vit - 8) / 30, 0, 1) * 9;
     } else {
       const g = T.taille, D = 3.1 + g[2] * .62 + (g[1] > 2 ? 1.4 : 0) + clamp(vit / 40, 0, 1) * 1.1, H = g[1] + (g[1] > 2 ? .9 : .42); cg.copy(x.pos); cg.y += H; if (!camInit) { camInit = true; cam.copy(cg); } cam.x = cg.x; cam.z = cg.z; cam.y += (cg.y - cam.y) * (1 - Math.exp(-(Math.abs(cg.y - cam.y) > .8 ? 20 : 9) * rdt));
