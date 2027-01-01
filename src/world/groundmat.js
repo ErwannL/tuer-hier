@@ -120,6 +120,14 @@ const PARS = /* glsl */`
       fh = a.d.a * 0.6 + b.d.a * 0.5; vec2 g = ( a.d.xy - 0.5 ) * 2.6 + ( b.d.xy - 0.5 ) * 2.2;
       dn += w4 * ( abs( N.x ) > abs( N.z ) ? vec3( 0.0, g.y, g.x ) : vec3( g.x, g.y, 0.0 ) ); rock = mix( rock, mix( vec3( dot( rock, vec3( 0.33 ) ) ) * vec3( 0.95, 1.0, 1.06 ), rock, 0.45 ) * ( 0.20 + 1.0 * fh ) * ( 0.70 + 0.6 * cou ), w4 ); }
     #endif
+    #ifdef TERRAIN
+    { // entre le pas de la porte et la paroi lointaine : la roche relue à l'échelle du bloc, lits et fentes ; sans elle, les pentes ont l'air coulées dans la cire
+      float w3 = uHaut * smoothstep( 14.0, 48.0, dist ) * ( 1.0 - 0.85 * smoothstep( 170.0, 320.0, dist ) ) * smoothstep( 0.97, 0.86, N.y );
+      if ( w3 > 0.01 ) { bool ax = abs( N.x ) > abs( N.z ); vec2 q = ax ? p.zy : p.xy, dx = ax ? gx.zy : gx.xy, dy = ax ? gy.zy : gy.xy; q += ( n2.rg - 0.5 ) * 3.0; q.x += q.y * 0.31;
+        S a = tap( 0.0, q * vec2( 0.047, 0.062 ), dx * 0.055, dy * 0.055 ), b = tap( 5.0, q * vec2( 0.014, 0.021 ) + 0.37, dx * 0.018, dy * 0.018 );
+        float lit = texture2D( uNoise, vec2( q.x * 0.006 + n1.r * 0.05, q.y * 0.052 ) ).b, fente = smoothstep( 0.56, 0.9, lit ), h3 = a.d.a * 0.62 + b.d.a * 0.5; vec2 g = ( a.d.xy - 0.5 ) * 3.0 + ( b.d.xy - 0.5 ) * 2.4;
+        dn += w3 * ( ax ? vec3( 0.0, g.y, g.x ) : vec3( g.x, g.y, 0.0 ) ); rock = mix( rock, mix( vec3( dot( rock, vec3( 0.33 ) ) ) * vec3( 0.98, 1.0, 1.02 ), rock, 0.7 ) * ( 0.30 + 1.15 * h3 ) * mix( 1.06, 0.5, fente ), w3 ); r.d.b *= 1.0 - 0.45 * fente * w3; } }
+    #endif
     float rr = r.c.a, rao = r.d.b, rh = r.d.a; vec3 col = rock; float lichen = 0.0;
     #ifndef LOWQ
     if ( N.y > 0.25 && dist < 90.0 ) { // lichens sur les faces qui voient le ciel

@@ -36,6 +36,7 @@ const POSE = {
   carabine: { hip: [.140, -.186, -.300, 1.6, 2.4, -3], sprint: [.062, -.158, -.275, -9, 40, 14], ads: .20, kick: [.044, 3.3, 2.4], cam: [.14, .42, .014] },
   pistolet: { hip: [.092, -.140, -.365, 2, 2.6, -2], sprint: [.112, -.128, -.40, 19, 22, 8], ads: .36, kick: [.034, 10.5, 2.4], cam: [.20, .30, .007] },
   rail: { hip: [.158, -.200, -.330, 2, 3.4, -4], sprint: [.080, -.182, -.27, -9, 38, 16], ads: .085, kick: [.15, 12, 6], cam: [1.1, 2.2, .06] },
+  grappin: { hip: [.108, -.150, -.350, 2, 3.4, -3], sprint: [.112, -.132, -.38, 19, 22, 8], ads: .36, kick: [.05, 9, 3], cam: [.35, .5, .014] },
   lame: { hip: [.200, -.165, -.42, -40, 16, 26], sprint: [.200, -.178, -.40, -56, 14, 26], ads: .3, kick: [0, 0, 0], cam: [0, 0, 0] },
 };
 // Lame : [temps, x, y, z, tangage, lacet, roulis], courbe lissée. 0 : armé haut à droite, coupe vers le bas à gauche ; 1 : retour de gauche à droite, à plat.
@@ -113,7 +114,7 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
     /** Point de la bouche dans le monde, corrigé de l'écart de champ entre les deux caméras. */
     muzzleWorld(out) { out.set(0, cur.muzzle[1] * .001, -cur.muzzle[2] * .001); return toWorld(out); },
     /** Sortie du lanceur de grappin, sous le poignet gauche, dans le monde. Rend null tant que les bras ne sont pas chargés. */
-    grappleWorld(out) { if (!hands || grab < .02) return null; armL.updateMatrix(); return versMonde(out.set(BUSE[0], BUSE[1], BUSE[2]).applyMatrix4(armL.matrix)); },
+    grappleWorld(out) { if (curId === 'grappin') return vm.muzzleWorld(out); if (!hands || grab < .02) return null; armL.updateMatrix(); return versMonde(out.set(BUSE[0], BUSE[1], BUSE[2]).applyMatrix4(armL.matrix)); },
     ejectWorld(p, v) { p.set(cur.eject[0] * .001, cur.eject[1] * .001, -cur.eject[2] * .001); toWorld(p); v.set(2.5 + Math.random() * 1.1, 1.5 + Math.random() * .9, .3 + Math.random() * .6).applyQuaternion(player.quat); return p; },
     /** Compile d'avance les programmes de toutes les armes (à appeler sous l'écran de chargement, une fois scene.environment en place). */
     async warmup(renderer = ctx.renderer) { await vm.ready; light(1); const all = []; scene.traverse(o => { if (!o.visible) { all.push(o); o.visible = true; } }); try { await renderer.compileAsync(scene, camera); } finally { for (const o of all) o.visible = false; } },
@@ -209,14 +210,14 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
       sortie.t += dt; const u = sortie.t / .15; if (u >= 1) range(); else { const o = guns[sortie.id].root; o.visible = true; t1.copy(sortie.p); t1.x -= u * .16; t1.y -= u * u * .36 + u * .05; t1.z += u * .03; q2.copy(sortie.q).premultiply(bq.setFromEuler(te.set(-.5 * u, .35 * u, .5 * u))); m5.compose(t1, q2, un); m4.copy(rig.matrix).invert().multiply(m5).decompose(o.position, o.quaternion, t2); } }
 
     // --- pièces mobiles
-    const g = cur.parts; if (g.culasse) g.culasse.position.z = bolt * (cur.boltTravel ?? 0); if (g.levier) g.levier.position.z = 0; if (g.detente) g.detente.rotation.x = -trig * .22; if (hands) hands.grip.userData.index.rotation.y = -trig * .10;
+    const g = cur.parts; if (g.culasse) g.culasse.position.z = bolt * (cur.boltTravel ?? 0); if (g.moulinet) { const G = player.grapple; g.crochet.visible = !G.busy; g.moulinet.rotation.x += dt * (G.state === 'fire' ? 60 : G.state === 'pull' ? -26 : G.state === 'miss' ? -40 : 0); S.kp.v += G.on ? Math.sin(clockT * 60) * .5 : 0; } if (g.levier) g.levier.position.z = 0; if (g.detente) g.detente.rotation.x = -trig * .22; if (hands) hands.grip.userData.index.rotation.y = -trig * .10;
     if (id === 'rail') { g.culasse.position.z = leve * cur.boltTravel; const ch = Math.min(1, rail_heat * 1.5); g.capot.rotation.x = Math.max(sm(.05, .5, ch) * .46, insp > .3 && insp < 3.2 ? (sm(1.5, 1.75, insp) - sm(2.5, 2.8, insp)) * .5 : 0, st === 'reload' ? (sm(.05, .14, k) - sm(.74, .80, k)) * .42 : 0); }
     if (g.chien) g.chien.rotation.x = bolt * .62 + trig * .1; const mag = g.chargeur; if (mag) { chargeur(magU); if (chute > 0) { mp.copy(cur.magHome); mp.y -= .5 * chute + 5.2 * chute * chute; mp.z += (pis ? .12 : .02) * chute; mp.x -= chute * .06; mq.setFromAxisAngle(XA, (id === 'carabine' ? .06 : 0) + chute * 2.4); } mag.position.copy(mp); mag.quaternion.copy(mq); mag.visible = !magOut; }
 
     // --- main gauche : cible en repère arme, puis bras
     if (hands) {
       const two = !!cur.hold, thr = st === 'throw'; let pose = cur.hold?.pose ?? 'ouverte', poids = 0; gren.visible = thr && !weapons.threw && k > .085; wallG = damp(wallG, player.wallSide < 0 && st !== 'reload' && !thr && ads < .3 ? 1 : 0, player.wallSide < 0 ? 13 : 9, dt); let show = two || thr || wallG > .05;
-      const G = player.grapple, jet = !!G?.busy && !thr; if (jet && grab < .02) S.gz.x = 0; grab = damp(grab, jet ? 1 : 0, jet ? 30 : 11, dt); if (thr || grab < .004) grab = 0; if (jet && G.age < dt * 1.5) S.gz.v = 3.2; else if (jet && G.state === 'pull' && !accroche) S.gz.v = -2.6; accroche = jet && G.state === 'pull'; S.gz.step(dt);
+      const G = player.grapple, jet = !!G?.busy && !thr && id !== 'grappin'; if (jet && grab < .02) S.gz.x = 0; grab = damp(grab, jet ? 1 : 0, jet ? 30 : 11, dt); if (thr || grab < .004) grab = 0; if (jet && G.age < dt * 1.5) S.gz.v = 3.2; else if (jet && G.state === 'pull' && !accroche) S.gz.v = -2.6; accroche = jet && G.state === 'pull'; S.gz.step(dt);
       if (thr) { track(LANCER, k, A2); left.position.set(A2[0], A2[1], A2[2]); eul.set(A2[3] * D, A2[4] * D, A2[5] * D); left.quaternion.setFromEuler(eul); pose = weapons.threw ? 'ouverte' : 'fistL'; if (weapons.threw) { t3.set(-.013 + .022, 0, .036).applyQuaternion(left.quaternion); left.position.add(t3); } }
       else if (two) {
         if (st === 'reload') { const G = GESTES[em ? id : 'plein']; let i = 0; while (i < G.length - 2 && k >= G[i + 1][0]) i++; const a = G[i], b = G[i + 1], u = sm(a[0], b[0], k); pose = a[2] || cur.hold.pose; prise(a[1], pose, ga, k); prise(b[1], pose, gb, k); t1.lerpVectors(ga.p, gb.p, u); q2.slerpQuaternions(ga.q, gb.q, u); if (a[1] !== b[1]) { const d = ga.p.distanceTo(gb.p), e = Math.sin(u * Math.PI) * Math.min(.05, d * .22); t1.x -= e; t1.y -= e * .3; } }

@@ -77,14 +77,14 @@ export function createPlayer(ctx) {
     const pdt = dt * (1 + (M.focusSelf / M.focusWorld - 1) * focusK);
     if (player.alive && player.vehicle) { ctx.vehicles.conduite.conduire(pdt, on); hurtAgo += dt; if (hurtAgo > M.regenDelay && player.health < 100) player.health = Math.min(100, player.health + M.regen * dt); }
     else if (player.alive) {
-      if (on && input.pressed('vehicle')) { const v = ctx.vehicles?.conduite.cherche(); if (v) { input.pressed('next'); ctx.vehicles.enter(v); } }
-      if (input.pressed('jump') && on) buffer = M.buffer; if (on && input.pressed('dash')) startDash(); if (on && input.pressed('grapple') && mantleT <= 0) grap.press();
+      if (on && input.pressed('vehicle')) { const v = ctx.vehicles?.conduite.cherche(); if (v) { input.pressed('next'); ctx.vehicles.enter(v); } else if (ctx.vehicles?.list.some(x => x.signale && x.alive) && !input.usingPad) ctx.ui?.hud.toast('Pas d’engin à portée. Ceux dont les feux clignotent se conduisent.', 3000); }
+      if (input.pressed('jump') && on) buffer = M.buffer; if (on && input.pressed('dash')) startDash(); if (on && input.pressed('grapple')) weapons.outil();
       const n = Math.max(1, Math.ceil(pdt / .0101)); for (let i = 0; i < n && player.alive; i++) step(pdt / n, on);
       hurtAgo += dt; if (hurtAgo > M.regenDelay && player.health < 100) player.health = Math.min(100, player.health + M.regen * dt);
       if (pos.y < siteDe(ctx.era).killY) player.kill('chute');
       if (dansEau(1.3) && pos.y < siteDe(ctx.era).waterY - 1.5) { drownT += pdt; if (drownT > .6) player.kill('noyade'); } else drownT = 0;
     } else { deadT += pdt; if (!b.grounded || vel.lengthSq() > .01) { vel.x *= Math.exp(-4 * pdt); vel.z *= Math.exp(-4 * pdt); if (!b.grounded) vel.y -= M.gravity * pdt; if (pos.y > siteDe(ctx.era).killY - 30) ctx.physics?.move(b, Math.min(pdt, .034)); } }
-    weapons.update(pdt, on); if (player.vehicle) ctx.vehicles.conduite.camera(pdt, rdt); else { cameraUpdate(pdt, rdt); setFlags(); } grap.aim(); player.viewmodel?.update(pdt, rdt); grap.draw(rdt); input.endFrame();
+    weapons.update(pdt, on); if (player.vehicle) ctx.vehicles.conduite.camera(pdt, rdt); else { cameraUpdate(pdt, rdt); setFlags(); } grap.aim(); player.viewmodel?.update(pdt, rdt); grap.draw(rdt); if (input.pressed('carte')) ctx.ui?.mini?.demande(); /* avant endFrame, qui efface les appuis : lue après, dans l'interface, la touche ne répondait jamais */ input.endFrame();
     const st = ctx.post?.state; if (st && !player.vehicle) { st.health = clamp(player.health / 100, 0, 1); st.focus = focusK; st.speed = clamp((allure() - 10) / 13 + dashK * .7 + grap.tension * .18, 0, 1); st.scope = weapons.scope; }
   }
 
@@ -92,6 +92,7 @@ export function createPlayer(ctx) {
   function allure() { return b.grounded ? player.speed : Math.hypot(player.speed, vel.y * .7); }
   function look(rdt) {
     const s = ctx.settings ?? {}, z = weapons.lookScale, r = player.recoil; let dx = 0, dy = 0;
+    if (input.carte) { input.carte.x += input.lookX + input.padX * 2; input.carte.y += input.lookY + input.padY * 2; input.lookX = input.lookY = input.padX = input.padY = 0; } // grande carte ouverte : on la tourne, pas la tête
     if (player.lookEnabled && player.alive) { const k = .0022 * (s.sens ?? 1) * z; dx = -input.lookX * k; dy = -input.lookY * k * (s.invertY ? -1 : 1); if (input.padX || input.padY) { const a = aimAssist(rdt); dx -= input.padX * DEG * .55 * (s.sens ?? 1) * z * a; dy -= input.padY * DEG * .55 * (s.sens ?? 1) * z * a * (s.invertY ? -1 : 1); } }
     if (player.lookEnabled && player.alive && input.tactile && !input.usingPad && (dx || dy || input.held('fire'))) { const a = aimAssist(rdt); dx *= a; dy *= a; } // au doigt, la visée est aidée comme à la manette
     input.lookX = input.lookY = 0;

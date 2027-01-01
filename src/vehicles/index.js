@@ -49,7 +49,7 @@ export function createVehicles(ctx) {
   // ---------- mise en place ----------
   /** Range tous les engins et pose ceux de l'époque. Appelé après physics.build(). */
   function setEra(id) {
-    vider(); const site = siteDe(id).id; for (const s of VEHICULES) { if (s.site !== site || s.eras && !s.eras.includes(id) || !TYPES[s.type]) continue; const v = ajoute(s.id, s.type, s.couleur ?? couleurDe(s.id, s.type), 'gare'); v.origine.pos.fromArray(s.pos); v.origine.yaw = s.yaw ?? 0; v.phares = false; v.signale = site === 'ville'; }
+    vider(); const site = siteDe(id).id; for (const s of VEHICULES) { if (s.site !== site || s.eras && !s.eras.includes(id) || !TYPES[s.type]) continue; const v = ajoute(s.id, s.type, s.couleur ?? couleurDe(s.id, s.type), 'gare'); v.origine.pos.fromArray(s.pos); v.origine.yaw = s.yaw ?? 0; v.phares = false; v.signale = true; }
     asseoirGares(); reset();
   }
   const couleurDe = (id, type) => { let h = 7; for (const x of id) h = (h * 31 + x.charCodeAt(0)) >>> 0; return h % modeles.couleurs(type); };

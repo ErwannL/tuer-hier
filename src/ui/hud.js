@@ -5,6 +5,7 @@ import { REACTIONS, loreById } from '../story/story.js';
 const WEAPONS = { carabine: 'Carabine K-9', pistolet: 'Pistolet Écho', rail: 'Fusil à rail Minuit', lame: 'Lame', grenade: 'Grenade stase' };
 const RAIL = 60, NG = 8, NP = 8;
 
+/** Distance (m) où un engin à prendre montre son volant. */ const ENGIN = 60;
 /** Distance (m) où un enregistreur se signale. */ const BANDE = 70;
 export function createHud(ctx, root) {
   const set = (e, t) => { if (e._t !== t) { e._t = t; e.textContent = t; } }, cls = (e, c, on) => { on = !!on; if (e['_' + c] !== on) { e['_' + c] = on; e.classList.toggle(c, on); } };
@@ -25,11 +26,11 @@ export function createHud(ctx, root) {
   const hm = h('div.touche', h('i'), h('i'), h('i'), h('i'), h('em')), reload = h('div.recharge', h('i'));
   const hurts = Array.from({ length: 4 }, () => h('i.coup')); let hn = 0;
   // ---- monde ----
-  const tm = h('div.cible-m', h('i'), h('span')), gm = Array.from({ length: NG }, () => { const p = h('u'), n = h('b'), e = h('div.trace-m', h('i'), h('span', p, n)); e.p = p; e.n = n; return e; }), pm = Array.from({ length: NP }, () => h('div.ami-m', h('i'), h('span'))), bm = [0, 1].map(() => h('div.bande-m', h('i'), h('span')));
+  const tm = h('div.cible-m', h('i'), h('span')), gm = Array.from({ length: NG }, () => { const p = h('u'), n = h('b'), e = h('div.trace-m', h('i'), h('span', p, n)); e.p = p; e.n = n; return e; }), pm = Array.from({ length: NP }, () => h('div.ami-m', h('i'), h('span'))), em = Array.from({ length: 3 }, () => h('div.engin-m', s('svg', { viewBox: '-12 -12 24 24' }, s('path', { d: 'M0-9A9 9 0 1 1 0 9A9 9 0 1 1 0-9M-9 0H9M0 0V9' })))), bm = [0, 1].map(() => h('div.bande-m', h('i'), h('span')));
   // ---- textes ----
   let relu = 0; const feed = h('div.fil-morts'), toast = h('div.annonces'), obj = h('div.objectif'), sub = h('div.sous-titres', { 'aria-live': 'polite' }), big = h('div.compte'), amis = h('div.amis');
   const pxN = h('b'), pxL = h('ol'), px = h('div.paradoxe', { 'aria-live': 'polite' }, h('p', h('span', 'Paradoxe'), pxN), pxL);
-  const el = h('div.hud', { hidden: true }, ...gm, ...pm, ...bm, tm, ret, hm, reload, ...hurts, course, corps, arme, feed, amis, px, toast, obj, big, sub);
+  const el = h('div.hud', { hidden: true }, ...gm, ...pm, ...bm, ...em, tm, ret, hm, reload, ...hurts, course, corps, arme, feed, amis, px, toast, obj, big, sub);
   root.append(el);
 
   const v = new Vector3(), V = (p, y) => Array.isArray(p) ? v.set(p[0], p[1] + y, p[2]) : v.set(p.x, p.y + y, p.z);
@@ -100,7 +101,7 @@ export function createHud(ctx, root) {
         const a = I?.ammo ?? I?.mag ?? P.ammo, mx = I?.magSize ?? I?.clip ?? I?.max ?? { carabine: 30, pistolet: 12, rail: 4 }[id];
         cls(arme, 'lame', id === 'lame' || a == null); set(am, a == null || id === 'lame' ? '' : String(a)); set(res, mx && a != null && id !== 'lame' ? '/ ' + mx : ''); set(wn, I?.name ?? WEAPONS[id] ?? ''); cls(arme, 'bas', a != null && mx && a <= mx * .25);
         const gn = P.grenades ?? P.stasis; set(grN, gn == null ? '' : gn ? `${gn} stase${gn > 1 ? 's' : ''}` : 'Plus de stase'); if ((relu -= dt) <= 0) { relu = .4; set(grT, gn ? toucheDe(ctx, 'grenade') : ''); }
-        if (ret._w !== id) { ret._w = id; ret.dataset.arme = id || ''; }
+        if (ret._w !== id) { ret._w = id; ret.dataset.arme = id === 'grappin' ? 'carabine' : id || ''; /* le grappin se vise comme le fusil */ }
         const f = P.flags ?? 0, sp = P.vel ? Math.hypot(P.vel.x, P.vel.z) : 0, aim = P.aiming ?? !!(f & 16); bloom = Math.max(0, bloom - dt * 5);
         const sd = P.spread, px = sd != null ? Math.tan(sd) * H / 2 / Math.tan((ctx.camera?.fov ?? 80) * Math.PI / 360) : (aim ? 3 : 7 + sp * 1.3 + (f & 1 ? 0 : 7)) + bloom * 9;
         // s'ouvre d'un coup sur le tir, se referme en ressort, respire au repos
@@ -120,7 +121,8 @@ export function createHud(ctx, root) {
           else if (a.kind === 'remote' && ai < NP && a.pos) { V(a.pos, 2.2); const on = project(40), e = pm[ai++]; cls(e, 'la', on && a.alive !== false); if (on) { mv(e, W / 2 + out.x, H / 2 + out.y); set(e.lastChild, a.label ?? ''); if (e._c !== a.color) { e._c = a.color; e.style.color = color(a.color, '#e9e4da'); } } }
         }
         /* enregistreurs du chapitre : ils tiennent dans la main, on les signale quand on en approche */ let bi = 0; if (S.mode === 'career') for (const l of ctx.level?.lore ?? []) { if (l.off || bi > 1 || !l.pos) continue; const d = dist(l.pos); if (d > BANDE) continue; V(l.pos, .35); const on = project(40), e = bm[bi++]; cls(e, 'la', on); if (on) { mv(e, W / 2 + out.x, H / 2 + out.y); set(e.lastChild, `Enregistrement ${Math.round(d)} m`); } }
-        while (bi < 2) cls(bm[bi++], 'la', false); while (gi < NG) cls(gm[gi++], 'la', false); while (ai < NP) cls(pm[ai++], 'la', false);
+        /* engins à prendre : un volant au-dessus d'eux, tant qu'on est à pied */ let ei = 0; if (!P.vehicle) for (const [d, v] of (ctx.vehicles?.list ?? []).filter(v => v.signale && v.alive && !v.driver).map(v => [dist(v.pos), v]).filter(q => q[0] <= ENGIN).sort((a, b) => a[0] - b[0]).slice(0, 3) /* les trois plus proches */) { V(v.pos, v.T.taille[1] + .55); const on = project(40), e = em[ei++]; cls(e, 'la', on); if (on) { mv(e, W / 2 + out.x, H / 2 + out.y); cls(e, 'loin', d > 28); } }
+        while (ei < 3) cls(em[ei++], 'la', false); while (bi < 2) cls(bm[bi++], 'la', false); while (gi < NG) cls(gm[gi++], 'la', false); while (ai < NP) cls(pm[ai++], 'la', false);
       }
       // chronos des amis, quatre fois par seconde
       cls(amis, 'la', multi); if (multi && now > amiT) { amiT = now + 250; friends(S); }

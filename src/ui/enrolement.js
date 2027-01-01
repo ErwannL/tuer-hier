@@ -1,7 +1,8 @@
 // Enrôlement : la liste des épreuves, la fiche d'une épreuve avant de la passer, et le tampon après. Rien ne presse : on lit, puis on touche « Commencer ».
 import { h, cut, s, time } from './dom.js'; import { EPREUVES, aptes, arepasser, epreuve, suivante } from '../game/epreuves/data.js'; import { avecTouches } from './keys.js'; import { TRAITS } from './tactile.js';
-const DESSIN = { corps: 'jump', carabine: 'fire', pistolet: 'aim', rail: 'dash', lame: 'melee', stase: 'grenade', focus: 'focus', grappin: 'grapple', volant: 'vehicle', examen: 'poser' };
-const icone = id => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'signe-e' }, s('path', { d: TRAITS[DESSIN[id]] }));
+const DESSIN = { corps: 'jump', glisse: 'crouch', grimpe: 'gaz', mur: 'mur', arsenal: 'next', moto: 'moto', carabine: 'fire', pistolet: 'aim', rail: 'dash', lame: 'melee', stase: 'grenade', focus: 'focus', grappin: 'grapple', volant: 'vehicle', examen: 'poser' };
+const PLUS = { mur: 'M19 3v18M5 20l4-5-2-4 5-3 3 3M12 5h.01', moto: 'M2 16a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M15 16a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M5.5 16l4-6h6l3 6M13 6h3l2.5 10' };
+const icone = id => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'signe-e' }, s('path', { d: PLUS[DESSIN[id]] ?? TRAITS[DESSIN[id]] }));
 const act = (t, fn, p = {}) => h('button.agir', { ...p, on: { click: fn } }, t), agent = ui => ui.ctx.game?.save?.agent ?? {};
 const tampon = (t, c = '') => h('p.tampon' + c, { role: 'status' }, t), etapes = (ui, e) => h('ol.etapes-e', e.L.map(t => h('li', ...avecTouches(ui.ctx, t.replace(/ ([?!:;])/g, '\u00a0$1'), n => h('kbd', n)))));
 const lancer = (ui, id) => ui.ctx.game?.startEpreuve?.(id);

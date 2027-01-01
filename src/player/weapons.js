@@ -9,6 +9,8 @@ export const WEAPONS = {
   carabine: { name: 'Carabine K-9', body: 31, head: 92, rate: 11, mag: 30, range: 160, auto: true, hip: .7, ads: .03, bloom: .11, bloomMax: 1.1, punch: .016, stop: [45, 90], push: 6, adsTime: .17, zoom: .74, look: .8, move: 1, pattern: K9, adsRecoil: .72, shake: .03, equip: .42, reload: 1.55, reloadEmpty: 2.05, power: .75 },
   pistolet: { name: 'Pistolet Écho', body: 46, head: 120, rate: 5.5, mag: 12, range: 90, auto: false, hip: .34, ads: 0, bloom: .3, bloomMax: 1.2, punch: .01, stop: [40, 90], push: 4.5, adsTime: .13, zoom: .84, look: .88, move: 1.25, pattern: [[1.15, .1], [1.1, -.12], [1.2, .14], [1.1, -.08]], adsRecoil: .75, shake: .03, equip: .3, reload: 1.2, reloadEmpty: 1.5, power: .6, silent: true },
   rail: { name: 'Fusil à rail Minuit', body: 120, head: 300, rate: .8, mag: 4, range: 400, auto: false, hip: 1.8, ads: 0, bloom: 0, bloomMax: 0, adsTime: .27, zoom: .23, look: .24, move: .75, pattern: [[5, .6], [5, -.6]], adsRecoil: .62, punch: .12, stop: [70, 100], push: 11, shake: .5, equip: .6, reload: 2.3, reloadEmpty: 2.7, power: 2.2, pierce: 3 },
+  /** Le grappin se prend en main comme une arme, mais ne fait partie ni du râtelier ni du roulement des armes : outil() le sort et le range. */
+  grappin: { name: 'Grappin', outil: true, body: 0, head: 0, rate: 3, mag: 2, range: 32, auto: false, hip: .34, ads: 0, bloom: 0, bloomMax: 0, adsTime: .13, zoom: .84, look: .88, move: 1.25, equip: .24, punch: .012, pattern: [[1.6, .2]], adsRecoil: .7, shake: .06, power: .8 },
   lame: { name: 'Lame', body: 110, head: 110, rate: 1.8, mag: 0, range: 2.8, lunge: 5.2, stop: [80, 90], push: 6, melee: true, adsTime: .2, zoom: 1, look: 1, move: 1.4, equip: .25 },
 };
 export const GRENADE = { name: 'Grenade stase', max: 2, radius: 6, freeze: 3, fuse: 1.6, speed: 19, throwTime: .5 };
@@ -16,24 +18,28 @@ export const GRENADE = { name: 'Grenade stase', max: 2, radius: 6, freeze: 3, fu
 export function createWeapons(ctx, player) {
   const ev = ctx.events, o = new THREE.Vector3(), d = new THREE.Vector3(), u = new THREE.Vector3(), r = new THREE.Vector3(), muzzle = new THREE.Vector3(), shotDir = new THREE.Vector3(), tmp = new THREE.Vector3(), q = new THREE.Quaternion(), end = new THREE.Vector3(), info = { part: 'body', point: null, dir: d, by: 'player', weapon: '' };
   const wHit = { point: new THREE.Vector3(), normal: new THREE.Vector3(), distance: 0 }, balls = [], cut = new Set();
-  let cool = 0, fireBuf = 0, grenBuf = 0, bloom = 0, shots = 0, next = null, back = null, last = null, swing = 0, swingT = -1, swingDone = true, threw = false, stepEmit = 0, side = 1, punch = 0, punchV = 0, prey = null, zoom = 1;
+  let cool = 0, fireBuf = 0, grenBuf = 0, bloom = 0, shots = 0, next = null, back = null, last = null, arme = null, outilBuf = 0, pose = -1, swing = 0, swingT = -1, swingDone = true, threw = false, stepEmit = 0, side = 1, punch = 0, punchV = 0, prey = null, zoom = 1;
   const make = id => ({ id, ...pick(WEAPONS[id]), ammo: WEAPONS[id].mag, toString() { return id; } });
   function pick(w) { return { name: w.name, mag: w.mag, magSize: w.mag, melee: !!w.melee }; }
 
   const api = {
     list: [], id: 'carabine', spec: WEAPONS.carabine, state: 'idle', t: 0, dur: 1, ads: 0, zoom: 1, scope: 0, /** À-coup de champ en cours (fraction). */ punch: 0, lookScale: 1, moveScale: 1, sinceShot: 9, fired: false, shotCount: 0, spread: 0, reloadEmptyRun: false, swing: 0, balls, fired_total: 0, hit_total: 0,
-    get current() { return api.list.find(w => w.id === api.id) ?? null; },
+    get current() { return api.list[api.id] ?? null; },
     /** Avancement du rechargement 0..1, ou 0. */
     get reloading() { return api.state === 'reload' ? api.t / api.dur : 0; },
-    setLoadout(ids) { api.list = ids.filter(i => WEAPONS[i]).map(make); for (const w of api.list) api.list[w.id] = w; if (ids.includes('grenade')) player.grenades = GRENADE.max; player.weapons = api.list; equipNow(api.list[0]?.id ?? 'lame'); },
-    reset() { for (const w of api.list) w.ammo = w.mag; next = back = null; cool = fireBuf = bloom = shots = 0; swingT = -1; punch = punchV = 0; prey = null; api.sinceShot = 9; api.ads = 0; api.zoom = 1; api.scope = 0; api.fired_total = api.hit_total = 0; for (const b of balls) free(b); balls.length = 0; if (api.list[0]) equipNow(api.list[0].id); },
-    get threw() { return threw; }, /** Coup de lame donné avec une autre arme en main. */ get quick() { return !!back; }, select, update, startReload, throwGrenade, melee,
+    setLoadout(ids) { api.list = ids.filter(i => WEAPONS[i]).map(make); for (const w of api.list) api.list[w.id] = w; api.list.grappin = crochet; if (ids.includes('grenade')) player.grenades = GRENADE.max; player.weapons = api.list; outilBuf = 0; equipNow(api.list[0]?.id ?? 'lame'); },
+    reset() { for (const w of api.list) w.ammo = w.mag; next = back = null; cool = fireBuf = outilBuf = bloom = shots = 0; swingT = -1; punch = punchV = 0; prey = null; api.sinceShot = 9; api.ads = 0; api.zoom = 1; api.scope = 0; api.fired_total = api.hit_total = 0; for (const b of balls) free(b); balls.length = 0; if (api.list[0]) equipNow(api.list[0].id); },
+    get threw() { return threw; }, /** Coup de lame donné avec une autre arme en main. */ get quick() { return !!back; }, select, update, startReload, throwGrenade, melee, outil,
   };
-  function equipNow(id) { player.input?.baisse?.(); api.id = id; api.spec = WEAPONS[id]; player.weapon = api.current; api.state = 'equip'; api.t = 0; api.dur = api.spec.equip; shots = 0; ev.emit('weapon', { id }); }
-  function select(id) { if (!api.list[id] || (id === api.id && api.state !== 'holster') || api.state === 'melee' && back) return; if (api.state === 'throw') return; next = id; last = api.id; set('holster', id === 'lame' ? .1 : .16); }
+  const crochet = { id: 'grappin', name: WEAPONS.grappin.name, mag: 2, magSize: 2, melee: false, get ammo() { return player.grapple.charges; }, toString() { return 'grappin'; } };
+  function equipNow(id) { player.input?.baisse?.(); if (id !== 'grappin') arme = id; pose = -1; api.id = id; api.spec = WEAPONS[id]; player.weapon = api.current; api.state = 'equip'; api.t = 0; api.dur = api.spec.equip; shots = 0; ev.emit('weapon', { id }); }
+  function select(id) { if (!api.list[id] || (id === api.id && api.state !== 'holster') || api.state === 'melee' && back) return; if (api.state === 'throw') return; next = id; if (api.id !== 'grappin') last = api.id; set('holster', id === 'lame' ? .1 : .16); }
+  /** Touche du grappin : il sort dans la main ; encore, et l'arme d'avant revient. net : tout de suite (on saute d'un véhicule). */
+  function outil(net) { if (net) { if (api.id !== 'grappin') { back = next = null; equipNow('grappin'); set('idle', 1); } return; } outilBuf = .5; }
+  const rengaine = () => select(api.list[arme] && arme !== 'grappin' ? arme : api.list[0]?.id);
   function set(s, dur) { api.state = s; api.t = 0; api.dur = dur; stepEmit = 0; }
   function cycle(n) { const i = api.list.findIndex(w => w.id === (next ?? api.id)); if (api.list.length > 1) select(api.list[(i + n + api.list.length) % api.list.length].id); }
-  function startReload() { const w = api.current, s = api.spec; if (!w || s.melee || w.ammo >= w.mag || api.state !== 'idle') return false; api.reloadEmptyRun = w.ammo === 0; set('reload', api.reloadEmptyRun ? s.reloadEmpty : s.reload); ev.emit('reload', { weapon: api.id, phase: 'start', ms: api.dur * 1000 }); return true; }
+  function startReload() { const w = api.current, s = api.spec; if (!w || s.melee || s.outil || w.ammo >= w.mag || api.state !== 'idle') return false; api.reloadEmptyRun = w.ammo === 0; set('reload', api.reloadEmptyRun ? s.reloadEmpty : s.reload); ev.emit('reload', { weapon: api.id, phase: 'start', ms: api.dur * 1000 }); return true; }
   /** Coup de lame, depuis n'importe quelle arme. */
   function melee() { if (api.state === 'melee' || api.state === 'throw' || cool > 0 && api.spec.melee || api.sinceSwing < .5 || !player.alive) return; if (api.state === 'holster') return; if (api.id !== 'lame') { back = api.id; } else back = null; startSwing(back ? .4 : 1 / WEAPONS.lame.rate); }
   function startSwing(dur) { set('melee', dur); side = api.sinceSwing < 1.1 ? -side : 1; swing = side > 0 ? 0 : 1; api.swing = swing; api.sinceSwing = 0; swingT = 0; swingDone = false; cut.clear(); prey = findPrey(); }
@@ -41,12 +47,13 @@ export function createWeapons(ctx, player) {
   function throwGrenade() { if (player.grenades <= 0 || (api.state !== 'idle' && api.state !== 'reload')) return false; set('throw', GRENADE.throwTime); threw = false; return true; }
 
   function update(dt, on) {
-    const inp = player.input, s = api.spec, w = api.current; api.fired = false; api.sinceShot += dt; api.sinceSwing += dt; cool -= dt; fireBuf -= dt; grenBuf -= dt; bloom = Math.max(0, bloom - dt * (api.sinceShot > .12 ? 5 : 1.1)); if (api.sinceShot > .32) shots = 0; api.t += dt;
+    const inp = player.input, s = api.spec, w = api.current; api.fired = false; api.sinceShot += dt; api.sinceSwing += dt; cool -= dt; fireBuf -= dt; grenBuf -= dt; outilBuf -= dt; bloom = Math.max(0, bloom - dt * (api.sinceShot > .12 ? 5 : 1.1)); if (api.sinceShot > .32) shots = 0; api.t += dt;
     const volant = !!player.vehicle; // une main sur le volant : pistolet et stase, pas de lame
     if (on && volant) { if (inp.pressed('reload')) startReload(); if (inp.pressed('fire') && !s.melee) fireBuf = .16; if (inp.pressed('grenade')) grenBuf = .45; if (grenBuf > 0 && throwGrenade()) grenBuf = 0; for (const k of ['melee', 'next', 'prev', 'last', 'dash']) inp.pressed(k); }
     else if (on) {
       if (inp.pressed('weapon1')) selectAt(0); if (inp.pressed('weapon2')) selectAt(1); if (inp.pressed('weapon3')) selectAt(2); if (inp.pressed('weapon4')) selectAt(3); if (inp.pressed('next')) cycle(1); if (inp.pressed('prev')) cycle(-1); if (inp.pressed('last') && last) select(last);
-      if (inp.pressed('reload')) startReload(); if (inp.pressed('melee')) melee(); if (inp.pressed('grenade')) grenBuf = .45; if (grenBuf > 0 && throwGrenade()) grenBuf = 0; if (inp.pressed('fire')) fireBuf = .16;
+      if (inp.pressed('reload')) startReload(); if (inp.pressed('melee')) melee(); if (inp.pressed('grenade')) grenBuf = .45; if (grenBuf > 0 && throwGrenade()) grenBuf = 0; if (inp.pressed('fire')) fireBuf = next === 'grappin' || api.id === 'grappin' ? .45 : .16; if (outilBuf > 0 && !/throw|melee/.test(api.state)) { outilBuf = 0; if ((next ?? api.id) === 'grappin') rengaine(); else select('grappin'); }
+      if (api.id === 'grappin' && !next) { const g = player.grapple; if (g.on) pose = 1; else if (pose > 0 && !g.busy && player.body.grounded && !(player.mantleK > 0)) { if ((pose -= dt * 3) <= 0) { pose = -1; rengaine(); } } } // arrivé en haut, les pieds au sol : l'arme revient d'elle-même ; en l'air, on peut enchaîner
     }
     const mantle = player.mantleK > 0;
     // Visée
@@ -65,12 +72,13 @@ export function createWeapons(ctx, player) {
     // Tir
     const trig = on && inp.held('fire') && !mantle;
     if (s.melee) { if (on && !volant && (fireBuf > 0 || trig) && api.state === 'idle') { fireBuf = 0; melee(); } }
+    else if (s.outil) { if (on && !volant && !mantle && fireBuf > 0 && cool <= 0 && (api.state === 'idle' || api.state === 'equip' && api.t > api.dur * .5)) { fireBuf = 0; set('idle', 1); const g = player.grapple, avant = g.state; g.press(); if (avant === 'idle' && g.busy) { cool = 1 / s.rate; api.sinceShot = 0; player.viewmodel?.fire('grappin'); player.recoil.tp += s.pattern[0][0] * DEG; player.addShake(s.shake); punch = s.punch; punchV = 0; } } }
     else if (on && !mantle && (s.auto ? trig || fireBuf > 0 : fireBuf > 0)) {
       if (api.state === 'reload' && w.ammo > 0 && fireBuf > 0 && api.t < api.dur * .5) set('idle', 1); // un tir annule le rechargement entamé
       if (api.state === 'reload' && stepEmit >= (api.reloadEmptyRun ? 3 : 2) || api.state === 'equip' && api.t > api.dur * .6) set('idle', 1); // munitions en place, arme en main : la détente a la priorité sur la fin du geste
       if (api.state === 'idle' && cool <= 0) { if (w.ammo > 0) { cool = (cool > -dt ? cool : 0) + 1 / s.rate; fireBuf = 0; shoot(w, s); } else if (fireBuf > 0) { fireBuf = 0; ev.emit('dry', { weapon: api.id }); startReload(); } }
     }
-    if (w && !s.melee && w.ammo === 0 && api.state === 'idle' && api.sinceShot > .28 && on) startReload();
+    if (w && !s.melee && !s.outil && w.ammo === 0 && api.state === 'idle' && api.sinceShot > .28 && on) startReload();
     for (let i = balls.length - 1; i >= 0; i--) if (ballStep(balls[i], dt)) { free(balls[i]); balls.splice(i, 1); }
   }
   function selectAt(i) { if (api.list[i]) select(api.list[i].id); }
