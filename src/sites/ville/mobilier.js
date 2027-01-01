@@ -146,7 +146,7 @@ function bancPublicNu(k, x, y, z, ry) {
 /** Voiture garée (décor, props/autos.js) : 4,2 × 1,7 m, avant vers +z. genre 0 berline, 1 break, 2 fourgonnette. */
 export const voiture = cassant('voiture', voitureNu, (x, y, z, ry, col, genre) => genre === 2 ? { masse: 1300 } : {});
 function voitureNu(k, x, y, z, ry, col = PEINTURES[0], genre = 0, o = {}) {
-  k.at(x, y, z, ry, () => { abriTir(k); if (genre === 0 && !o.casse && Math.abs(Math.round(x * 13 + z * 29)) % 6 === 0 && vrai(k, 'bachee', 0, 0, 0, 0, { s: [.95, 1, .97] })) { k.cbox('metal', 0, .1, 0, 1.6, .75, 4.1); k.cbox('metal', 0, .85, -.2, 1.35, .5, 2.2); return; } const W = 1.66, z0 = [.42, .42, .85][genre], z1 = [-.85, -1.78, -1.95][genre], ha = [1.36, 1.38, 1.74][genre]; garee(k, col, genre, o);
+  k.at(x, y, z, ry, () => { abriTir(k); if (genre === 0 && !o.casse && Math.abs(Math.round(x * 13 + z * 29)) % 2 === 0 && vrai(k, 'bachee', 0, 0, 0, 0, { s: [.95, 1, .97] })) { k.cbox('metal', 0, .1, 0, 1.6, .75, 4.1); k.cbox('metal', 0, .85, -.2, 1.35, .5, 2.2); return; } const W = 1.66, z0 = [.42, .42, .85][genre], z1 = [-.85, -1.78, -1.95][genre], ha = [1.36, 1.38, 1.74][genre]; garee(k, col, genre, o);
     if (genre === 2) for (const s of [-1, 1]) enseigne(k, o.nom ?? 'boulanger', s * (W / 2 - .115), 1.26, -1.21, 1.42, .27, { ry: s * Math.PI / 2 });
     k.cbox('metal', 0, .15, 0, W, .75, 4.2); k.cbox('metal', 0, .85, (z0 + z1) / 2, W - .3, ha - .86, z0 - z1 + .5);
   }, o.rx ?? 0);

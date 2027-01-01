@@ -373,3 +373,11 @@ Tout objet qu'on peut approcher se bâtit avec ces trousses : pas de boîte nue 
 - Rien d'accrochable : charge gardée, et l'écran dit pourquoi (`grappleMiss`).
 - **Outil changé** : `REVU` dans `epreuves/data.js`. L'ancien « apte » tombe, la liste dit « À repasser », l'expérience n'est pas payée deux fois.
 - **Grenade lancée** : deux modèles rangés cachés dans le monde, avec leurs propres matériaux, donc dessinés à la répétition du chargement. Essai : `dev/jeu/accroc-g.mjs` (`SANS=1` : la même course sans lancer).
+
+## Grappin en main, carte 3D, engins lisibles (0.10.0)
+- **Grappin** : c'est une arme tenue (`WEAPONS.grappin`, `outil: true`, objet `list.grappin`, hors du tableau des armes). `weapons.outil()` le prend ou le range, un clic appelle `grapple.press()`. Arrivé les pieds au sol, l'arme d'avant revient seule ; en l'air il reste en main. Viseur fixe du fusil, plus aucun repère qui bouge (demande d'Erwann). Un essai qui lance le grappin fait `outil(true)` puis `press()`. Nouvelle arme ou nouvelle forme : `node dev/player/bake.mjs ombre`.
+- **Grande carte** (`src/ui/maquette.js`, ouverte par `minicarte.js`) : maille taillée dans les mêmes hauteurs que la petite, qui reste à plat. Deux cases de sol naturel se joignent toujours en pente ; sinon un saut de plus de 1,7 m fait un mur. Dessinée par le moteur après l'image (`ctx.ui.mini.apres()`), noms et épingles en 2D par-dessus. Ouverte, le regard tourne la maquette (`input.carte`), la partie continue. Les traces gardent x, y, z (pas de 3).
+- **Engins** : `v.signale` sur les trois lieux = on peut le prendre : feux de détresse, volant à l'écran à moins de 60 m, volant sur la grande carte. Toute voiture intacte du décor a un `sabot()` jaune ou une bâche. Ne jamais poser une voiture intacte sans l'un des trois.
+- **Ennemis invisibles** : un corps réutilisé gardait la sphère d'affichage de l'ancien mort ; `body()` (src/actors/index.js) la remet à neuf. Essai : `dev/jeu/disparus-node.mjs`. Ce qui traîne d'une course à l'autre : `dev/jeu/fuites-node.mjs`.
+- **Enrôlement** : quinze épreuves ; objets solides et agrès dans `epreuves/agres.js`. Tout geste ou outil du jeu doit y avoir son épreuve.
+- **Nature** : arbres lointains rangés multipliés par l'alpha (sinon liseré sombre) ; roche relue à l'échelle du bloc entre 14 et 320 m (`w3`, groundmat.js) ; cirrus (`sky.cirrus`, eras.js).

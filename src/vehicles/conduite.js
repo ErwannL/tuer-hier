@@ -51,7 +51,7 @@ export function createConduite(ctx, api) {
     noyade = C.immerge > 1.3 ? noyade + dt : 0; if (noyade > 3.2) { api.exit(); return; } if (x.pos.y < siteDe(ctx.era).killY) { J.kill('chute'); return; }
     api.balance(x, dt); acc.lerp(o.subVectors(x.vel, hier).divideScalar(Math.max(dt, .004)).clampLength(0, 40), 1 - Math.exp(-9 * dt)); hier.copy(x.vel); if (dt > 0) lacet = damp(lacet, wrap(C.yaw - (S.cap0 ?? C.yaw)) / dt, 9, dt); S.cap0 = C.yaw;
     place();
-    if (on && I.pressed('grapple')) { api.exit(); J.vel.y = Math.max(J.vel.y, 3); J.grapple.press(); } else if (on && I.pressed('vehicle')) { I.pressed('next'); api.exit(); }
+    if (on && I.pressed('grapple')) { api.exit(); J.vel.y = Math.max(J.vel.y, 3); J.weaponSystem.outil(true); J.grapple.press(); } else if (on && I.pressed('vehicle')) { I.pressed('next'); api.exit(); }
   }
   function etat(x) { const C = x.corps; x.regime = C.regime; x.derape = C.derape; x.braque = clamp(C.direction / x.T.braque, -1, 1); x.frein = C.cmd.gaz < 0 && C.vitesse > 1 || C.cmd.main; }
   function choque(x) { const C = x.corps, k = C.choc; if (k > 2.5 || C.atterri > 9) api.chocs(x); }

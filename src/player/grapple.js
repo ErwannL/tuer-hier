@@ -1,5 +1,5 @@
 // Grappin : crochet lancé de la main gauche, traction élastique, balancement qui garde l'élan. player.js appelle step() à chaque sous-pas ;
-// ici vivent l'accroche, les charges, le câble et le repère d'accroche. Aucune position n'est imposée : seule la vitesse change, les collisions restent maîtresses.
+// ici vivent l'accroche, les charges, le câble et le repère (fixe, sous le viseur). Aucune position n'est imposée : seule la vitesse change, les collisions restent maîtresses.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { siteDe } from '../world/layout.js';
@@ -60,6 +60,7 @@ export function createGrapple(ctx, player) {
   /** Une fois par image : l'accroche est-elle possible ? Un rayon au centre ; toute la recherche une image sur quatre. */
   function aim() {
     if (!ctx.physics || !player.alive || !player.enabled || g.busy) { g.can = false; seenK = 0; return; }
+    const main = player.weaponSystem?.id === 'grappin'; /* rangé, on ne regarde que de temps en temps, pour l'astuce à l'écran */ if (!main) { if (++ringI % 16 === 0) { seenK = cherche() ? 6 : 0; g.can = seenK > 0; } return; }
     if (++ringI % 4 === 0 || !g.can && ringI % 2 === 0) { if (cherche()) seenK = 6; else seenK = 0; } g.can = seenK > 0; if (g.can) g.distance = c.distance;
   }
   function press() {
@@ -126,7 +127,7 @@ export function createGrapple(ctx, player) {
   }
   const a0 = new THREE.Vector3(), a1 = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), H = new THREE.Vector3();
   function draw(rdt) {
-    repere(); if (!rope3) return; const live = g.state !== 'idle'; if (!live) fade.t -= rdt; const show = live || fade.t > 0; rope3.visible = hook3.visible = show; if (!show) return;
+    repere(rdt); if (!rope3) return; const live = g.state !== 'idle'; if (!live) fade.t -= rdt; const show = live || fade.t > 0; rope3.visible = hook3.visible = show; if (!show) return;
     if (!player.viewmodel?.grappleWorld?.(a0)) a0.copy(player.eye).y -= .3; const L = a0.distanceTo(anchor); let k = 1, whip = 0;
     if (g.state === 'fire') { k = clamp(flown / (from.distanceTo(anchor) || 1), .02, 1); whip = .08 + .2 * (1 - k); } else if (g.state === 'miss') { k = t < .19 ? t / .19 : Math.max(.02, 1 - (t - .19) / .15); whip = .2; } else if (g.state === 'pull') whip = Math.exp(-t * 11) * .3; else { k = clamp(fade.t / .22, .02, 1); whip = .4 * (1 - k); } // il se tend d'un coup, puis se rembobine
     a1.copy(a0).lerp(anchor, k); Z.subVectors(a1, a0); const l = Z.length() || 1; Z.divideScalar(l); X.set(0, 1, 0).cross(Z); if (X.lengthSq() < 1e-4) X.set(1, 0, 0); X.normalize(); Y.crossVectors(Z, X); const cam = ctx.camera.position, ph = player.bob.t * .3 + g.age * 34, sag = live && g.state !== 'pull' ? .012 * l : g.state === 'pull' ? .012 * l * Math.exp(-t * 9) : .03 * l; let p = 0;
@@ -140,15 +141,15 @@ export function createGrapple(ctx, player) {
   let last = '';
   function build() {
     const ret = globalThis.document?.querySelector?.('.hud .ret')?.parentNode; if (!ret) return; mark = document.createElement('div'); mark.setAttribute('aria-hidden', 'true'); Object.assign(mark.style, { position: 'absolute', left: '50%', top: '50%', opacity: '0', transition: 'opacity .09s', pointerEvents: 'none' });
-    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const c = document.createElement('span'), s = c.style; Object.assign(s, { position: 'absolute', width: '6px', height: '6px', left: (x < 0 ? -25 : 19) + 'px', top: (y < 0 ? -25 : 19) + 'px' }); s[x < 0 ? 'borderLeft' : 'borderRight'] = s[y < 0 ? 'borderTop' : 'borderBottom'] = '2px solid #e9e4da'; mark.append(c); }
-    { const c = mark.fleche = document.createElement('span'); Object.assign(c.style, { position: 'absolute', left: '-8px', top: '-7px', borderLeft: '8px solid transparent', borderRight: '8px solid transparent', borderBottom: '12px solid #e9e4da', filter: 'drop-shadow(0 0 1px #0e1013)' }); mark.append(c); } // le crochet tient un bord : on va monter
+    { const c = mark.fleche = document.createElement('span'); Object.assign(c.style, { position: 'absolute', left: '-7px', top: '38px', borderLeft: '7px solid transparent', borderRight: '7px solid transparent', borderBottom: '9px solid #e9e4da', filter: 'drop-shadow(0 0 1px #0e1013)' }); mark.append(c); } // le crochet tient un bord : on va monter
     const bas = mark.bas = document.createElement('div'); Object.assign(bas.style, { position: 'absolute', left: '50%', top: '50%', opacity: '0', transition: 'opacity .09s', pointerEvents: 'none' }); bas.setAttribute('aria-hidden', 'true'); mark.jauges = []; for (let i = 0; i < 2; i++) { const c = document.createElement('span'); Object.assign(c.style, { position: 'absolute', width: '13px', height: '3px', top: '31px', left: (i ? 2 : -15) + 'px', background: '#e9e4da', transformOrigin: 'left' }); bas.append(c); mark.jauges.push(c); } ret.append(mark, bas);
   }
-  function repere() {
-    if (!mark) { if (!ctx.ui) return; build(); if (!mark) return; } const can = g.can && g.charges > 0 && !g.busy, a = can ? 2 : g.busy || g.charges < G.charges ? 1 : 0, f = Math.round(g.recharge * 13); let mx = 0, my = 0;
-    if (can) { v.copy(c.point).project(ctx.camera); if (v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1) { mx = Math.round(v.x * innerWidth / 2); my = Math.round(-v.y * innerHeight / 2); } } // les coins se posent là où le crochet va mordre
-    const key = `${a}/${g.charges}/${f}/${mx}/${my}/${c.bord}`; if (key === last) return; last = key;
-    mark.style.opacity = can ? '.95' : '0'; mark.fleche.style.opacity = c.bord ? '1' : '0'; mark.bas.style.opacity = a === 2 ? '.95' : a ? '.5' : '0'; mark.style.transform = `translate(${mx}px, ${my}px)` + (can ? '' : ' scale(1.35)'); for (let i = 0; i < 4; i++) mark.children[i].style.opacity = can ? '1' : '0'; for (let i = 0; i < 2; i++) mark.jauges[i].style.transform = `scaleX(${i < g.charges ? 1 : i === g.charges ? Math.max(.04, f / 13) : .04})`;
+  /** Le repère ne bouge jamais (0.10) : deux traits sous le viseur quand ça accroche, une flèche fixe quand le crochet tient un bord. Il s'allume et s'éteint avec un délai, pour ne pas clignoter en marchant. */
+  const lent = { can: 0, bord: 0 }, tient = (k, vrai, dt) => (lent[k] = clamp(lent[k] + (vrai ? dt / .12 : -dt / .4), 0, 1)) > (lent[k + 'V'] ? 0 : .99) ? lent[k + 'V'] = true : lent[k + 'V'] = false;
+  function repere(dt) {
+    if (!mark) { if (!ctx.ui) return; build(); if (!mark) return; } if (g.busy || g.charges < 1) lent.can = lent.bord = 0;
+    const main = player.weaponSystem?.id === 'grappin', libre = main && g.charges > 0 && !g.busy, can = tient('can', libre && g.can, dt), haut = tient('bord', libre && g.can && c.bord, dt), a = can ? 2 : main ? 1 : 0, f = Math.round(g.recharge * 13), key = `${a}/${g.charges}/${f}/${haut}`; if (key === last) return; last = key;
+    mark.style.opacity = haut ? '.95' : '0'; mark.bas.style.opacity = a === 2 ? '.95' : a ? '.5' : '0'; for (let i = 0; i < 2; i++) mark.jauges[i].style.transform = `scaleX(${i < g.charges ? 1 : i === g.charges ? Math.max(.04, f / 13) : .04})`;
   }
   return g;
 }

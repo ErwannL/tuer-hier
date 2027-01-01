@@ -48,7 +48,7 @@ export function createTactile(ctx, ui, root) {
     if (on !== la) { la = on; el.hidden = !on; document.documentElement.classList.toggle('au-doigt', on); lacher(); } if (!on) return;
     const v = !!ctx.player.vehicle; if (v !== vol) { vol = v; el.classList.toggle('au-volant', v); if (doigts.size) lacher(); }
     const k = ctx.settings.tailleTact ?? 1; if (el._k !== k) { el._k = k; document.documentElement.style.setProperty('--k', k); }
-    for (const b of bt) if (b.act === 'aim') cls(b, 'allume', i.touche('aim')); else if (b.act === 'crouch') cls(b, 'allume', i.touche('crouch')); else if (b.act === 'grenade') cls(b, 'vide', !(ctx.player.grenades > 0)); else if (b.act === 'dash') cls(b, 'vide', ctx.player.dashCharges < 1); else if (b.act === 'grapple' && !v) cls(b, 'pret', !!ctx.player.grapple?.can); else if (b.act === 'focus') cls(b, 'vide', !ctx.player.focusEnabled || ctx.player.focus < .12);
+    for (const b of bt) if (b.act === 'aim') cls(b, 'allume', i.touche('aim')); else if (b.act === 'crouch') cls(b, 'allume', i.touche('crouch')); else if (b.act === 'grenade') cls(b, 'vide', !(ctx.player.grenades > 0)); else if (b.act === 'dash') cls(b, 'vide', ctx.player.dashCharges < 1); else if (b.act === 'grapple' && !v) cls(b, 'allume', ctx.player.weaponSystem?.id === 'grappin'); else if (b.act === 'focus') cls(b, 'vide', !ctx.player.focusEnabled || ctx.player.focus < .12);
     const c = !!ctx.game.choix; if (c !== choix) { choix = c; for (const b of bt) if (b.act === 'poser') b.hidden = !c; if (!c) i.relache('poser'); } // seulement devant la cible démasquée
     if (!v) { const p = !!ctx.vehicles?.conduite?.proche; if (p !== porte) { porte = p; el.classList.toggle('pres', p); } }
   } };

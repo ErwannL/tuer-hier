@@ -43,9 +43,17 @@ const formes = [
     k.at(0, 0, Z0 - .004, Math.PI, () => { k.box('gomme', 0, .88, .002, .007, .92, .006, { col: NOIR }); for (const s of [-1, 1]) { k.box('gomme', s * .66, .88, .002, .006, .92, .006, { col: NOIR }); decoupe(k, 'window', arrondi([[s * .33 - .2, 1.34], [s * .33 + .2, 1.34], [s * .33 + .2, 1.68], [s * .33 - .2, 1.68]], .05, 3), [], .008, { b: 0, dos: 0, col: [1, 1, 1, .05], uv: p => [.1 + p[0] * .2, .4 + p[1] * .1], f: (x, y, z) => [x, y, z + .004] }); boudin(k, 'gomme', arrondi([[s * .33 - .2, 1.34], [s * .33 + .2, 1.34], [s * .33 + .2, 1.68], [s * .33 - .2, 1.68]], .05, 3).map(p => [p[0], p[1], .01]), .010, 4, { ferme: true, col: NOIR }); for (const y of [1.0, 1.72]) rond(k, 'laque', s * .69, y, .012, .05, .09, .03, .01, { col }); } k.box('chrome', .05, 1.12, .02, .03, .13, .03, { c: .01, col: [.75, .75, .74] }); }); for (const s of [-1, 1]) feu(k, s * .69, 1.79, Z0 - .002, .05, .07, [.42, .02, .015], { ry: Math.PI, n: 2 });
   },
 ];
+/** Sabot jaune d'immobilisation, posé sur la roue (moyeu à l'origine du repère, côté vu : s). Règle du jeu : sabot ou bâche = on ne conduit pas ; feux qui clignotent = on conduit. */
+export function sabot(k, x, y, z, s, r = .3) {
+  const J = [.95, .62, .03], N = [.05, .05, .05];
+  k.at(x, y, z, s * Math.PI / 2, () => { k.lathe('paint', 0, 0, [[0, .165], [r * .5, .165], [r * .62, .15], [r * .62, .118], [0, .118]], 20, { col: J, axe: 'z' }); });
+  k.at(x + s * .14, y, z, 0, () => { for (const a of [.5, 2.64]) { const c = Math.cos(a), q = Math.sin(a); k.tube('paint', [[0, 0, 0], [s * .012, q * r * .6, c * r * .6], [0, q * r * 1.16, c * r * 1.16]], .026, 6, { col: J }); k.tube('paint', [[s * .01, q * r * 1.14, c * r * 1.14], [-s * .24, q * r * 1.14, c * r * 1.14]], .026, 6, { col: J }); }
+    k.tube('paint', [[0, 0, 0], [s * .012, -r * .5, 0], [0, -r * .96, 0]], .026, 6, { col: J }); k.tube('paint', [[0, -r * .96, 0], [-s * .24, -r * .96, 0]], .022, 6, { col: J }); k.box('paint', s * .035, -r * .34, 0, .035, .07, .055, { col: N }); });
+}
 /** Voiture garée. genre 0 berline, 1 break, 2 fourgonnette ; repère : sol à y = 0, avant vers +z. */
 export function garee(k, col, genre = 0, o = {}) {
   mouler(k, `garee${genre}:${col}`, K => { K.teintes = [col, col]; K.at(0, 0, 0, 0, () => { K.M.scale({ x: E0, y: E0, z: E0 }); formes[genre](K); const n = 4100 + Math.round((col[0] * 71 + col[1] * 37 + genre * 13) * 97) % 5000; plaque(K, 0, .37, 2.345, n + ' 75', .075); plaque(K, 0, .632, -2.306, n + ' 75', .075, Math.PI); }); }, { ao: 0, sale: .42, haut: 1.35 });
+  if (!o.libre) for (const s of [-1, 1]) sabot(k, s * .76 * E0, .325 * E0, 1.38 * E0, s, .325 * E0);
   if (o.feux) for (const s of [-1, 1]) for (const x of [.455, .625]) k.at(s * x * E0, .56 * E0, 2.255 * E0, 0, () => k.lathe('lamp', 0, 0, [[.07, 0], [.04, .012], [0, .014]], 12, { col: [1, .85, .55, 1] }), Math.PI / 2);
 }
 /** Rouille à bords francs : éclats irréguliers posés au milieu des faces de tôle, plus nombreux en bas et sur le dessus. */

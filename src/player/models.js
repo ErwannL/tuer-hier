@@ -189,6 +189,29 @@ function rail(M) {
   return { root, parts: P, sight: [y, -60], muzzle: [0, Y, 712], eject: [-24, 70, 60], hold: { pose: 'under', at: [0, 34, 306] }, magHold: [0, -24, 4], magBas: [0, -70, 0], magHome: mag.position.clone(), boltTravel: .075, scoped: true };
 }
 
+/** Pistolet à grappin : poignée du pistolet Écho, gros tube lance-crochet, moulinet de câble apparent sur le flanc, bonbonne de gaz sous le canon. Axe du tube y = 36. */
+function grappin(M) {
+  const root = new THREE.Group(), P = {}, K = new Kit(M);
+  K.loft(M.polymere, [{ f: -17, y: 6, a: 25, b: 12.6, t: 6 }, { f: -20, y: -14, a: 22.5, b: 13, t: 6 }, { f: -26, y: -40, a: 24, b: 14.4, t: 6 }, { f: -33, y: -68, a: 24.5, b: 14.2, t: 6 }, { f: -40, y: -98, a: 26.5, b: 15.4, t: 6 }], { p: 3, seg: 28, sub: 3 });
+  for (const s of [-1, 1]) { K.plate(M.gomme, [[-31, -16, 5], [-52, -88, 5], [-20, -92, 5], [-2, -20, 5]], 2.8, { x: s * 14, c: 1.1, cs: 2 }); for (let j = 0; j < 6; j++) { const y = -28 - j * 10, f = -19 + (y + 27) * .27; K.plate(M.sable, [[f - 10, y + 2], [f + 10, y + 4], [f + 10, y], [f - 10, y - 2]], 1.5, { x: s * 15.4, c: .5 }); } K.screw(s * 14.6, -12, -14, 'x', s, 2.6); K.screw(s * 14.9, -84, -38, 'x', s, 2.6); }
+  K.plate(M.polymere, [[3, -1, 1], [8, -29, 8], [58, -33.5, 3], [69, -27, 4], [63, -14, 5], [71, 1, 1], [62, -3, 2], [56.5, -14, 4], [58, -26, 5], [17, -24, 7], [12, -1]], 11.5, { c: 1.5, cs: 2 }); // pontet
+  K.plate(M.ardoise, [[-62, 6, 4], [-62, 50, 8], [-46, 60, 5], [66, 60, 5], [78, 50, 4], [78, 2, 4], [60, -5, 4], [-44, -3, 5]], 30, { c: 3, cs: 2 }); for (const s of [-1, 1]) { K.plate(M.anodise, [[-54, 12, 4], [-54, 44, 6], [-10, 44, 3], [-2, 12, 3]], 2.4, { x: s * 15.6, c: 1 }); for (const [f, y] of [[-50, 16], [-50, 40], [70, 52], [70, 6]]) K.screw(s * 15.4, y, f, 'x', s, 2.6); } // carter
+  K.tube(M.noirci, 21, 15.5, 62, 176, { y: 36, seg: 32 }); K.tube(M.acier, 23, 20, 166, 180, { y: 36, seg: 32 }); K.tube(M.anodise, 23.4, 20.6, 84, 92, { y: 36, seg: 32 }); K.cyl(M.trou, 15.4, 64, 120, { y: 36, seg: 24, c: 0 }); for (let i = 0; i < 8; i++) K.at([0, 36, 130], [0, 0, i * 45 + 22.5], () => K.plate(M.trou, [[-24, -3.2, 3], [-24, 3.2, 3], [24, 3.2, 3], [24, -3.2, 3]], .6, { axis: 'y', x: 20.9, c: 0 })); // tube ajouré
+  for (const s of [-1, 1]) K.fil(M.sangle, [[s * 9, 58, 60], [s * 15, 60, 84], [s * 12, 60, 130], [s * 8, 57, 164]], 1.6, 24, 7);
+  K.lathe(M.rouge, [[0, 30], [9, 30], [12.5, 35], [12.5, 128], [10, 134], [5, 137], [5, 144], [0, 144]], { y: 3, f: 22, seg: 24 }); K.lathe(M.acier, [[13, 52], [14.4, 53], [14.4, 59], [13, 60]], { y: 3, f: 22, seg: 24 }); K.lathe(M.acier, [[13, 112], [14.4, 113], [14.4, 119], [13, 120]], { y: 3, f: 22, seg: 24 }); K.fil(M.cuivre, [[0, 3, 164], [0, 8, 174], [0, 15, 172], [0, 17, 162]], 2, 14, 8); // bonbonne
+  K.rail(M.noirci, 60, -40, 56, 20); K.plate(M.noirci, [[-38, 68, 1], [-38, 79, 1], [-28, 79, 2], [-20, 68, 1]], 17, { c: .7 }); K.plate(M.noirci, [[166, 56, 1], [169, 76, 1], [176, 76, 1], [180, 56, 1]], 4, { c: .5 }); K.lathe(M.voyant, [[1.5, 0], [0, -.05]], { y: 74, f: 167.4, seg: 14 }); for (const s of [-1, 1]) { K.plate(M.noirci, [[-38, 78], [-38, 84, .5], [-31, 84, 1], [-27, 78]], 5.4, { x: s * 5.6, c: .4 }); K.lathe(M.voyant, [[1.2, 0], [0, -.05]], { x: s * 5.6, y: 81, f: -38.1, seg: 14 }); }
+  for (let i = 0; i < 2; i++) K.lathe(M.stase, [[2.4, 0], [0, -.1]], { x: -7 + i * 14, y: 50, f: -62.4, seg: 14 }); K.mark(0, -15.9, 36, -48, 3.6);
+  add(root, P, 'corps', K.build('grappin'));
+  const R = new Kit(M); // moulinet, à gauche : il tourne quand le câble file
+  R.tube(M.acier, 25, 21, -19, -16.4, { axis: 'x', seg: 36 }); R.tube(M.acier, 25, 8, -3, 0, { axis: 'x', seg: 36 }); R.cyl(M.noirci, 9, -20, 0, { axis: 'x', seg: 22 }); for (let i = 0; i < 7; i++) R.lathe(i % 2 ? M.sangle : M.acier, [[16, 0], [20 + (i % 2), .2], [20 + (i % 2), 1.7], [16, 1.9]], { x: -16 + i * 1.9, axis: 'x', seg: 30 }); for (let i = 0; i < 5; i++) { const a = i * 72 * Math.PI / 180; R.at([-17.6, Math.sin(a) * 15, Math.cos(a) * 15], [i * -72, 0, 0], () => R.box(M.acier, [-1, 1], [-2, 2], [-7, 7], .5)); } R.screw(-20, 0, 0, 'x', -1, 4);
+  add(root, P, 'moulinet', R.build('moulinet', 'grappin', true)).position.set(-.016, .030, -.030);
+  const T = new Kit(M); T.plate(M.sable, [[-4, 4, 1], [4, 4, 1], [6, -8, 5], [9, -20, 2], [6, -21, 1], [0, -11, 6], [-3, -4, 3]], 6, { c: 1 }); add(root, P, 'detente', T.build('detente', 'grappin', true)).position.set(0, 0, -.038);
+  const C = new Kit(M); // crochet à trois griffes repliées, prêt à partir
+  C.lathe(M.acier, [[0, -40], [7, -40], [8, -36], [8, 24], [5, 34], [2.4, 52], [0, 56]], { seg: 22 }); C.tube(M.laiton, 10, 7.6, 6, 14, { seg: 24 }); for (let i = 0; i < 3; i++) C.at([0, 0, 0], [0, 0, i * 120 + 90], () => { C.plate(M.acier, [[14, 8, 2], [34, 13, 3], [30, 20, 2], [6, 17, 3], [-2, 11, 2]], 4, { c: .9, cs: 2 }); C.plate(M.rouge, [[10, 10.5], [20, 13], [18, 15.5], [8, 13.5]], 4.4, { c: .3 }); });
+  add(root, P, 'crochet', C.build('crochet', 'grappin', true)).position.set(0, .036, -.166);
+  return { root, parts: P, sight: [81, -31], muzzle: [0, 36, 182], eject: [13, 42, 20], hold: { pose: 'cup', at: [0, 0, 0] } };
+}
+
 function lame(M) {
   // Lame droite à pointe en biseau, tenue poing fermé. Dos noirci ajouré, gorge avec un filet de stase, large biseau poli.
   const root = new THREE.Group(), P = {}, K = new Kit(M), N = 50, prof = [];
@@ -220,4 +243,4 @@ export function grenade(M) {
   return K.build('grenade');
 }
 
-export const createModels = M => ({ carabine: carabine(M), pistolet: pistolet(M), rail: rail(M), lame: lame(M) });
+export const createModels = M => ({ carabine: carabine(M), pistolet: pistolet(M), rail: rail(M), lame: lame(M), grappin: grappin(M) });

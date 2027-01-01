@@ -144,6 +144,6 @@ ctx.step = (dt, render = true) => {
   const d = clock.dt; game.pre();
   ctx.env.update(d); ctx.level.update(d);
   if (!frozen) { ctx.physics.update(clock.t); ctx.vehicles.avant(d); ctx.player.update(d); game.post(); ctx.camera.updateMatrixWorld(); ctx.actors.update(d); ctx.vehicles.update(d); ctx.vfx.update(d); }
-  ctx.audio.update(dt); ctx.ui.hud.update(dt); if (render) ctx.post.render(dt);
+  ctx.audio.update(dt); ctx.ui.hud.update(dt); if (render) { ctx.post.render(dt); ctx.ui.mini?.apres(); }
 };
 boot().catch(e => { console.error(e); ctx.secours?.(); ctx.ui?.loading(0, 'Le jeu n’a pas pu démarrer : ' + (e?.message ?? e)); });
