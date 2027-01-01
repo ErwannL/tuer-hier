@@ -30,7 +30,7 @@ export function createMarques(ctx) {
       for (; n < L.length; n++) montre(L[n], false); bulle(B, BX, BY, H);
     },
     suivi(t = '', urgent = false) {
-      if (!ligne) { ligne = document.createElement('p'); ligne.className = 'suivi-m'; Object.assign(ligne.style, { position: 'absolute', left: '50%', top: 'calc(2.2rem + (max(32px, 4.8rem) + 3.4rem + max(14px, 1.1875rem) * 1.7) * var(--hud, 1))', transform: 'translateX(-50%)', margin: '0', fontWeight: '600', fontSize: 'max(14px, 1.0625rem)', whiteSpace: 'nowrap', textShadow: '0 0 4px #0e1013, 0 1px 1px #0e1013' }); root().append(ligne); }
+      if (!ligne) { ligne = document.createElement('p'); ligne.className = 'suivi-m'; Object.assign(ligne.style, { position: 'absolute', left: '50%', top: 'calc(2.2rem + (max(32px, 4.8rem) + 3.4rem + max(14px, 1.1875rem) * 1.7) * var(--hud, 1))', transform: 'translateX(-50%)', margin: '0', fontWeight: '600', fontSize: 'max(14px, 1.0625rem)', whiteSpace: 'nowrap', textShadow: '0 0 4px #0e1013, 0 1px 1px #0e1013', padding: '.15em .6em', background: '#0e1013a6' }); root().append(ligne); }
       if (t !== texte) ligne.textContent = texte = t; if (urgent !== chaud) { chaud = urgent; ligne.style.color = urgent ? '#ff4b1f' : ''; }
     },
     /** Le repère de la cible existe déjà dans l'interface : on le masque quand la mission la cache. */

@@ -23,7 +23,7 @@ export function asseoir(an, T, o, dt) {
   const pen = (a, r) => q2.setFromEuler(e.set(a, 0, r)); Q[0].copy(q).multiply(pen((dos + penche) * .55, cote * .3)); Q[B.spine].copy(q).multiply(pen((dos + penche) * .95 + resp, cote * .7)); Q[B.chest].copy(q).multiply(pen((dos + penche) * 1.1 + resp - an.hitQ.z * .3, cote)); P[0].fromArray(S); if (!moto) P[0].z += glisse; P[0].applyQuaternion(q);
   // regard : la tête tourne d'abord, jusqu'à 75 degrés
   let ry = 0, rp = moto ? .05 : 0; if (o.regard) { w.copy(o.regard).applyQuaternion(q1.copy(q).invert()); ry = clamp(Math.atan2(-w.x, -w.z), -1.2, 1.2); rp = clamp(Math.asin(clamp(w.y, -1, 1)), -.6, .6); } else ry = -clamp(o.braque, -1, 1) * .35;
-  const ly = k('sry', ry, 12), lp = k('srp', rp, 12); Q[B.neck].copy(q).multiply(q2.setFromEuler(e.set(lp * .5, ly * .4, cote * .3))); Q[B.head].copy(q).multiply(q2.setFromEuler(e.set(lp, ly, -cote * .5))); an.fk(); an.hide[B.head] = o.tete === false ? 1 : 0; an.hide[B.mask] = an.hide[B.head];
+  const ly = k('sry', ry, 12), lp = k('srp', rp, 12); Q[B.neck].copy(q).multiply(q2.setFromEuler(e.set(lp * .5, ly * .4, cote * .3))); Q[B.head].copy(q).multiply(q2.setFromEuler(e.set(lp, ly, -cote * .5))); an.fk(); an.hide[B.head] = o.tete === false ? 2 + B.neck : 0; an.hide[B.mask] = an.hide[B.head];
   for (const sd of ['L', 'R']) {
     const m = MEMBRES[sd], s = m.g, D = T.pedales; // jambes
     t.set(moto ? s * (T.glisse ? .27 : .19) : D[0] + s * .1, D[1] - (moto ? 0 : 0) + .09, D[2] + (moto ? .02 : s > 0 && (o.gaz ?? 0) > .1 ? -.03 : .04)).applyQuaternion(q); po.set(moto ? s * .55 : s * .22, 1, moto ? -1.1 : -.55).applyQuaternion(q); an.ik2(m.tg, m.sh, m.ft, m.lt, m.ls, m.it, m.is, t, po);

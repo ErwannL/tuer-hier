@@ -123,7 +123,8 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
   };
   ctx.events?.on('settings', () => vm.setQuality(ctx.settings?.quality)); vm.setQuality(ctx.settings?.quality);
   /** Finition des armes : origine, sable, givre, braise, minuit, or (skins.js). */
-  vm.setSkin = (id, tenue) => mats.finition(habille(id, tenue)); ctx.events?.on('skin', e => vm.setSkin(e.id, e.tenue));
+  let peau = ['origine', 'service'], auVolant = false; const revet = () => mats.finition(habille(peau[0], auVolant ? 'siege' : peau[1])); /* au volant, le corps entier se voit : sa manche est bleu nuit, la main qui tire porte la même */
+  vm.setSkin = (id, tenue) => { peau = [id, tenue]; revet(); }; ctx.events?.on('skin', e => vm.setSkin(e.id, e.tenue));
   vm.ready = Promise.all([mats.ready, createHands(ctx, mats).then(h => { hands = h; for (const k of ['grip', 'fist']) { h[k].visible = false; right.add(h[k]); } for (const k of POSES_G) { h[k].visible = false; h[k].name = k; left.add(h[k]); } for (const k of ['grip', 'fist', ...POSES_G]) { const ix = h[k].userData.index, seule = o => o !== ix; if (ix) doublure(ix, .005); doublure(h[k], .005, seule); } doublure(h.armR, .009); doublure(h.armL, .009); armR.add(h.armR); armL.add(h.armL); armL.add(lanceur(mats)); curId = ''; })]);
   if (typeof window !== 'undefined') window.addEventListener('keydown', e => { if (e.code !== 'KeyI' || e.repeat || !player.input?.locked || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? '')) return; for (const v of Object.values(ctx.settings?.keys ?? {})) if ([].concat(v).includes('KeyI')) return; vm.inspect(); }); // touche I, sauf si le joueur l'a donnée à autre chose
   function toWorld(p) { rig.updateMatrix(); return versMonde(p.applyMatrix4(rig.matrix)); }
@@ -160,6 +161,7 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
   const mix = (o, k) => { for (let j = 0; j < 6; j++) A[j] += (o[j] - A[j]) * k; };
 
   function update(dt, rdt) {
+    if (auVolant !== !!player.vehicle) { auVolant = !auVolant; revet(); }
     const id = weapons.state === 'melee' ? 'lame' : weapons.id, P = POSE[id], st = weapons.state, k = clamp(weapons.t / weapons.dur, 0, 1), ads = sm(0, 1, weapons.ads); clockT += dt;
     if (id !== curId) { range(); if (st === 'melee' && weapons.quick && hands && !Ra.neuf && guns[curId]?.hold) { sortie.id = curId; sortie.t = 0; sortie.p.copy(rig.position); sortie.q.copy(rig.quaternion); sortie.pose = poseV; m4.compose(left.position, left.quaternion, un).premultiply(rig.matrix.clone().invert()).decompose(sortie.hp, sortie.hq, t1); } Ra.zero(); curId = id; for (const g in guns) guns[g].root.visible = g === id; cur = guns[id]; if (hands) { hands.grip.visible = id !== 'lame'; hands.fist.visible = id === 'lame'; } }
     // --- états continus
@@ -216,7 +218,7 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
 
     // --- main gauche : cible en repère arme, puis bras
     if (hands) {
-      const two = !!cur.hold, thr = st === 'throw'; let pose = cur.hold?.pose ?? 'ouverte', poids = 0; gren.visible = thr && !weapons.threw && k > .085; wallG = damp(wallG, player.wallSide < 0 && st !== 'reload' && !thr && ads < .3 ? 1 : 0, player.wallSide < 0 ? 13 : 9, dt); let show = two || thr || wallG > .05;
+      const two = !!cur.hold, thr = st === 'throw', volant = !!player.vehicle; /* au volant on tire d'une main : la gauche est au guidon, c'est celle du corps (vehicles/conduite.js) ; elle ne vient ici que pour recharger ou lancer */ let pose = cur.hold?.pose ?? 'ouverte', poids = 0; gren.visible = thr && !weapons.threw && k > .085; wallG = damp(wallG, player.wallSide < 0 && st !== 'reload' && !thr && ads < .3 ? 1 : 0, player.wallSide < 0 ? 13 : 9, dt); let show = two && (!volant || st === 'reload') || thr || wallG > .05 && !volant;
       const G = player.grapple, jet = !!G?.busy && !thr && id !== 'grappin'; if (jet && grab < .02) S.gz.x = 0; grab = damp(grab, jet ? 1 : 0, jet ? 30 : 11, dt); if (thr || grab < .004) grab = 0; if (jet && G.age < dt * 1.5) S.gz.v = 3.2; else if (jet && G.state === 'pull' && !accroche) S.gz.v = -2.6; accroche = jet && G.state === 'pull'; S.gz.step(dt);
       if (thr) { track(LANCER, k, A2); left.position.set(A2[0], A2[1], A2[2]); eul.set(A2[3] * D, A2[4] * D, A2[5] * D); left.quaternion.setFromEuler(eul); pose = weapons.threw ? 'ouverte' : 'fistL'; if (weapons.threw) { t3.set(-.013 + .022, 0, .036).applyQuaternion(left.quaternion); left.position.add(t3); } }
       else if (two) {
@@ -224,7 +226,7 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
         else if (insp > .72 && insp < 1.78 && pis) { const u = sm(.72, 1, insp) - sm(1.5, 1.78, insp); pose = u > .3 ? 'pince' : 'ouverte'; prise('hold', pose, ga, k); prise('culasse', pose, gb, k); t1.lerpVectors(ga.p, gb.p, u); q2.slerpQuaternions(ga.q, gb.q, u); t1.y += Math.sin(u * Math.PI) * .02; }
         else prise('hold', pose, ga, k), t1.copy(ga.p), q2.copy(ga.q);
         t1.applyMatrix4(rig.matrix); left.position.copy(t1); left.quaternion.copy(rig.quaternion).multiply(q2); if (sprint > .01 && pis) { left.position.x -= sprint * (.11 + sB * .03 * B.a); left.position.y -= sprint * (.17 - cB * .02 * B.a); if (sprint > .3) pose = 'fistL'; }
-        poids = st === 'equip' ? 1 - sm(.30, .86, k) : st === 'holster' ? sm(.1, 1, k) : 0; if (poids > 0) { t3.set(-.20, -.46, -.22); left.position.lerp(t3, poids); eul.set(-.5, 0, .3); left.quaternion.slerp(q.setFromEuler(eul), poids); if (poids > .12) pose = 'ouverte'; } // la main gauche arrive après l'arme
+        poids = st === 'equip' ? 1 - sm(.30, .86, k) : st === 'holster' ? sm(.1, 1, k) : volant && st === 'reload' ? 1 - sm(0, .16, k) + sm(.86, 1, k) : 0; if (poids > 0) { t3.set(-.20, -.46, -.22); left.position.lerp(t3, poids); eul.set(-.5, 0, .3); left.quaternion.slerp(q.setFromEuler(eul), poids); if (poids > .12) pose = 'ouverte'; } // la main gauche arrive après l'arme
         if (mant > .01) { left.position.add(t3.set(-.10, .16, -.16).multiplyScalar(mant)); if (mant > .4) pose = 'ouverte'; }
       } else left.position.set(-.26, -.48, -.24), left.quaternion.identity();
       if (wallG > .01 && !thr) { t3.set(-.345, -.055 + by * 1.5, -.40 + Math.sin(B.t * 2) * .018); left.position.lerp(t3, wallG); eul.set(.95, .25, 1.55); left.quaternion.slerp(q.setFromEuler(eul), wallG); if (wallG > .2) pose = 'ouverte'; } // paume qui court sur le mur
@@ -241,7 +243,7 @@ void main(){ float r = length(p), k = 0.; vec2 a = abs(p); float in_ = step(r, .
     }
 
     // --- lunette, caméra, lumière
-    const sc = weapons.scope; scope.visible = sc > .02; scopeMat.uniforms.uA.value = sm(.25, .9, sc); scopeMat.uniforms.uMask.value = ctx.post ? 0 : 1; if (scope.visible) { scopeMat.uniforms.uAsp.value = camera.aspect; scopeMat.uniforms.uC.value.x = weapons.current?.ammo ?? 0; } rig.visible = left.visible = armL.visible = armR.visible = sc < .45; if (sc < .45 && hands) armL.visible = !!cur.hold || !!sortie.id || st === 'throw' || wallG > .05 || grab > 0;
+    const sc = weapons.scope; scope.visible = sc > .02; scopeMat.uniforms.uA.value = sm(.25, .9, sc); scopeMat.uniforms.uMask.value = ctx.post ? 0 : 1; if (scope.visible) { scopeMat.uniforms.uAsp.value = camera.aspect; scopeMat.uniforms.uC.value.x = weapons.current?.ammo ?? 0; } rig.visible = left.visible = armL.visible = armR.visible = sc < .45; if (sc < .45 && hands) armL.visible = montreV;
     { const sh = Math.min(1, ctx.settings?.shake ?? 1) * free * (player.vehicle || !player.alive ? 0 : 1); camT = damp(camT, gt * sh, 34, dt); camR = damp(camR, gr * sh, 34, dt); }
     const cam = ctx.camera; if (cam && camT * camT + camR * camR + S.cz.x * S.cz.x + S.cp.x * S.cp.x + S.cr.x * S.cr.x > 1e-8) { camE.set((S.cp.x + camT) * D, 0, (S.cr.x + camR) * D); cam.quaternion.multiply(camK.setFromEuler(camE)); t1.set(0, 0, S.cz.x).applyQuaternion(cam.quaternion); cam.position.add(t1); cam.updateMatrixWorld(); }
     if (cam) { root.quaternion.copy(cam.quaternion); camera.quaternion.copy(cam.quaternion); if (cam.aspect && Math.abs(camera.aspect - cam.aspect) > .001) { camera.aspect = cam.aspect; } const f = 50 - ads * (id === 'rail' ? 14 : 8); if (camera.fov !== f || camera.aspect !== cam.aspect) { camera.fov = f; camera.aspect = cam.aspect; camera.updateProjectionMatrix(); } }
