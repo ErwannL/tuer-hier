@@ -27,8 +27,8 @@ export function createWeapons(ctx, player) {
     get current() { return api.list[api.id] ?? null; },
     /** Avancement du rechargement 0..1, ou 0. */
     get reloading() { return api.state === 'reload' ? api.t / api.dur : 0; },
-    setLoadout(ids) { api.list = ids.filter(i => WEAPONS[i]).map(make); for (const w of api.list) api.list[w.id] = w; api.list.grappin = crochet; if (ids.includes('grenade')) player.grenades = GRENADE.max; player.weapons = api.list; equipNow(api.list[0]?.id ?? 'lame'); },
-    reset() { for (const w of api.list) w.ammo = w.mag; next = back = null; cool = fireBuf = bloom = shots = 0; swingT = -1; punch = punchV = 0; prey = null; api.sinceShot = 9; api.ads = 0; api.zoom = 1; api.scope = 0; api.fired_total = api.hit_total = 0; for (const b of balls) free(b); balls.length = 0; if (api.list[0]) equipNow(api.list[0].id); },
+    setLoadout(ids) { api.list = ids.filter(i => WEAPONS[i]).map(make); for (const w of api.list) api.list[w.id] = w; api.list.grappin = crochet; if (ids.includes('grenade')) player.grenades = GRENADE.max; player.weapons = api.list; outilBuf = 0; equipNow(api.list[0]?.id ?? 'lame'); },
+    reset() { for (const w of api.list) w.ammo = w.mag; next = back = null; cool = fireBuf = outilBuf = bloom = shots = 0; swingT = -1; punch = punchV = 0; prey = null; api.sinceShot = 9; api.ads = 0; api.zoom = 1; api.scope = 0; api.fired_total = api.hit_total = 0; for (const b of balls) free(b); balls.length = 0; if (api.list[0]) equipNow(api.list[0].id); },
     get threw() { return threw; }, /** Coup de lame donné avec une autre arme en main. */ get quick() { return !!back; }, select, update, startReload, throwGrenade, melee, outil,
   };
   const crochet = { id: 'grappin', name: WEAPONS.grappin.name, mag: 2, magSize: 2, melee: false, get ammo() { return player.grapple.charges; }, toString() { return 'grappin'; } };
@@ -72,7 +72,7 @@ export function createWeapons(ctx, player) {
     // Tir
     const trig = on && inp.held('fire') && !mantle;
     if (s.melee) { if (on && !volant && (fireBuf > 0 || trig) && api.state === 'idle') { fireBuf = 0; melee(); } }
-    else if (s.outil) { if (on && !mantle && fireBuf > 0 && cool <= 0 && (api.state === 'idle' || api.state === 'equip' && api.t > api.dur * .5)) { fireBuf = 0; set('idle', 1); const g = player.grapple, avant = g.state; g.press(); if (avant === 'idle' && g.busy) { cool = 1 / s.rate; api.sinceShot = 0; player.viewmodel?.fire('grappin'); player.recoil.tp += s.pattern[0][0] * DEG; player.addShake(s.shake); punch = s.punch; punchV = 0; } } }
+    else if (s.outil) { if (on && !volant && !mantle && fireBuf > 0 && cool <= 0 && (api.state === 'idle' || api.state === 'equip' && api.t > api.dur * .5)) { fireBuf = 0; set('idle', 1); const g = player.grapple, avant = g.state; g.press(); if (avant === 'idle' && g.busy) { cool = 1 / s.rate; api.sinceShot = 0; player.viewmodel?.fire('grappin'); player.recoil.tp += s.pattern[0][0] * DEG; player.addShake(s.shake); punch = s.punch; punchV = 0; } } }
     else if (on && !mantle && (s.auto ? trig || fireBuf > 0 : fireBuf > 0)) {
       if (api.state === 'reload' && w.ammo > 0 && fireBuf > 0 && api.t < api.dur * .5) set('idle', 1); // un tir annule le rechargement entamé
       if (api.state === 'reload' && stepEmit >= (api.reloadEmptyRun ? 3 : 2) || api.state === 'equip' && api.t > api.dur * .6) set('idle', 1); // munitions en place, arme en main : la détente a la priorité sur la fin du geste
