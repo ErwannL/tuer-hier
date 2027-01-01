@@ -26,3 +26,8 @@ export const enBoucles = L => (L.length > 1 ? 'les boucles ' : 'la boucle ') + (
 export const acteFini = (save, acte) => (save?.fins ?? []).some(f => f.endsWith('2') === !!acte);
 /** Ce qu'il reste à voir, en nombres. */
 export const compteFrise = save => ({ fins: save?.fins?.length ?? 0, surFins: Object.keys(ENDINGS).length, bandes: LORE.filter(x => save?.seen?.includes(x.id)).length, surBandes: LORE.length });
+/** Carrière finie : ce qui reste vraiment, et où. chapitre : le premier où il manque un enregistrement, sinon null (la dernière boucle se rejoue). */
+export function reste(save) {
+  const n = compteFrise(save), f = n.surFins - n.fins, b = n.surBandes - n.bandes; if (f > 0) return { texte: f > 1 ? `Il reste ${f} fins à voir` : 'Il reste une fin à voir', chapitre: null };
+  const x = LORE.find(x => !save?.seen?.includes(x.id)); return x ? { texte: `Toutes les fins vues. Il reste ${b} enregistrement${b > 1 ? 's' : ''} à trouver`, chapitre: x.chapter - 1 } : { texte: 'Tout est trouvé. Rejoue la dernière boucle', chapitre: null };
+}
