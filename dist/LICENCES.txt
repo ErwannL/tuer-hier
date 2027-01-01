@@ -1,0 +1,131 @@
+TUER HIER : licences des éléments venus d'ailleurs
+========================================================
+
+Le code du jeu, le niveau, les personnages, les armes, les effets et l'histoire ont été faits pour ce jeu.
+Béton, asphalte, tôle, panneaux, caillebotis, fumées, étincelles et montagnes : images fabriquées par programme.
+
+LOGICIELS
+- three.js, licence MIT (texte plus bas)
+- three-mesh-bvh, licence MIT (texte plus bas)
+- ws, licence MIT, côté serveur seulement (texte plus bas)
+
+MATIÈRES ET CIELS (CC0 1.0, domaine public, réduits et retouchés)
+- Poly Haven (polyhaven.com) : rock_05, mossy_rock, aerial_grass_rock, forrest_ground_03, brown_planks_04,
+  sandstone_cracks, bark_brown_02, et les ciels the_sky_is_on_fire, winter_lake_01 et overcast_soil_puresky
+- Poly Haven (polyhaven.com), objets, plantes, rochers et matières scannés, réduits et réunis en planches :
+    Amal Kumar : concrete_road_barrier, rocky_trail
+    Benny Weimer : trashbag
+    DanKit : ammo_box
+    Dario Barresi, Dimitrios Savva : mud_cracked_dry_03
+    Dario Barresi, Rico Cilliers : quiver_tree_02
+    Dimitrios Savva : clean_asphalt
+    Dimitrios Savva, Rico Cilliers : concrete_floor_worn_001
+    Elijah Cragg : portable_searchlight
+    Gonçalo Felício : fire_hydrant
+    Greg Zaal, Jenelle van Heerden : namaqualand_boulder_06, namaqualand_boulders_01, namaqualand_rocks_01
+    GurJas Studios : metal_trash_can
+    Jack Mavar : old_military_crate
+    James Ray Cock : planter_box_01, planter_box_02, portable_generator, utility_box_01, utility_box_02,
+      wooden_barrels_01
+    James Ray Cock, Dario Barresi, Rico Cilliers : dead_quiver_trunk, quiver_tree_01
+    James Ray Cock, Jenelle van Heerden : othonna_cerarioides, searsia_burchellii, searsia_lucida,
+      wild_rooibos_bush
+    Jenelle van Heerden : namaqualand_boulder_04
+    Jenelle van Heerden, Dario Barresi : namaqualand_boulder_03, namaqualand_boulder_05
+    Jenelle van Heerden, Rico Cilliers : dead_tree_trunk_02
+    Jorge Camacho : Barrel_02
+    Kless Gyzen : rock_moss_set_01, rock_moss_set_02
+    Kuutti Siitonen : plastic_monobloc_chair_01
+    MP : covered_car, old_tyre
+    Monsta3D : exterior_aircon_unit
+    Pacific Penguin : plastic_crate_03
+    ParzivalCG : standing_chalkboard_01
+    Prabhjinder Singh : wooden_military_crate
+    Rahul Chaudhary : cardboard_box_01
+    Rico Cilliers : boulder_01, dry_branches_medium_01, potted_plant_02, shrub_02, shrub_04
+    Rob Tuytel : dead_tree_trunk, tree_stump_01, tree_stump_02
+    Rob Tuytel, Rico Cilliers : fern_02, fir_sapling_medium, fir_tree_01
+    Serhii Khromov : barrel_03
+    Ulan Cabanilla : metal_jerrycan_green
+    Yann Kervran, John Hutcheson : metal_tool_chest
+- ambientCG (ambientcg.com) : Snow, Fabric026, Metal009, Metal035
+
+SONS (CC0 1.0, domaine public)
+- Kenney (kenney.nl), mélangés à une synthèse originale. Détail fichier par fichier : assets/sfx/SOURCES.txt
+
+CARACTÈRES
+- « Hier Texte » et « Hier Affiche », dérivés d'Inter, © 2016 The Inter Project Authors,
+  SIL Open Font License 1.1. Texte complet : assets/fonts/OFL.txt
+
+CC0 1.0 : https://creativecommons.org/publicdomain/zero/1.0/
+
+--------------------------------------------------------
+three.js
+The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+--------------------------------------------------------
+three-mesh-bvh
+MIT License
+
+Copyright (c) 2018 Garrett Johnson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------
+ws
+Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
+Copyright (c) 2013 Arnout Kazemier and contributors
+Copyright (c) 2016 Luigi Pinca and contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

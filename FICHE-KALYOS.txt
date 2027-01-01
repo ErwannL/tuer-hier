@@ -1,0 +1,52 @@
+FICHE KALYOS
+
+Nom : TUER HIER
+Slug : tuer-hier
+Nouveau ou mise à jour : mise à jour
+Voie : C (jeu avec serveur Node, pour le multijoueur)
+Statut : En cours
+Genre : action 3D, plateforme, tir, contre-la-montre, solo et multijoueur (8 max par salon)
+Accroche : Tue la cible. Remonte le temps. Bats celui que tu étais hier.
+Couleur : #ff4b1f
+Source : tuer-hier-sources.zip (projet complet, à reconstruire avec npm install, node tools/build.mjs, node tools/livrer.mjs)
+Adresse https existante : aucune sur un domaine à part
+À servir : le dossier dist/ (index.html). Toutes les adresses sont relatives, rien ne vient d'un autre site.
+Version et taille : 0.10.2, 80 Mo de fichiers (limite 150) ; jouable après environ 12 Mo, le reste (autres cartes, images en pleine taille) arrive ensuite
+Serveur : Node 22, un seul fichier, sans npm install : node server/server.mjs
+  Il sert la page et les salons. Mémoire mesurée : 99 Mo avec 96 joueurs simulés.
+  Réglages : HOST, PORT, BASE, DATA (voir .env.example). État : api/info répond 200.
+  Le solo marche aussi sans serveur, en simple dossier statique.
+Données gardées : aucune sur le serveur (tout est en mémoire, effacé quand le salon se vide).
+  Dans le navigateur : progression et réglages, clés commençant par « tuer-hier. ». Page confidentialite.html fournie.
+À régler côté serveur :
+  - relayer les WebSocket sur /tuer-hier/ (secours automatique par SSE et POST s'ils sont bloqués)
+  - le jeu charge aussi ses scripts js/*.js à la demande (même origine, modules)
+  - types des fichiers .js, .bin, .hdr, .woff et .webp autorisés ; le jeu charge ses .bin et .hdr par fetch (sons regroupés dans un .bin)
+  - proxy sur la même machine : ajouter X-Forwarded-For (sert à la limite par adresse)
+Mises à jour : remplacer tout le dossier et relancer le serveur. Les sauvegardes des joueurs restent.
+Nouveautés 0.4 : trois cartes (l'Institut, la ville basse, le désert du Site 12), 9 chapitres et 36 missions, véhicules conduisibles
+  (berline, 4x4, moto, camion, motoneige) que les fantômes conduisent aussi, nouveau rendu avec réglage jusqu'à la 4K, nouvelle scène de fin.
+  Une ancienne sauvegarde terminée ouvre directement le chapitre 6.
+Nouveautés 0.7 : décors, objets, véhicules, effets et sons enrichis sur les trois cartes ; contrats, sceaux, temps par tronçon et relance immédiate ;
+  corrections de bugs (fin de l'acte I au téléphone, contrats perdus, sauvegardes abîmées).
+Nouveautés 0.10.2 : au volant, on ne voit plus à travers son propre corps en baissant ou en tournant la tête, dans les cinq véhicules ; carrière finie, le menu dit combien d’enregistrements il reste et ouvre le bon chapitre.
+Nouveautés 0.10.1 : au volant, plus de troisième main quand on tire ; plus de gel au premier appui sur la grande carte ; liste des épreuves entière à l’écran.
+Nouveautés 0.10.0 : le grappin se prend en main comme un pistolet (touche T puis clic, même viseur que le fusil) ; grande carte en vraie 3D, à tourner et à approcher ; enrôlement à quinze épreuves (glissade, escalade, course sur les murs, changement d'arme, moto) ; les engins à conduire ont un volant au-dessus d'eux et leurs feux clignotent, les autres portent un sabot jaune ou une bâche ; ennemis qui disparaissaient de l'image : corrigé ; falaises, forêts lointaines et ciels refaits.
+Nouveautés 0.9.1 : grappin plus facile (il trouve seul le bord du toit et y monte), son épreuve est à repasser ; plus d’à-coup au lancer de la grenade stase ; générique.
+Nouveautés 0.9.0 : enrôlement (dix épreuves courtes, une par arme et par outil) ; les dialogues attendent un clic ou un appui ; chargements en image avec une astuce ; mini-carte en relief (traces, amis, qui est au-dessus ou en dessous).
+Nouveautés 0.8.6 : chaque case masquée de la frise dit quoi faire pour l'ouvrir ; les enregistrements ont un lieu écrit et un repère à l'écran à moins de 70 m.
+Nouveautés 0.8.5 : sur la frise, la voie « Traces abattues » s'ouvre aussi quand on rejoue un chapitre déjà fini proprement ; une voie masquée dit comment l'ouvrir.
+Nouveautés 0.8.4 : la frise des fins et la carrière sont deux écrans séparés ; un chapitre de la frise ouvre ses boucles sur place ; en quittant, on revient à l'écran d'où l'on vient.
+Nouveautés 0.8.3 : passages fluides du jeu aux scènes (l'engin freine, on en descend, on marche, puis la scène s'ouvre ; fondus ailleurs) ; frise des fins au menu principal ; mot « undefined » retiré.
+Nouveautés 0.8.2 : le menu pause ne se rouvre plus tout seul après « Recommencer » ou « Reprendre » ; un appui sur Échap ouvre ou ferme, une seule fois.
+Nouveautés 0.8.1 : à la souris et au pavé tactile, un appui verrouille la visée, un autre l'arrête (réglage « Viser ») ; chapitre 4, boucle 4 adoucie.
+Nouveautés 0.8 : frise de la carrière (chapitres, choix et fins déjà vues) ; rochers, arbres, plantes, objets et sols scannés de Poly Haven (CC0) sur les trois cartes.
+Déjà essayé : page servie dans le sous-dossier /tuer-hier/ par son vrai serveur avec règles de sécurité strictes ;
+  les 9 époques chargées en vrai jeu ; la carrière entière rejouée par un robot sans faute ; la scène de fin au clavier, à la souris, à la manette et au doigt.
+Encore à corriger / pas encore essayé :
+  - partie à plusieurs jamais essayée entre de vrais joueurs (seulement par des robots)
+  - fluidité jamais mesurée sur une vraie carte graphique
+  - sons vérifiés par mesure, jamais écoutés par une personne
+  - WebSocket jamais essayé derrière le vrai serveur Kalyos
+  - jouable au téléphone : commandes au doigt, toujours en paysage, plein écran au premier appui (sur iPhone, Safari peut le refuser : ajouter la page à l'écran d'accueil). Vérifié en écran de téléphone simulé seulement ; il faut un téléphone récent.
+  - si le jeu est affiché dans un cadre (iframe) : lui donner allow="fullscreen; gamepad; autoplay", sinon pas de plein écran
