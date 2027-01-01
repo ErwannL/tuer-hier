@@ -381,3 +381,10 @@ Tout objet qu'on peut approcher se bâtit avec ces trousses : pas de boîte nue 
 - **Ennemis invisibles** : un corps réutilisé gardait la sphère d'affichage de l'ancien mort ; `body()` (src/actors/index.js) la remet à neuf. Essai : `dev/jeu/disparus-node.mjs`. Ce qui traîne d'une course à l'autre : `dev/jeu/fuites-node.mjs`.
 - **Enrôlement** : quinze épreuves ; objets solides et agrès dans `epreuves/agres.js`. Tout geste ou outil du jeu doit y avoir son épreuve.
 - **Nature** : arbres lointains rangés multipliés par l'alpha (sinon liseré sombre) ; roche relue à l'échelle du bloc entre 14 et 320 m (`w3`, groundmat.js) ; cirrus (`sky.cirrus`, eras.js).
+
+## Une main au volant, grande carte sans gel (0.10.1)
+- Au volant, le corps assis et la vue à pied (`viewmodel.js`) ne montrent jamais le même bras. Tir : droite à l'arme, gauche au guidon. Rechargement et stase : les deux mains viennent de `viewmodel.js`, celles du corps s'effacent. Essai : `dev/jeu/mains.mjs` (cinq engins, cinq armes ; `VUES=1` dessine).
+- `anim.hide[os]` : 1, caché ; 2 + os, replié sur cet os (la peau voisine se referme, à prendre quand on le voit de près).
+- Manche et gant au volant : tenue `siege` de `skins.js`, celle du corps assis ; elle n'est pas proposée au joueur.
+- La maquette de la grande carte est taillée sous l'écran de chargement (`minicarte.prepare`), plus au premier appui sur Tab.
+- `dev/jeu/enr-singe.mjs` : enrôlement avec une sauvegarde 0.9.1, vrais clics, touches au hasard ; `SEULES=`, `GRAINE=`.

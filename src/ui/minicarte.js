@@ -62,7 +62,7 @@ export function createMini(ctx, root) {
   }
   function noter() { const t = ctx.clock.t; if (t < prochain) return; prochain = t + PAS; const m = a => { let L = traces.get(a); if (!L) traces.set(a, L = []); L.push(a.pos.x, a.pos.y, a.pos.z); if (L.length > LONG * 3) L.splice(0, 3); }; m(ctx.player); for (const a of ctx.actors?.list ?? []) if ((a.kind === 'ghost' || a.kind === 'remote') && a.alive !== false && a.pos) m(a); for (const a of traces.keys()) if (a !== ctx.player && a.alive === false) traces.delete(a); }
   return {
-    /** Tout le relief d'un coup, sous l'écran de chargement. */ async prepare() { while (chantier) { creuser(14); await new Promise(r => setTimeout(r, 0)); } },
+    /** Tout le relief d'un coup, sous l'écran de chargement. */ async prepare() { while (chantier) { creuser(14); await new Promise(r => setTimeout(r, 0)); } const X = cartes.get(ctx.era); if (X) M3.charge(X); /* la maquette aussi : taillée au premier appui sur Tab, elle figeait le jeu un quart de seconde */ },
     /** La touche de la carte. */ demande() { if (!el.hidden) bascule(); },
     el, bascule, maquette: M3, /** Après l'image du jeu. */ apres() { if (grande && !el.hidden) M3.dessine(); }, get grande() { return grande; }, get pret() { return cartes.has(ctx.era); }, dessine,
     /** montre : l'affichage de jeu est à l'écran. */

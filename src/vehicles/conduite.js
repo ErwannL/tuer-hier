@@ -8,10 +8,13 @@ const o = V(), d = V(), p = V(), r = V(), oeil = V(), cg = V(), q = new THREE.Qu
 /** Le, la, l' : pour les phrases. */
 const NOM = { berline: 'la berline', '4x4': 'le tout-terrain', moto: 'la moto', camion: 'le camion', motoneige: 'la motoneige' };
 
+/** Os des bras, doigts compris : gauche, droit. */
+const BRAS = ['L', 'R'].map(c => ['uarm', 'farm', 'hand', 'fingA', 'fingB', 'thumb'].map(n => B[n + c]));
+
 export function createConduite(ctx, api) {
   let v = null, cap = 0, calme = 0, vue = 'dedans', avant = null, proche = null, tour = 0, corps = null, choc = V(), chocV = V(), cam = V(), camInit = false, fov = 0, lacet = 0, braque = 0, tirT = 9, dom = null, noyade = 0, pencheX = 0, pencheZ = 0, hier = V(), acc = V(), tete = 0;
   const P = () => ctx.player, armes = () => ctx.player.weaponSystem;
-  const S = { get vue() { return vue; }, get v() { return v; }, get proche() { return proche; }, entre, sort, quitte, conduire, camera, rendu, cogne, encaisse, dit, warmup, cherche, get armeSortie() { return !!v && tirT < 1.3; } };
+  const S = { get vue() { return vue; }, get v() { return v; }, get proche() { return proche; }, entre, sort, quitte, conduire, camera, rendu, cogne, encaisse, dit, warmup, cherche, /** Bras du conducteur montrés : [gauche, droit] (essais). */ bras: () => corps?.root.visible ? BRAS.map(L => +L.some(k => !corps.anim.hide[k])) : [0, 0], get armeSortie() { return !!v && tirT < 1.3; } };
 
   // ---------- monter ----------
   /** Engin à portée de main : le plus proche, devant plutôt que derrière. */
@@ -70,7 +73,7 @@ export function createConduite(ctx, api) {
   function camera(dt, rdt) {
     const J = P(), x = v, C = ctx.camera, T = x.T, s = ctx.settings, sh = s.shake ?? 1, A = armes(), rc = J.recoil, ads = A.ads; d.set(0, 0, -1).applyQuaternion(x.quat);
     if (dt > 0) { rc.p += (rc.tp - rc.p) * (1 - Math.exp(-42 * dt)); rc.y += (rc.ty - rc.y) * (1 - Math.exp(-42 * dt)); if (A.sinceShot > .11) { const k = Math.exp(-7.5 * dt); rc.tp *= k; rc.ty *= k; } }
-    const c1 = Math.atan2(-d.x, -d.z), dc = d.y ** 2 < .8 ? wrap(c1 - cap) : 0; cap = c1; const vit = x.speed, tire = A.sinceShot < 1.6 || ads > .2 || J.input.held('aim'), lance = A.state === 'throw'; tirT = lance || tire && A.id === 'pistolet' ? 0 : tirT + rdt; const bouge = Math.abs(J.lookVel.x) + Math.abs(J.lookVel.y) > .02; calme = bouge || tire || lance ? 0 : calme + rdt;
+    const c1 = Math.atan2(-d.x, -d.z), dc = d.y ** 2 < .8 ? wrap(c1 - cap) : 0; cap = c1; const vit = x.speed, tire = A.sinceShot < 1.6 || ads > .2 || J.input.held('aim'), lance = A.state === 'throw' || A.state === 'reload' && A.id === 'pistolet'; tirT = lance || tire && A.id === 'pistolet' ? 0 : tirT + rdt; const bouge = Math.abs(J.lookVel.x) + Math.abs(J.lookVel.y) > .02; calme = bouge || tire || lance ? 0 : calme + rdt;
     J.yaw += vue === 'dedans' ? dc : dc * .35; if (vue === 'dedans') J.yaw = cap + clamp(wrap(J.yaw - cap), -2.75, 2.75);
     if (calme > (vue === 'dedans' ? .9 : .7) && (vit > 2 || calme > 3)) { const k = Math.min(1, calme - .6), vise = vue === 'dedans' ? clamp(-x.braque * .16 - lacet * .05, -.3, .3) : 0; J.yaw += wrap(cap + vise - J.yaw) * (1 - Math.exp(-(vue === 'dedans' ? 3.4 : 2.6) * k * rdt)); J.pitch = damp(J.pitch, vue === 'dedans' ? (T.deux || T.glisse ? -.09 : -.035) : -.1, 2.6 * k, rdt); }
     // à-coups : la tête suit avec un temps de retard, le choc la jette, le ressort la ramène
@@ -95,7 +98,7 @@ export function createConduite(ctx, api) {
   function rendu(dt) {
     invite(); if (!v || !corps) return; const J = P(), x = v, dedans = vue === 'dedans', main = tirT < 1.3, vm = J.viewmodel;
     corps.root.position.copy(x.pos); o.copy(acc).applyQuaternion(q.copy(x.quat).invert()); asseoir(corps.anim, x.T, { q: x.caisse, braque: x.braque * (x.corps.direction ? 1 : 0), gaz: x.corps.cmd.gaz, regard: dedans ? null : J.aimDir, arme: main ? J.aimDir : null, pousse: { x: o.x, z: o.z }, tete: !dedans }, Math.max(dt, 1e-4));
-    const bras = dedans && main; for (const k of [B.uarmR, B.farmR, B.handR]) corps.anim.hide[k] = bras ? 1 : 0; const jet = bras && armes().state === 'throw'; for (const k of [B.uarmL, B.farmL, B.handL]) corps.anim.hide[k] = jet ? 1 : 0; corps.flush(); corps.mesh.boundingSphere.center.set(0, 1, 0); corps.mesh.boundingSphere.radius = 3; if (vm) vm.cache = !(dedans && main); x.modele.vue(dedans ? 'dedans' : 'dehors');
+    const bras = dedans && main; for (const k of BRAS[1]) corps.anim.hide[k] = bras ? 2 + B.uarmR : 0; const jet = bras && /throw|reload/.test(armes().state); /* la main gauche quitte le guidon : viewmodel.js la montre */ for (const k of BRAS[0]) corps.anim.hide[k] = jet ? 2 + B.uarmL : 0; corps.flush(); corps.mesh.boundingSphere.center.set(0, 1, 0); corps.mesh.boundingSphere.radius = 3; if (vm) vm.cache = !(dedans && main); x.modele.vue(dedans ? 'dedans' : 'dehors');
   }
 
   // ---------- à l'écran ----------

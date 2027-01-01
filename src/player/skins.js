@@ -19,6 +19,8 @@ export const TENUES = [
   { id: 'essai', name: 'Essai', pal: { gant: { color: 0xb9b2a4, tint2: 0xd7d2c6, rough: .5 }, manche: { color: 0xd9d4c8, tint2: 0xbf5a24, rough: .7, grime: .3 } } },
   { id: 'chauffeur', name: 'Camion 0417', pal: { gant: { color: 0x7a5430, tint2: 0x5d5140, wear: .7 }, manche: { color: 0x9a7f55, tint2: 0x7b6443, grime: .7 } } },
 ];
+/** Au volant : la manche et le gant du corps que l'on voit sur le siège. */
+TENUES.push({ id: 'siege', cachee: true, pal: { gant: { color: 0x1a1b1f, tint2: 0x15181f }, manche: { color: 0x141b27, tint2: 0x10151e, rough: .85 } } });
 /** Finition et tenue ensemble : une seule palette pour gunkit.js. */
 export const habille = (id, tenue) => { const f = skin(id), t = TENUES.find(x => x.id === tenue) ?? TENUES[0]; return { ...f, pal: { ...f.pal, ...t.pal } }; };
 export const skin = id => SKINS.find(s => s.id === id) ?? SKINS[0];
